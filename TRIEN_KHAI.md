@@ -8,7 +8,7 @@
 4. Bấm biểu tượng ⚙ **Cài đặt dự án** → tick **Hiển thị tệp kê khai "appsscript.json"**. Mở `appsscript.json`, dán nội dung file `apps-script/appsscript.json`, Lưu. (Bước này đặt múi giờ Việt Nam.)
 5. Ở thanh trên, chọn hàm **setup** → bấm **Chạy**.
    - Google hỏi quyền: **Xem xét quyền** → chọn tài khoản → **Nâng cao** → **Đi tới … (không an toàn)** → **Cho phép**. (Cảnh báo này xuất hiện với mọi script tự viết chưa qua Google xét duyệt.)
-   - Chờ khoảng 1 phút. Nhật ký thực thi báo "Đã cấp mật khẩu tạm cho 398 tài khoản".
+   - Chờ khoảng 1 phút. Nhật ký thực thi báo "Đã cấp mật khẩu mặc định 123456 cho 398 tài khoản".
 6. **Triển khai → Tùy chọn triển khai mới** → ⚙ chọn **Ứng dụng web**:
    - Thực thi dưới dạng: **Tôi**
    - Người có quyền truy cập: **Bất kỳ ai**
@@ -29,10 +29,12 @@ Cài như app: iPhone/iPad (Safari) **Chia sẻ → Thêm vào MH chính**; Andr
 
 ## 3. Cấp mật khẩu lần đầu
 
-- Mật khẩu tạm của mọi người nằm ở cột `temp_password`, tab **USERS** của Sheet (chỉ chủ sở hữu Sheet xem được). Giao mật khẩu tạm cho 4 tài khoản **U1** trước.
-- U1 đăng nhập → **Quản trị → Người dùng → Xuất DS mật khẩu tạm (CSV)** để giao cho U2/U3 theo đơn vị (lọc theo đơn vị trước khi xuất).
-- Mỗi người phải đổi mật khẩu ở lần đăng nhập đầu; khi đó mật khẩu tạm bị xóa khỏi Sheet.
-- Quên mật khẩu: U1 vào Quản trị → Người dùng → chọn người → **Cấp lại mật khẩu**. U1 quên mật khẩu: chủ sở hữu Sheet mở Apps Script, sửa ID trong hàm `adminResetPassword`, bấm Chạy, xem mật khẩu tạm trong nhật ký.
+- Mọi tài khoản đăng nhập bằng VAECO ID + mật khẩu mặc định `123456`, không bắt buộc đổi. Người mới do U1 thêm và người được đặt lại mật khẩu cũng nhận `123456`.
+- Mỗi người có thể tự đổi mật khẩu trong **Tài khoản** (tối thiểu 8 ký tự, có chữ và số).
+- Muốn đưa mật khẩu của TẤT CẢ tài khoản về mặc định: mở Apps Script, chọn hàm `datMatKhauMacDinhTatCa`, bấm Chạy (mọi phiên đăng nhập cũ bị hủy).
+- Đổi mật khẩu mặc định: sửa hằng `DEFAULT_PASSWORD` trong Code.gs, rồi triển khai phiên bản mới.
+- Quên mật khẩu: U1 vào Quản trị → Người dùng → chọn người → **Đặt lại mật khẩu** (về mặc định). U1 quên mật khẩu: chủ sở hữu Sheet mở Apps Script, sửa ID trong hàm `adminResetPassword`, bấm Chạy.
+- Lưu ý bảo mật: với mật khẩu chung, ai biết VAECO ID là đăng nhập được thành người đó. Nên khuyến khích U1/U2 tự đổi mật khẩu riêng.
 
 ## 4. Quy trình dùng hằng ngày
 

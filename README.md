@@ -6,7 +6,7 @@
 
 | Nhóm | Nội dung |
 |---|---|
-| Đăng nhập | VAECO ID + mật khẩu. Lần đầu dùng mật khẩu tạm, bắt buộc đổi. Tự đổi mật khẩu trong **Tài khoản**. Sai 5 lần khóa 15 phút. Phiên đăng nhập dùng offline tối đa 30 ngày. |
+| Đăng nhập | VAECO ID + mật khẩu. Mật khẩu mặc định `123456` (hằng `DEFAULT_PASSWORD` trong Code.gs), không bắt buộc đổi. Tự đổi mật khẩu trong **Tài khoản**. Sai 5 lần khóa 15 phút. Phiên đăng nhập dùng offline tối đa 30 ngày. |
 | Phân quyền | **U1** quản trị: thêm người dùng, cấp lại mật khẩu U2/U3, mở khóa, sửa dữ liệu, xem nhật ký. **U2** quản lý dữ liệu: phân công ca, sửa checklist/zone/ca/thiết bị, xử lý mọi phát hiện, mở lại ca đã nộp. **U3** chỉ chấm checklist được phân công và báo cáo phát hiện. Máy chủ kiểm tra quyền ở mọi lệnh. |
 | Phân công | Đội, Zone/Tổ, ngày, ca, tàu bay/shop; có ATVSV (một người kiêm nhiệm) / hai người riêng / khuyết ATVSV (PVBD phụ trách ATVSLĐ, KTV phụ trách SAG); cấp dự phòng; sao chép từ ngày trước. |
 | Kiểm tra | Hồ sơ ca gồm 2 checklist **SAG** và **ATVSLĐ**, 4 giai đoạn (Đầu ca, Trong ca, Cuối ca, Phát sinh). Pass/NIL lưu ngay; Fail mở form phát hiện. Nút "Không có kế hoạch công việc trong ngày". Nộp kết quả khi chấm đủ. Chạy offline. |

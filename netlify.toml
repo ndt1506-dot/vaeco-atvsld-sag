@@ -1,0 +1,23 @@
+# Netlify: web tĩnh, không cần bước build — phát hành nguyên thư mục gốc của repo.
+[build]
+  publish = "."
+  command = ""
+
+# Service worker luôn được tải lại để app nhận bản mới ngay khi repo cập nhật.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
+# Tiêu đề bảo mật cho mọi trang.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"

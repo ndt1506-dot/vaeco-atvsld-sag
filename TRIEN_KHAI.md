@@ -18,12 +18,15 @@
 
 **Khi sửa Code.gs sau này:** Triển khai → Quản lý các lần triển khai → ✏ → Phiên bản: **Phiên bản mới** → Triển khai (giữ nguyên URL).
 
-## 2. Web PWA trên GitHub Pages
+## 2. Web PWA trên Netlify
 
 1. Sửa `js/config.js`: `API_URL: 'https://script.google.com/macros/s/…/exec'` (URL ở bước 1.6). Nếu để trống, lần đăng nhập đầu tiên app sẽ hỏi URL.
-2. Đưa toàn bộ thư mục lên repo GitHub (public).
-3. Repo → **Settings → Pages** → Source: **Deploy from a branch** → Branch **main** / **(root)** → Save.
-4. Sau 1–2 phút, web chạy tại `https://<tài-khoản>.github.io/<tên-repo>/`.
+2. Đưa toàn bộ thư mục lên repo GitHub.
+3. Vào https://app.netlify.com/start/repos → **GitHub** → chọn repo → giữ nguyên cấu hình (đã có sẵn trong `netlify.toml`: không build, phát hành thư mục gốc) → **Deploy**.
+4. Đổi tên site trong **Site configuration → Change site name** (ví dụ `vaeco-atvsld-sag` → `https://vaeco-atvsld-sag.netlify.app`).
+5. Mỗi lần đẩy thay đổi lên nhánh `main`, Netlify tự triển khai lại; app trên máy người dùng tự nhận bản mới ở lần mở sau.
+
+(Cách khác: GitHub Pages — repo → **Settings → Pages** → Branch **main** / **(root)**.)
 
 Cài như app: iPhone/iPad (Safari) **Chia sẻ → Thêm vào MH chính**; Android (Chrome) **⋮ → Cài đặt ứng dụng**.
 

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="description" content="Kiểm tra ATVSLĐ và SAG trong ca bảo dưỡng – VAECO HAN. Chạy offline, đồng bộ Google Sheets.">
+<meta name="theme-color" content="#00566E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ATVSLĐ SAG">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<title>VAECO | Kiểm tra ATVSLĐ &amp; SAG</title>
+</head>
+<body>
+
+<!-- ============ ĐĂNG NHẬP ============ -->
+<section id="loginScreen" class="auth hidden" aria-label="Đăng nhập">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="wordmark"><span class="wm-shield" aria-hidden="true"></span>VAECO</div>
+      <div class="auth-kicker">Kiểm tra ATVSLĐ &amp; SAG</div>
+      <h1>An toàn bảo dưỡng</h1>
+      <p id="loginOrg" class="auth-org">Trung tâm Bảo dưỡng Nội trường Hà Nội</p>
+    </div>
+    <form id="loginForm" class="auth-form" novalidate>
+      <p id="loginMsg" class="auth-msg hidden" role="alert"></p>
+      <label class="field"><span>VAECO ID</span>
+        <input id="loginId" class="input" name="username" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="VD: VAE01234" required></label>
+      <label class="field"><span>Mật khẩu</span>
+        <div class="pw-wrap"><input id="loginPw" class="input" type="password" name="password" autocomplete="current-password" required>
+          <button type="button" class="pw-eye" data-eye="loginPw" aria-label="Hiện mật khẩu">Hiện</button></div></label>
+      <label class="field hidden" id="apiField"><span>Địa chỉ máy chủ (URL Apps Script …/exec)</span>
+        <input id="loginApi" class="input" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <button class="btn primary lg block" id="loginBtn" type="submit">Đăng nhập</button>
+      <p class="auth-help">Quên mật khẩu? Liên hệ quản trị U1 của đơn vị để được cấp mật khẩu tạm.</p>
+    </form>
+  </div>
+</section>
+
+<!-- ============ ĐỔI MẬT KHẨU BẮT BUỘC ============ -->
+<section id="pwScreen" class="auth hidden" aria-label="Đổi mật khẩu">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="wordmark"><span class="wm-shield" aria-hidden="true"></span>VAECO</div>
+      <h1>Đặt mật khẩu mới</h1>
+      <p class="auth-org" id="pwWho"></p>
+    </div>
+    <form id="pwForm" class="auth-form" novalidate>
+      <p class="auth-note">Bạn đang dùng mật khẩu tạm do quản trị cấp. Hãy đặt mật khẩu riêng (tối thiểu 8 ký tự, có cả chữ và số).</p>
+      <p id="pwMsg" class="auth-msg hidden" role="alert"></p>
+      <label class="field"><span>Mật khẩu tạm / hiện tại</span><input id="pwOld" class="input" type="password" autocomplete="current-password"></label>
+      <label class="field"><span>Mật khẩu mới</span><input id="pwNew" class="input" type="password" autocomplete="new-password"></label>
+      <label class="field"><span>Nhập lại mật khẩu mới</span><input id="pwNew2" class="input" type="password" autocomplete="new-password"></label>
+      <button class="btn primary lg block" type="submit">Lưu mật khẩu mới</button>
+      <button class="btn ghost block" type="button" id="pwLogout">Đăng xuất</button>
+    </form>
+  </div>
+</section>
+
+<!-- ============ ỨNG DỤNG ============ -->
+<div id="app" class="hidden">
+  <header class="topbar">
+    <div class="tb-brand">
+      <div class="wordmark small"><span class="wm-shield" aria-hidden="true"></span>VAECO</div>
+      <div class="tb-title"><span class="tb-kicker">Kiểm tra ATVSLĐ &amp; SAG</span><span class="tb-name">An toàn bảo dưỡng</span></div>
+    </div>
+    <div class="tb-actions">
+      <span id="netBadge" class="net"></span>
+      <button id="syncBtn" class="sync-btn" type="button" aria-label="Đồng bộ ngay">
+        <svg class="ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="cnt" id="syncCnt">0</span>
+      </button>
+      <button id="meBtn" class="me-btn" type="button" aria-label="Tài khoản"></button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav id="sideNav" class="sidenav" aria-label="Điều hướng"></nav>
+    <main id="main">
+      <section id="view-check" class="view" aria-label="Kiểm tra"></section>
+      <section id="view-assign" class="view" aria-label="Phân công"></section>
+      <section id="view-findings" class="view" aria-label="Phát hiện"></section>
+      <section id="view-lookup" class="view" aria-label="Tra cứu"></section>
+      <section id="view-overview" class="view" aria-label="Tổng quan"></section>
+      <section id="view-admin" class="view" aria-label="Quản trị"></section>
+      <section id="view-account" class="view" aria-label="Tài khoản"></section>
+    </main>
+  </div>
+  <nav id="tabBar" class="tabbar" aria-label="Điều hướng chính"></nav>
+</div>
+
+<div id="backdrop" class="backdrop"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <div><div class="muted small" id="sheetMeta"></div><h2 id="sheetTitle"></h2></div>
+    <button class="icon-btn" data-close type="button" aria-label="Đóng">✕</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-foot" id="sheetFoot"></div>
+</div>
+
+<!-- Trình xem ảnh toàn màn hình -->
+<div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-label="Xem ảnh">
+  <div class="vw-stage" id="vwStage"><img id="vwImg" alt="Ảnh phát hiện" draggable="false"></div>
+  <div class="vw-top">
+    <button class="vw-btn" id="vwClose" type="button" aria-label="Đóng">✕</button>
+    <div class="vw-info" id="vwInfo"></div>
+  </div>
+  <div class="vw-bottom">
+    <button class="vw-btn" id="vwFit" type="button">Vừa màn hình</button>
+    <button class="vw-btn primary" id="vwOrig" type="button">Kích thước gốc</button>
+    <span class="vw-zoom" id="vwZoom"></span>
+  </div>
+  <p class="vw-note" id="vwNote"></p>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="js/db.js"></script>
+<script src="js/core.js"></script>
+<script src="js/photo.js"></script>
+<script src="js/check.js"></script>
+<script src="js/manage.js"></script>
+<script src="js/reports.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

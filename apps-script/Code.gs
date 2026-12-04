@@ -20,6 +20,7 @@ const PW_ITER = 300;            // số vòng băm mật khẩu
 const MAX_FAILED = 5;           // sai mật khẩu 5 lần → khóa tạm
 const LOCK_MINUTES = 15;
 const PHOTO_MAX_BYTES = 200 * 1024;
+const DEFAULT_PASSWORD = '123456'; // mật khẩu mặc định cho mọi tài khoản (mới / cấp lại), không bắt buộc đổi
 
 /* ---------- Cấu trúc bảng ---------- */
 const CFG = {
@@ -875,7 +876,7 @@ function listUsers_() {
     has_password: !!u.pw_hash, locked: !!(u.locked_until && new Date(u.locked_until).getTime() > Date.now()),
     last_login: u.last_login, updated_by: u.updated_by, updated_at: u.updated_at,
   }));
-  return { ok: true, users: rows };
+  return { ok: true, users: rows, default_password: DEFAULT_PASSWORD };
 }
 
 function saveUser_(b, me) {
@@ -900,7 +901,7 @@ function saveUser_(b, me) {
     u.role = role;
     const wasActive = truthy_(u.active);
     u.active = x.active === undefined ? true : !!x.active;
-    if (isNew || !u.pw_hash) { temp = tempPassword_(); setPassword_(u, temp, true); }
+    if (isNew || !u.pw_hash) { temp = DEFAULT_PASSWORD; setPassword_(u, temp, false); }
     if (roleChanged || (wasActive && !u.active)) u.token_ver = (Number(u.token_ver) || 0) + 1;
     u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
     save_(t);
@@ -917,12 +918,12 @@ function resetPassword_(b, me) {
     const f = findUser_(b.vaeco_id);
     if (!f.u) throw new Error('Không tìm thấy người dùng');
     if (['U2', 'U3'].indexOf(f.u.role) < 0) throw new Error('U1 chỉ cấp lại mật khẩu cho U2 và U3');
-    const temp = tempPassword_();
-    setPassword_(f.u, temp, true);
+    const temp = DEFAULT_PASSWORD;
+    setPassword_(f.u, temp, false);
     f.u.updated_by = me.vaeco_id; f.u.updated_at = now_();
     save_(f.t);
     dropUserCache_(f.u.vaeco_id);
-    audit_(me, 'resetPassword', f.u.vaeco_id, 'Cấp mật khẩu tạm');
+    audit_(me, 'resetPassword', f.u.vaeco_id, 'Đặt lại mật khẩu mặc định');
     return { ok: true, vaeco_id: f.u.vaeco_id, temp_password: temp };
   } finally { lock.releaseLock(); }
 }
@@ -953,14 +954,14 @@ function setup() {
     ensureHeaders_(sh, CFG[name]);
     sh.setFrozenRows(1);
   });
-  // Cấp mật khẩu tạm cho người chưa có mật khẩu
+  // Cấp mật khẩu mặc định cho người chưa có mật khẩu
   const t = cfg_('USERS');
   let n = 0;
   t.rows.forEach((u) => {
     u.vaeco_id = normId_(u.vaeco_id);
     if (!u.role) { u.role = 'U3'; u._dirty = true; }
     if (u.active === '' || u.active === undefined) { u.active = true; u._dirty = true; }
-    if (!u.pw_hash && u.vaeco_id) { setPassword_(u, tempPassword_(), true); n++; }
+    if (!u.pw_hash && u.vaeco_id) { setPassword_(u, DEFAULT_PASSWORD, false); n++; }
   });
   save_(t);
   secret_();
@@ -968,23 +969,44 @@ function setup() {
   hosoSheet_();
   dataBook_(yearOf_(ymd_()), true);
   installTriggers();
-  Logger.log('Đã cấp mật khẩu tạm cho ' + n + ' tài khoản (cột temp_password trong tab USERS).');
+  Logger.log('Đã cấp mật khẩu mặc định ' + DEFAULT_PASSWORD + ' cho ' + n + ' tài khoản.');
   Logger.log('Thư mục ảnh: ' + rootFolder_().getUrl());
   Logger.log('Sổ hồ sơ 5 năm: ' + hosoSheet_().getParent().getUrl());
   Logger.log('Dữ liệu năm nay: ' + dataBook_(yearOf_(ymd_()), true).getUrl());
   Logger.log('Tiếp theo: Triển khai → Tùy chọn triển khai mới → Ứng dụng web (Thực thi: Tôi · Ai có quyền: Bất kỳ ai).');
 }
 
-/** Chủ sở hữu Sheet dùng khi U1 quên mật khẩu: sửa ID rồi bấm Run, xem mật khẩu tạm trong Nhật ký thực thi. */
+/** Chủ sở hữu Sheet dùng khi U1 quên mật khẩu: sửa ID rồi bấm Run → mật khẩu về DEFAULT_PASSWORD. */
 function adminResetPassword() {
   const ID = 'VAE00000'; // ← sửa thành VAECO ID cần cấp lại
   const f = findUser_(ID);
   if (!f.u) throw new Error('Không tìm thấy ' + ID);
-  const temp = tempPassword_();
-  setPassword_(f.u, temp, true);
+  setPassword_(f.u, DEFAULT_PASSWORD, false);
   save_(f.t);
   dropUserCache_(f.u.vaeco_id);
-  Logger.log('Mật khẩu tạm của ' + f.u.vaeco_id + ': ' + temp);
+  Logger.log('Đã đặt mật khẩu của ' + f.u.vaeco_id + ' về ' + DEFAULT_PASSWORD);
+}
+
+/** Chạy 1 lần từ trình soạn thảo: đưa mật khẩu của MỌI tài khoản về DEFAULT_PASSWORD, không bắt buộc đổi, mở khóa.
+ *  Mọi phiên đăng nhập cũ bị hủy (người dùng đăng nhập lại bằng mật khẩu mặc định). */
+function datMatKhauMacDinhTatCa() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const t = cfg_('USERS');
+    let n = 0;
+    t.rows.forEach((u) => {
+      if (!u.vaeco_id) return;
+      setPassword_(u, DEFAULT_PASSWORD, false);
+      n++;
+    });
+    save_(t);
+    const keys = t.rows.filter((u) => u.vaeco_id).map((u) => 'u:' + u.vaeco_id);
+    const cache = CacheService.getScriptCache();
+    for (let i = 0; i < keys.length; i += 100) cache.removeAll(keys.slice(i, i + 100));
+    audit_({ vaeco_id: 'CHU_SO_HUU', role: 'OWNER' }, 'resetAllPasswords', 'ALL', 'Đặt mật khẩu mặc định cho ' + n + ' tài khoản');
+    Logger.log('Đã đặt mật khẩu ' + DEFAULT_PASSWORD + ' cho ' + n + ' tài khoản, không bắt buộc đổi.');
+  } finally { lock.releaseLock(); }
 }
 
 function installTriggers() {

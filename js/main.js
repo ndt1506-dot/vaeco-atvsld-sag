@@ -1,0 +1,80 @@
+/* Khởi động ứng dụng */
+'use strict';
+
+async function enterApp(fresh) {
+  showScreen('app');
+  renderNet();
+  renderNav();
+  await refreshCounts();
+  if (!S.hoso) {
+    const open = await DB.kvGet('open_hoso');
+    if (open) {
+      const h = await DB.get('hosos', open);
+      if (h) { S.hoso = h; await loadHosoData(); const ps = partsOf(h); S.part = ps.find((p) => ownsPart(h, p)) || ps[0]; }
+    }
+  }
+  go(S.view && S.view !== 'account' ? S.view : 'check');
+  if (navigator.onLine) {
+    await pullMaster(false);
+    syncNow(false);
+  }
+  if (fresh) cleanupLocal().catch(() => {});
+}
+
+async function boot() {
+  try { await DB.open(); } catch (e) {
+    document.body.innerHTML = '<div class="fatal">Không mở được bộ nhớ trên máy (IndexedDB). Hãy tắt chế độ duyệt riêng tư và thử lại.</div>';
+    return;
+  }
+  S.meta = (await DB.kvGet('meta')) || {};
+  await loadMasterLocal();
+  const ses = await DB.kvGet('session');
+  if (ses) { S.token = ses.token; S.user = ses.user; }
+  bindGlobal();
+  if (S.token && S.user) {
+    if (S.user.must_change) showPwScreen();
+    else enterApp(true);
+  } else showLogin('');
+
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('Đã có phiên bản mới – mở lại app để cập nhật', 'ok'); });
+      });
+    }).catch(() => {});
+  }
+}
+
+function bindGlobal() {
+  $('#loginForm').addEventListener('submit', doLogin);
+  $('#pwForm').addEventListener('submit', doPwForm);
+  $('#pwLogout').addEventListener('click', () => { S.token = null; saveSession(); showLogin(''); });
+  $$('[data-eye]').forEach((b) => b.addEventListener('click', () => {
+    const inp = $('#' + b.dataset.eye);
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    b.textContent = inp.type === 'password' ? 'Hiện' : 'Ẩn';
+  }));
+  const navClick = (e) => {
+    const b = e.target.closest('[data-view],[data-more]');
+    if (!b) return;
+    if (b.dataset.more) openMoreMenu(); else go(b.dataset.view);
+  };
+  $('#sideNav').addEventListener('click', navClick);
+  $('#tabBar').addEventListener('click', navClick);
+  $('#syncBtn').addEventListener('click', () => syncNow(true));
+  $('#meBtn').addEventListener('click', () => go('account'));
+  $('#backdrop').addEventListener('click', closeSheet);
+  $$('#sheet .sheet-head [data-close]').forEach((b) => b.addEventListener('click', closeSheet));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#viewer').classList.contains('hidden')) closeSheet(); });
+  bindViewer();
+  window.addEventListener('online', () => { renderNet(); if (S.token) { syncNow(false); pullMaster(false); } });
+  window.addEventListener('offline', renderNet);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) syncNow(false); });
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installEvt = e; });
+  setInterval(() => { if (S.token) syncNow(false); }, 60000);
+  setInterval(() => { if (S.token && navigator.onLine) pullMaster(false); }, 15 * 60000);
+}
+
+boot();

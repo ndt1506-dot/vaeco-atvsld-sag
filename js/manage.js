@@ -147,28 +147,28 @@ async function renderUsers(reload) {
   const box = $('#adminBody');
   if (!M.users || reload) {
     box.innerHTML = '<p class="muted pad">Đang tải danh sách…</p>';
-    try { M.users = (await api('listUsers')).users; } catch (e) { box.innerHTML = `<p class="bad pad">${esc(e.message)}</p>`; return; }
+    try { const j = await api('listUsers'); M.users = j.users; M.defaultPw = j.default_password || ''; } catch (e) { box.innerHTML = `<p class="bad pad">${esc(e.message)}</p>`; return; }
   }
   const q = fold(M.uq);
   const list = M.users.filter((u) => (!q || fold(u.vaeco_id + ' ' + u.full_name + ' ' + u.team).includes(q))
     && (!M.uRole || u.role === M.uRole) && (!M.uTeam || u.team === M.uTeam)
-    && (!M.uFlag || (M.uFlag === 'temp' && u.must_change) || (M.uFlag === 'locked' && u.locked) || (M.uFlag === 'off' && !u.active)));
+    && (!M.uFlag || (M.uFlag === 'never' && !u.last_login) || (M.uFlag === 'locked' && u.locked) || (M.uFlag === 'off' && !u.active)));
   const cnt = (f) => M.users.filter(f).length;
   box.innerHTML = `
     <div class="stats">
       <div><b>${M.users.length}</b><span>Tài khoản</span></div>
       <div><b>${cnt((u) => u.role === 'U1')}/${cnt((u) => u.role === 'U2')}/${cnt((u) => u.role === 'U3')}</b><span>U1/U2/U3</span></div>
-      <div class="${cnt((u) => u.must_change) ? 'warn' : ''}"><b>${cnt((u) => u.must_change)}</b><span>Chưa đổi MK tạm</span></div>
+      <div><b>${cnt((u) => !u.last_login)}</b><span>Chưa đăng nhập</span></div>
       <div class="${cnt((u) => u.locked) ? 'bad' : ''}"><b>${cnt((u) => u.locked)}</b><span>Đang bị khóa</span></div>
     </div>
     <div class="filters">
       <input class="input" type="search" id="uQ" placeholder="Tìm tên, VAECO ID, đội…" value="${esc(M.uq)}">
       <select class="input" id="uRole"><option value="">Mọi vai trò</option>${['U1', 'U2', 'U3'].map((r) => `<option ${M.uRole === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <select class="input" id="uTeam"><option value="">Mọi đơn vị</option>${uniq(M.users.map((u) => u.team)).sort().map((t) => `<option ${M.uTeam === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-      <select class="input" id="uFlag"><option value="">Mọi trạng thái</option><option value="temp" ${M.uFlag === 'temp' ? 'selected' : ''}>Chưa đổi MK tạm</option><option value="locked" ${M.uFlag === 'locked' ? 'selected' : ''}>Bị khóa</option><option value="off" ${M.uFlag === 'off' ? 'selected' : ''}>Ngưng hoạt động</option></select>
+      <select class="input" id="uFlag"><option value="">Mọi trạng thái</option><option value="never" ${M.uFlag === 'never' ? 'selected' : ''}>Chưa đăng nhập</option><option value="locked" ${M.uFlag === 'locked' ? 'selected' : ''}>Bị khóa</option><option value="off" ${M.uFlag === 'off' ? 'selected' : ''}>Ngưng hoạt động</option></select>
     </div>
-    <div class="row-btns"><button class="btn primary" id="uAdd" type="button">＋ Thêm người dùng</button><button class="btn outline" id="uCsv" type="button">Xuất DS mật khẩu tạm (CSV)</button></div>
-    <p class="small muted">Mật khẩu tạm chỉ hiện với tài khoản chưa đổi mật khẩu. Giao tận tay cho từng người; hệ thống buộc đổi ở lần đăng nhập đầu.</p>
+    <div class="row-btns"><button class="btn primary" id="uAdd" type="button">＋ Thêm người dùng</button></div>
+    <p class="small muted">Mật khẩu mặc định khi tạo mới hoặc đặt lại: <b class="mono">${esc(M.defaultPw || '123456')}</b>. Không bắt buộc đổi; mỗi người tự đổi được trong mục Tài khoản.</p>
     <div class="u-list">${list.slice(0, 200).map((u) => `<button type="button" class="u-row" data-u="${esc(u.vaeco_id)}">
       <div class="avatar">${esc((u.full_name || '?').trim().split(/\s+/).pop().charAt(0))}</div>
       <div class="u-main"><b>${esc(u.full_name)}</b><span class="small muted">${esc(u.vaeco_id)} · ${esc(u.team || u.dept || '')}${u.job_title ? ' · ' + esc(u.job_title) : ''}</span>
@@ -180,10 +180,6 @@ async function renderUsers(reload) {
   $('#uQ').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { upd(); const q2 = $('#uQ'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }, 250); });
   ['#uRole', '#uTeam', '#uFlag'].forEach((s) => $(s).addEventListener('change', upd));
   $('#uAdd').addEventListener('click', () => userForm(null));
-  $('#uCsv').addEventListener('click', () => {
-    const rows = M.users.filter((u) => u.must_change && u.temp_password && (!M.uTeam || u.team === M.uTeam));
-    downloadCsv(`Mat_khau_tam_${M.uTeam || 'tat_ca'}_${ymd()}.csv`, [['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'], ['team', 'Đơn vị'], ['role', 'Vai trò'], ['temp_password', 'Mật khẩu tạm']], rows);
-  });
   $$('[data-u]', box).forEach((b) => b.addEventListener('click', () => userForm(M.users.find((u) => u.vaeco_id === b.dataset.u))));
 }
 
@@ -211,12 +207,12 @@ function userForm(u) {
       ${!isNew && v.must_change && v.temp_password ? `<div class="temp-box"><span>Mật khẩu tạm</span><b class="mono">${esc(v.temp_password)}</b><small>Người dùng phải đổi ở lần đăng nhập đầu.</small></div>` : ''}
       <div id="ufResult"></div>`,
     foot: lockedRole ? '<button class="btn ghost" data-close type="button">Đóng</button>'
-      : `${!isNew ? '<button class="btn outline" id="ufReset" type="button">Cấp lại mật khẩu</button>' : ''}${!isNew && v.locked ? '<button class="btn outline" id="ufUnlock" type="button">Mở khóa</button>' : ''}<button class="btn ghost" data-close type="button">Đóng</button><button class="btn primary" id="ufSave" type="button">${isNew ? 'Tạo tài khoản' : 'Lưu'}</button>`,
+      : `${!isNew ? '<button class="btn outline" id="ufReset" type="button">Đặt lại mật khẩu</button>' : ''}${!isNew && v.locked ? '<button class="btn outline" id="ufUnlock" type="button">Mở khóa</button>' : ''}<button class="btn ghost" data-close type="button">Đóng</button><button class="btn primary" id="ufSave" type="button">${isNew ? 'Tạo tài khoản' : 'Lưu'}</button>`,
   });
   $$('#sheetFoot [data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   $$('#ufRole [data-v]').forEach((b) => b.addEventListener('click', () => { $$('#ufRole [data-v]').forEach((x) => x.classList.toggle('on', x === b)); $('#ufRoleDesc').textContent = ROLE_DESC[b.dataset.v]; }));
   const showTemp = (id, pw) => {
-    $('#ufResult').innerHTML = `<div class="temp-box new"><span>Mật khẩu tạm của ${esc(id)}</span><b class="mono">${esc(pw)}</b><small>Giao tận tay; người dùng phải đổi khi đăng nhập lần đầu.</small><button class="btn ghost small" id="ufCopy" type="button">Chép</button></div>`;
+    $('#ufResult').innerHTML = `<div class="temp-box new"><span>Mật khẩu của ${esc(id)}</span><b class="mono">${esc(pw)}</b><small>Đăng nhập được ngay, không bắt buộc đổi.</small><button class="btn ghost small" id="ufCopy" type="button">Chép</button></div>`;
     $('#ufCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(pw); toast('Đã chép', 'ok'); } catch (e) { toast('Không chép được', 'err'); } });
   };
   const sv = $('#ufSave');
@@ -237,7 +233,7 @@ function userForm(u) {
   });
   const rs = $('#ufReset');
   if (rs) rs.addEventListener('click', async () => {
-    try { const j = await api('resetPassword', { vaeco_id: v.vaeco_id }); showTemp(v.vaeco_id, j.temp_password); toast('Đã cấp mật khẩu tạm mới. Phiên đăng nhập cũ của người này bị hủy.', 'ok'); M.users = null; renderUsers(true); } catch (e) { toast(e.message, 'err'); }
+    try { const j = await api('resetPassword', { vaeco_id: v.vaeco_id }); showTemp(v.vaeco_id, j.temp_password); toast('Đã đặt lại mật khẩu về mặc định. Phiên đăng nhập cũ của người này bị hủy.', 'ok'); M.users = null; renderUsers(true); } catch (e) { toast(e.message, 'err'); }
   });
   const ul = $('#ufUnlock');
   if (ul) ul.addEventListener('click', async () => {

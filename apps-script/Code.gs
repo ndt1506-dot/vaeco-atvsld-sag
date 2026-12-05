@@ -11,7 +11,7 @@
  * Cài đặt: Run ▶ setup() → cấp quyền → Deploy → Web app (Execute as: Me · Who has access: Anyone).
  */
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const CONFIG_ID_DEFAULT = '__CONFIG_SPREADSHEET_ID__'; // ID của Google Sheet cơ sở dữ liệu
 const ROOT_FOLDER_NAME = 'VAECO_ATVSLD_SAG_Drive';
@@ -1416,9 +1416,10 @@ function datMatKhauMacDinhTatCa() {
 }
 
 function installTriggers() {
-  const names = ['periodClose', 'checkEquipment', 'pushSchedule', 'pushMorning'];
+  const names = ['periodClose', 'yearClose', 'checkEquipment', 'pushSchedule', 'pushMorning'];
   ScriptApp.getProjectTriggers().filter((t) => names.indexOf(t.getHandlerFunction()) >= 0).forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('periodClose').timeBased().onMonthDay(1).atHour(2).inTimezone(TZ).create();
+  ScriptApp.newTrigger('yearClose').timeBased().onMonthDay(15).atHour(3).inTimezone(TZ).create();
   ScriptApp.newTrigger('checkEquipment').timeBased().everyDays(1).atHour(7).inTimezone(TZ).create();
   ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create(); // bảo đảm luôn có lịch nhắc 7:00
   vapid_();
@@ -1432,7 +1433,7 @@ function periodClose() {
   const m = Number(Utilities.formatDate(now, TZ, 'M'));
   const y = Number(Utilities.formatDate(now, TZ, 'yyyy'));
   monthlyReport_(m === 1 ? y - 1 : y, m === 1 ? 12 : m - 1);
-  if (m === 1) archiveYear_(y - 1);
+  if (m === 1) dataBook_(y, true); // tháng 1: mở sẵn file dữ liệu năm mới; năm cũ được đóng gói ngày 15/01 (yearClose)
 }
 
 function runMonthlyReportNow() {
@@ -1477,17 +1478,117 @@ function monthlyReport_(year, month) {
     r.part === 'SAG' ? 'SAG' : 'AVSLĐ', r.title, r.description, r.risk_level, r.fix_status, r.corrective_action, r.form2101_ref, r.reported_name || r.reported_by, r.photo1_url, r.photo2_url]));
 }
 
+/* ---------- ĐÓNG GÓI DỮ LIỆU THEO NĂM ----------
+ * Mỗi năm một file dữ liệu riêng (VAECO_ATVSLD_SAG_DATA_<năm>), tự tạo khi có kết quả đầu tiên của năm.
+ * Ngày 15/01 (chờ máy offline gửi nốt dữ liệu cuối năm), năm cũ được đóng gói vào Drive:
+ *   VAECO_ATVSLD_SAG_Drive / Luu_tru / Nam_<năm> /
+ *     ├─ VAECO_ATVSLD_SAG_DATA_<năm> (Lưu trữ – chỉ đọc): LOG, FINDINGS, ASSIGNMENTS, AUDIT_LOG, BC_<tháng>, TONG_KET
+ *     └─ Anh_Phat_Hien_<năm> (ảnh của năm)
+ * Phân công và nhật ký của năm cũ được chuyển khỏi file cấu hình để file nhẹ lại. Link ảnh và tra cứu vẫn dùng được. */
 function archiveYear_(year) {
-  const ss = dataBook_(year, false);
-  if (!ss) return;
-  ss.rename('VAECO_ATVSLD_SAG_DATA_' + year + ' (Lưu trữ – chỉ đọc)');
-  ss.getSheets().forEach((sh) => {
-    const p = sh.protect().setDescription('Lưu trữ ' + year);
+  year = Number(year);
+  if (!(year > 2000) || year >= yearOf_(ymd_())) throw new Error('Chỉ đóng gói được năm đã kết thúc');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  const log = [];
+  try {
+    const pkg = child_(child_(rootFolder_(), 'Luu_tru'), 'Nam_' + year);
+    const ss = dataBook_(year, true);
+    const inYear = (v) => String(v || '').slice(0, 4) === String(year);
+    log.push('Phân công chuyển sang lưu trữ: ' + moveRows_('ASSIGNMENTS', (r) => inYear(r.shift_date), ss));
+    log.push('Nhật ký chuyển sang lưu trữ: ' + moveRows_('AUDIT_LOG', (r) => inYear(r.time), ss));
+    log.push('Báo cáo tháng chép vào: ' + copyMonthlyReports_(year, ss) + ' tháng');
+    yearSummary_(year, ss);
+    // khóa chỉ đọc (chỉ chủ sở hữu / máy chủ được ghi, để vẫn cập nhật được phát hiện còn mở)
     const me = Session.getEffectiveUser();
-    p.addEditor(me);
-    p.removeEditors(p.getEditors().filter((u) => u.getEmail() !== me.getEmail()));
-    if (p.canDomainEdit()) p.setDomainEdit(false);
+    ss.getSheets().forEach((sh) => {
+      sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach((p) => p.remove());
+      const p = sh.protect().setDescription('Lưu trữ ' + year + ' – chỉ đọc');
+      p.addEditor(me);
+      p.removeEditors(p.getEditors().filter((u) => u.getEmail() !== me.getEmail()));
+      if (p.canDomainEdit()) p.setDomainEdit(false);
+    });
+    ss.rename('VAECO_ATVSLD_SAG_DATA_' + year + ' (Lưu trữ – chỉ đọc)');
+    DriveApp.getFileById(ss.getId()).moveTo(pkg);
+    const photos = rootFolder_().getFoldersByName('Anh_Phat_Hien');
+    if (photos.hasNext()) {
+      const it = photos.next().getFoldersByName('Nam_' + year);
+      if (it.hasNext()) { const f = it.next(); f.setName('Anh_Phat_Hien_' + year); f.moveTo(pkg); log.push('Ảnh: đã chuyển thư mục ảnh năm ' + year); }
+    }
+    props_().setProperty('ARCHIVED_' + year, now_());
+    log.push('Gói lưu trữ: ' + pkg.getUrl());
+  } finally { lock.releaseLock(); }
+  dataBook_(year + 1, true); // bảo đảm đã có file của năm mới
+  Logger.log('Đóng gói năm ' + year + ':\n' + log.join('\n'));
+  try {
+    MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: '[ATVSLĐ & SAG] Đã đóng gói dữ liệu năm ' + year, body: log.join('\n') });
+  } catch (e) { /* bỏ qua */ }
+  return log;
+}
+
+/** Chuyển các dòng thỏa điều kiện từ một tab cấu hình sang file lưu trữ, rồi ghi lại tab cấu hình chỉ với dòng còn lại. */
+function moveRows_(name, match, ss) {
+  const t = cfg_(name);
+  const moved = t.rows.filter(match);
+  if (!moved.length) return 0;
+  const keep = t.rows.filter((r) => !match(r));
+  const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  const at = table_(sh, CFG[name]);
+  moved.forEach((r) => { const c = pub_(r); c._dirty = true; at.rows.push(c); });
+  save_(at);
+  const last = t.sh.getLastRow();
+  if (last > 1) t.sh.getRange(2, 1, last - 1, t.head.length).clearContent();
+  if (keep.length) {
+    t.sh.getRange(2, 1, keep.length, t.head.length).setValues(keep.map((o) => t.head.map((h) => (h && o[h] !== undefined ? sanitize_(o[h]) : ''))));
+  }
+  return moved.length;
+}
+
+function copyMonthlyReports_(year, ss) {
+  const id = props_().getProperty('REPORT_ID');
+  if (!id) return 0;
+  const rep = SpreadsheetApp.openById(id);
+  let n = 0;
+  rep.getSheets().filter((sh) => sh.getName().indexOf(year + '-') === 0).forEach((sh) => {
+    const name = 'BC_' + sh.getName();
+    const old = ss.getSheetByName(name); if (old) ss.deleteSheet(old);
+    sh.copyTo(ss).setName(name); n++;
   });
+  return n;
+}
+
+/** Tab TONG_KET: chỉ số cả năm và từng tháng. */
+function yearSummary_(year, ss) {
+  const sh = ss.getSheetByName('TONG_KET') || ss.insertSheet('TONG_KET', 0);
+  sh.clear();
+  const rows = [['Tổng kết kiểm tra ATVSLĐ & SAG năm ' + year], ['Đóng gói lúc ' + now_()], [],
+    ['Kỳ', 'Hồ sơ ca', 'Ca đã nộp', 'Pass', 'Fail', 'NIL', 'Tỷ lệ tuân thủ', 'Phát hiện', 'Đã đóng', 'Tỷ lệ đóng lỗi', 'Ngừng việc']];
+  const line = (label, from, to) => {
+    const k = dashboard_({ date_from: from, date_to: to }).kpi;
+    return [label, k.hosos, k.submitted, k.pass, k.fail, k.nil, k.compliance === null ? '' : k.compliance, k.findings, k.closed, k.closure === null ? '' : k.closure, k.stop_work];
+  };
+  rows.push(line('Cả năm', year + '-01-01', year + '-12-31'));
+  for (let m = 1; m <= 12; m++) { const mm = ('0' + m).slice(-2); rows.push(line('Tháng ' + mm, year + '-' + mm + '-01', year + '-' + mm + '-31')); }
+  rows.forEach((r, i) => { if (r.length) sh.getRange(i + 1, 1, 1, r.length).setValues([r]); });
+  sh.getRange(1, 1).setFontWeight('bold').setFontSize(13);
+  sh.getRange(4, 1, 1, 11).setFontWeight('bold').setBackground('#00566E').setFontColor('#ffffff');
+  sh.getRange(5, 7, 13, 1).setNumberFormat('0.0%'); sh.getRange(5, 10, 13, 1).setNumberFormat('0.0%');
+  sh.setFrozenRows(4);
+}
+
+/** Trigger ngày 15 hằng tháng: chỉ làm việc vào tháng 1 – đóng gói năm vừa qua (nếu chưa). */
+function yearClose() {
+  const now = new Date();
+  if (Number(Utilities.formatDate(now, TZ, 'M')) !== 1) return;
+  const y = Number(Utilities.formatDate(now, TZ, 'yyyy')) - 1;
+  if (props_().getProperty('ARCHIVED_' + y)) return;
+  archiveYear_(y);
+}
+
+/** Chủ sở hữu chạy tay khi cần: sửa NAM rồi bấm Chạy. */
+function dongGoiNam() {
+  const NAM = yearOf_(ymd_()) - 1; // ← năm cần đóng gói
+  archiveYear_(NAM);
 }
 
 /* ============================ THIẾT BỊ YCNN: CẢNH BÁO HẠN KIỂM ĐỊNH ============================ */

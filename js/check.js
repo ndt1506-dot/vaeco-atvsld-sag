@@ -73,6 +73,7 @@ RENDER.check = async function () {
       <p class="hb-sub">${esc(ROLE_LABEL[S.user.role])}${S.user.team ? ' · ' + esc(S.user.team) : ''}</p></div>
       ${isMgr() ? '<button class="btn gold" data-go="assign" type="button">＋ Phân công ca</button>' : ''}
     </div>
+    <div id="pushBanner"></div>
     <div class="date-nav">
       <button class="icon-btn" data-day="-1" type="button" aria-label="Ngày trước">‹</button>
       <input type="date" class="input" id="homeDate" value="${d}">
@@ -93,6 +94,7 @@ RENDER.check = async function () {
   $$('[data-tab]', el).forEach((b) => b.addEventListener('click', () => { C.homeTab = b.dataset.tab; RENDER.check(); }));
   $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
   $('#homeReload').addEventListener('click', () => { C['asked' + d] = 0; pullMaster(true); });
+  renderPushBanner();
   $$('[data-open]', el).forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.open;
     const a = S.master.assignments.find((x) => x.asg_id === id);

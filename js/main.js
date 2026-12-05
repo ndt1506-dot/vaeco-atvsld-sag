@@ -28,6 +28,8 @@ async function boot() {
   }
   S.meta = (await DB.kvGet('meta')) || {};
   await loadMasterLocal();
+  const qd = new URLSearchParams(location.search).get('date');
+  if (qd) { openDateFromPush(qd); history.replaceState(null, '', location.pathname); }
   const ses = await DB.kvGet('session');
   if (ses) { S.token = ses.token; S.user = ses.user; }
   bindGlobal();
@@ -38,6 +40,7 @@ async function boot() {
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'open-date') openDateFromPush(ev.data.date); });
     navigator.serviceWorker.register('sw.js').then((reg) => {
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;

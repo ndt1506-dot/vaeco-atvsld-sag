@@ -1,0 +1,118 @@
+/* Thông báo đẩy: nhận lịch ca SAG/ATVSLĐ (khi được phân công và lúc 7:00 sáng ngày có ca) */
+'use strict';
+
+const PUSH = {
+  isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+  standalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; },
+  supported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
+  device() {
+    const ua = navigator.userAgent;
+    const os = /iphone/i.test(ua) ? 'iPhone' : /ipad/i.test(ua) || this.isIOS() ? 'iPad' : /android/i.test(ua) ? 'Android' : /windows/i.test(ua) ? 'Windows' : /mac/i.test(ua) ? 'Mac' : 'Máy khác';
+    const br = /edg\//i.test(ua) ? 'Edge' : /crios|chrome/i.test(ua) ? 'Chrome' : /fxios|firefox/i.test(ua) ? 'Firefox' : /safari/i.test(ua) ? 'Safari' : '';
+    return os + (br ? ' · ' + br : '') + (this.standalone() ? ' · app' : '');
+  },
+  async sub() {
+    if (!this.supported()) return null;
+    const reg = await navigator.serviceWorker.ready;
+    return reg.pushManager.getSubscription();
+  },
+  /** unsupported | install (iPhone chưa cài app) | denied | on | off */
+  async state() {
+    if (this.isIOS() && !this.standalone()) return 'install';
+    if (!this.supported()) return 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    if (Notification.permission !== 'granted') return 'off';
+    return (await this.sub()) ? 'on' : 'off';
+  },
+  async enable() {
+    if (!this.supported()) throw new Error('Trình duyệt này không hỗ trợ thông báo đẩy');
+    if (!navigator.onLine) throw new Error('Cần có mạng để bật thông báo');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Thông báo đang bị chặn. Mở cài đặt của máy để cho phép lại.' : 'Bạn chưa cho phép thông báo');
+    const { key } = await api('pushKey');
+    const raw = b64uBytes(key);
+    const reg = await navigator.serviceWorker.ready;
+    let s = await reg.pushManager.getSubscription();
+    if (s && s.options && s.options.applicationServerKey) {
+      const cur = new Uint8Array(s.options.applicationServerKey);
+      if (cur.length !== raw.length || cur.some((b, i) => b !== raw[i])) { await s.unsubscribe(); s = null; }
+    }
+    if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    await api('pushSubscribe', { subscription: s.toJSON(), device: this.device() });
+  },
+  async disable() {
+    const s = await this.sub();
+    if (!s) return;
+    try { await api('pushUnsubscribe', { endpoint: s.endpoint }); } catch (e) { /* vẫn hủy trên máy */ }
+    await s.unsubscribe();
+  },
+  /** Sau khi đăng nhập: gắn thiết bị đã bật thông báo với người đang dùng. */
+  async resync() {
+    try {
+      if (!this.supported() || Notification.permission !== 'granted' || !navigator.onLine) return;
+      const s = await this.sub();
+      if (s) await api('pushSubscribe', { subscription: s.toJSON(), device: this.device() });
+    } catch (e) { /* bỏ qua */ }
+  },
+  /** Khi đăng xuất: máy này thôi nhận thông báo của người vừa đăng xuất. */
+  async detach() {
+    try { const s = await this.sub(); if (s && navigator.onLine) await api('pushUnsubscribe', { endpoint: s.endpoint }); } catch (e) { /* bỏ qua */ }
+  },
+};
+
+function b64uBytes(s) {
+  const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+
+/** Thẻ "Thông báo lịch ca" trong Tài khoản. */
+async function renderPushCard(box) {
+  if (!box) return;
+  const st = await PUSH.state();
+  const head = '<h3>Thông báo lịch ca</h3><p class="small muted">Báo ngay khi bạn được phân công ca, và nhắc lúc 7:00 sáng ngày có ca SAG/ATVSLĐ.</p>';
+  const body = {
+    install: '<p>Trên iPhone/iPad: mở Safari → <b>Chia sẻ</b> → <b>Thêm vào MH chính</b>, mở app từ biểu tượng rồi vào lại đây để bật. Cần iOS 16.4 trở lên.</p>',
+    unsupported: '<p class="muted">Trình duyệt này không hỗ trợ thông báo đẩy. Hãy dùng Chrome (Android) hoặc cài app trên iPhone.</p>',
+    denied: '<p class="bad">Thông báo đang bị chặn.</p><p class="small muted">Mở Cài đặt của máy → Thông báo (hoặc biểu tượng ổ khóa trên thanh địa chỉ) → cho phép thông báo cho app, rồi bấm Bật lại.</p><button class="btn outline" id="pushOn" type="button">Bật lại</button>',
+    off: '<button class="btn primary" id="pushOn" type="button">🔔 Bật thông báo</button>',
+    on: '<p class="ok-text">✓ Máy này đang nhận thông báo lịch ca.</p><div class="row-btns"><button class="btn outline" id="pushTest" type="button">Gửi thử</button><button class="btn ghost" id="pushOff" type="button">Tắt</button></div>',
+  }[st];
+  box.innerHTML = head + body;
+  const on = $('#pushOn', box), off = $('#pushOff', box), test = $('#pushTest', box);
+  if (on) on.addEventListener('click', async () => {
+    on.disabled = true;
+    try { await PUSH.enable(); toast('Đã bật thông báo lịch ca', 'ok'); } catch (e) { toast(e.message, 'err'); }
+    renderPushCard(box); renderPushBanner();
+  });
+  if (off) off.addEventListener('click', async () => { await PUSH.disable(); toast('Đã tắt thông báo trên máy này', 'ok'); renderPushCard(box); });
+  if (test) test.addEventListener('click', async () => {
+    test.disabled = true;
+    try { const j = await api('pushTest'); toast(j.sent ? 'Đã gửi – thông báo sẽ hiện sau vài giây' : 'Không gửi được tới máy này. Hãy Tắt rồi Bật lại thông báo.', j.sent ? 'ok' : 'warn'); } catch (e) { toast(e.message, 'err'); }
+    test.disabled = false;
+  });
+}
+
+/** Dải nhắc bật thông báo trên màn Kiểm tra (ẩn khi đã bật hoặc đã đóng). */
+async function renderPushBanner() {
+  const el = $('#pushBanner');
+  if (!el) return;
+  let st = 'unsupported';
+  try { st = await PUSH.state(); } catch (e) { /* bỏ qua */ }
+  const hidden = localStorage.getItem('push_banner_off') === '1';
+  if (hidden || !['off', 'install'].includes(st)) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="push-banner"><span>🔔</span><div><b>Nhận lịch ca qua thông báo</b><small>${st === 'install' ? 'Cài app vào màn hình chính để bật thông báo.' : 'Báo khi được phân công và lúc 7:00 ngày có ca.'}</small></div>
+    ${st === 'off' ? '<button class="btn primary small" id="pbOn" type="button">Bật</button>' : '<button class="btn outline small" id="pbHow" type="button">Cách cài</button>'}
+    <button class="icon-btn" id="pbX" type="button" aria-label="Đóng">✕</button></div>`;
+  const b = $('#pbOn', el);
+  if (b) b.addEventListener('click', async () => { b.disabled = true; try { await PUSH.enable(); toast('Đã bật thông báo lịch ca', 'ok'); } catch (e) { toast(e.message, 'err'); } renderPushBanner(); });
+  const h = $('#pbHow', el);
+  if (h) h.addEventListener('click', () => go('account'));
+  $('#pbX', el).addEventListener('click', () => { try { localStorage.setItem('push_banner_off', '1'); } catch (e) { /* bỏ qua */ } el.innerHTML = ''; });
+}
+
+/** Mở app từ thông báo: ?date=YYYY-MM-DD → xem ca ngày đó. */
+function openDateFromPush(d) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return;
+  if (typeof C !== 'undefined') { C.homeDate = d; S.hoso = null; DB.kvSet('open_hoso', null).catch(() => {}); }
+  if (S.token) go('check');
+}

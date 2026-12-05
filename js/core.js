@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng, đồng bộ */
 'use strict';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const PHASES = ['Đầu ca', 'Trong ca', 'Cuối ca', 'Phát sinh'];
 const PARTS = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const RISKS = ['Thấp', 'Trung bình', 'Cao', 'Nghiêm trọng'];
@@ -202,6 +202,7 @@ async function doLogin(e) {
     if (prev && prev !== S.user.vaeco_id) { S.hoso = null; await DB.kvSet('open_hoso', null); }
     if (S.user.must_change) { showPwScreen(); return; }
     await enterApp(true);
+    PUSH.resync();
   } catch (err) {
     showLoginMsg(err.kind === 'NETWORK' || err.kind === 'OFFLINE' ? 'Không kết nối được máy chủ. Lần đăng nhập đầu tiên cần có mạng.' : err.message);
   } finally { btn.disabled = false; btn.textContent = 'Đăng nhập'; }
@@ -236,6 +237,7 @@ async function doPwForm(e) {
     await changePassword($('#pwOld').value, $('#pwNew').value, $('#pwNew2').value);
     toast('Đã đổi mật khẩu', 'ok');
     await enterApp(true);
+    PUSH.resync();
   } catch (err) { m.textContent = err.message; m.classList.remove('hidden'); }
 }
 
@@ -245,6 +247,7 @@ async function logout() {
     const ok = await confirmBox(`Còn ${S.pending} mục chưa đồng bộ. Dữ liệu vẫn được giữ trên máy và sẽ gửi khi bạn đăng nhập lại. Đăng xuất?`, 'Đăng xuất', true);
     if (!ok) return;
   }
+  await PUSH.detach();
   S.token = null;
   await saveSession();
   S.hoso = null;
@@ -471,6 +474,7 @@ RENDER.account = async function () {
           <button class="btn ghost" id="accClean" type="button">Dọn dữ liệu cũ đã gửi</button>
         </div>
       </div>
+      <div class="card" id="pushCard"></div>
       <div class="card">
         <h3>Cài như ứng dụng</h3>
         ${standalone ? '<p class="ok-text">✓ Đang chạy ở chế độ ứng dụng.</p>'
@@ -482,6 +486,7 @@ RENDER.account = async function () {
         <p class="small muted center">Phiên bản ${APP_VERSION}</p>
       </div>
     </div>`;
+  renderPushCard($('#pushCard'));
   $('#accPw').addEventListener('submit', async (e) => {
     e.preventDefault();
     try { await changePassword($('#apOld').value, $('#apNew').value, $('#apNew2').value); toast('Đã đổi mật khẩu', 'ok'); RENDER.account(); } catch (err) { toast(err.message, 'err'); }

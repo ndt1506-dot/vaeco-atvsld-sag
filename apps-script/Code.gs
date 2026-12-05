@@ -11,7 +11,7 @@
  * Cài đặt: Run ▶ setup() → cấp quyền → Deploy → Web app (Execute as: Me · Who has access: Anyone).
  */
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const CONFIG_ID_DEFAULT = '__CONFIG_SPREADSHEET_ID__'; // ID của Google Sheet cơ sở dữ liệu
 const ROOT_FOLDER_NAME = 'VAECO_ATVSLD_SAG_Drive';
@@ -35,6 +35,7 @@ const CFG = {
   EQUIPMENT: ['equip_id', 'name', 'team', 'zone_code', 'serial', 'inspection_due', 'owner_email', 'active', 'last_alert'],
   SETTINGS: ['key', 'value', 'note'],
   AUDIT_LOG: ['time', 'actor', 'role', 'action', 'target', 'detail'],
+  PUSH_SUBS: ['endpoint', 'vaeco_id', 'p256dh', 'auth', 'device', 'active', 'created_at', 'updated_at', 'last_ok', 'last_error'],
 };
 const DATA = {
   LOG: ['record_id', 'hoso_id', 'shift_date', 'shift_code', 'team', 'zone_code', 'aircraft', 'part', 'phase', 'item_id',
@@ -108,6 +109,10 @@ const ROUTES = {
   resetPassword: { fn: resetPassword_, roles: ['U1'] },
   unlockUser: { fn: unlockUser_, roles: ['U1'] },
   auditLog: { fn: auditLog_, roles: ['U1'] },
+  pushKey: { fn: pushKey_ },
+  pushSubscribe: { fn: pushSubscribe_ },
+  pushUnsubscribe: { fn: pushUnsubscribe_ },
+  pushTest: { fn: pushTest_ },
 };
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -429,6 +434,7 @@ function saveAssignment_(b, me) {
   if (!a.atvsl_vaeco_id && !a.sag_vaeco_id) throw new Error('Chưa chọn người phụ trách');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
+  let before = [], out;
   try {
     const users = cfg_('USERS').rows;
     [a.atvsl_vaeco_id, a.sag_vaeco_id].filter(String).forEach((id) => {
@@ -438,6 +444,7 @@ function saveAssignment_(b, me) {
     const id = a.asg_id || asgId_(a);
     let row = t.rows.find((r) => r.asg_id === id);
     const isNew = !row;
+    before = row && truthy_(row.active) ? peopleOf_(row) : [];
     if (!row) { row = { asg_id: id, created_by: me.vaeco_id, created_at: now_() }; t.rows.push(row); }
     ['shift_date', 'shift_code', 'team', 'sub_group', 'zone_code', 'aircraft', 'mode', 'atvsl_vaeco_id', 'sag_vaeco_id', 'backup_level', 'duration_min', 'note']
       .forEach((k) => { if (a[k] !== undefined) row[k] = k.indexOf('vaeco_id') > 0 ? normId_(a[k]) : a[k]; });
@@ -445,30 +452,34 @@ function saveAssignment_(b, me) {
     row.updated_by = me.vaeco_id; row.updated_at = now_(); row._dirty = true;
     save_(t);
     audit_(me, isNew ? 'addAssignment' : (row.active ? 'editAssignment' : 'removeAssignment'), id, { atvsl: row.atvsl_vaeco_id, sag: row.sag_vaeco_id });
-    return { ok: true, assignment: pub_(row) };
+    out = { ok: true, assignment: pub_(row) };
   } finally { lock.releaseLock(); }
+  out.push = notifyAssignments_([{ a: out.assignment, before: before, removed: !truthy_(out.assignment.active) }]);
+  return out;
 }
 
 function copyAssignments_(b, me) {
   if (!b.from_date || !b.to_date) throw new Error('Thiếu ngày');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
+  let copied = [];
   try {
     const t = cfg_('ASSIGNMENTS');
     const src = t.rows.filter((r) => truthy_(r.active) && r.shift_date === b.from_date);
     let n = 0;
+    copied = [];
     src.forEach((r) => {
       const c = pub_(r);
       c.shift_date = b.to_date;
       c.asg_id = asgId_(c);
       if (t.rows.some((x) => x.asg_id === c.asg_id)) return;
       c.created_by = me.vaeco_id; c.created_at = now_(); c.updated_by = me.vaeco_id; c.updated_at = now_(); c._dirty = true;
-      t.rows.push(c); n++;
+      t.rows.push(c); n++; copied.push({ a: pub_(c), before: [] });
     });
     save_(t);
     audit_(me, 'copyAssignments', b.from_date + ' → ' + b.to_date, n + ' phân công');
-    return { ok: true, copied: n };
   } finally { lock.releaseLock(); }
+  return { ok: true, copied: copied.length, push: notifyAssignments_(copied) };
 }
 
 /* ============================ GHI KẾT QUẢ (đồng bộ từ máy) ============================ */
@@ -944,6 +955,401 @@ function auditLog_(b) {
   return { ok: true, rows: rows };
 }
 
+/* ============================ THÔNG BÁO ĐẨY (Web Push · RFC 8291 + VAPID RFC 8292) ============================ */
+/* Máy chủ tự mã hóa và ký thông báo bằng JavaScript thuần (không cần dịch vụ ngoài).
+ * Khóa VAPID tạo 1 lần, cất trong Script Properties (không nằm trong mã nguồn). */
+
+const PUSH_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|mozilla\.com|mozilla\.org|push\.apple\.com|notify\.windows\.com)\//i;
+const PUSH_TTL = 24 * 3600;
+const PUSH_MORNING_HOUR = 7;
+
+/* ---------- byte, base64url, UTF-8 ---------- */
+function u8_(a) { return Array.prototype.map.call(a, (b) => (b + 256) % 256); }
+function s8_(a) { return a.map((b) => (b > 127 ? b - 256 : b)); }
+function b64u_(bytes) { return Utilities.base64EncodeWebSafe(s8_(bytes)).replace(/=+$/, ''); }
+function unb64u_(s) { s = String(s || '').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); while (s.length % 4) s += '='; return u8_(Utilities.base64DecodeWebSafe(s)); }
+function utf8_(str) {
+  const out = [];
+  for (const ch of String(str)) {
+    let c = ch.codePointAt(0);
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return out;
+}
+function sha256_(bytes) { return u8_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s8_(bytes))); }
+function hmac_(key, data) { return u8_(Utilities.computeHmacSha256Signature(s8_(data), s8_(key))); }
+function bytesToBig_(b) { let h = '0x'; b.forEach((x) => { h += (x < 16 ? '0' : '') + x.toString(16); }); return BigInt(b.length ? h : '0x0'); }
+function bigToBytes_(n, len) { let h = n.toString(16); while (h.length < len * 2) h = '0' + h; const o = []; for (let i = 0; i < len; i++) o.push(parseInt(h.substr(i * 2, 2), 16)); return o; }
+
+/* ---------- Đường cong P-256 (BigInt, tọa độ Jacobian) ---------- */
+let EC_ = null;
+function ec_() {
+  if (EC_) return EC_;
+  if (typeof BigInt !== 'function') throw new Error('Máy chủ không hỗ trợ BigInt – không gửi được thông báo');
+  const B = (h) => BigInt('0x' + h);
+  EC_ = {
+    p: B('ffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
+    n: B('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+    b: B('5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'),
+    gx: B('6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
+    gy: B('4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'),
+    Z: BigInt(0), O: BigInt(1), T2: BigInt(2), T3: BigInt(3), T4: BigInt(4), T8: BigInt(8),
+  };
+  return EC_;
+}
+function mod_(a, m) { const r = a % m; return r < ec_().Z ? r + m : r; }
+function powMod_(b, e, m) {
+  const E = ec_(); let r = E.O; b = mod_(b, m);
+  while (e > E.Z) { if (e & E.O) r = (r * b) % m; b = (b * b) % m; e >>= E.O; }
+  return r;
+}
+function invMod_(a, m) { return powMod_(a, m - ec_().T2, m); }
+function jDouble_(P) {
+  const E = ec_(), p = E.p;
+  if (!P || P[1] === E.Z) return null;
+  const [X, Y, Zc] = P;
+  const delta = (Zc * Zc) % p, gamma = (Y * Y) % p, beta = (X * gamma) % p;
+  const alpha = (E.T3 * mod_(X - delta, p) * ((X + delta) % p)) % p;
+  const X3 = mod_(alpha * alpha - E.T8 * beta, p);
+  const Z3 = mod_((Y + Zc) * (Y + Zc) - gamma - delta, p);
+  const Y3 = mod_(alpha * mod_(E.T4 * beta - X3, p) - E.T8 * ((gamma * gamma) % p), p);
+  return [X3, Y3, Z3];
+}
+function jAdd_(P, Q) {
+  const E = ec_(), p = E.p;
+  if (!P) return Q; if (!Q) return P;
+  const [X1, Y1, Z1] = P, [X2, Y2, Z2] = Q;
+  const Z1Z1 = (Z1 * Z1) % p, Z2Z2 = (Z2 * Z2) % p;
+  const U1 = (X1 * Z2Z2) % p, U2 = (X2 * Z1Z1) % p;
+  const S1 = (Y1 * Z2 % p) * Z2Z2 % p, S2 = (Y2 * Z1 % p) * Z1Z1 % p;
+  const H = mod_(U2 - U1, p), r = mod_(E.T2 * (S2 - S1), p);
+  if (H === E.Z) return r === E.Z ? jDouble_(P) : null;
+  const I = (E.T4 * H * H) % p, J = (H * I) % p, V = (U1 * I) % p;
+  const X3 = mod_(r * r - J - E.T2 * V, p);
+  const Y3 = mod_(r * mod_(V - X3, p) - E.T2 * S1 * J, p);
+  const Z3 = mod_(((Z1 + Z2) * (Z1 + Z2) - Z1Z1 - Z2Z2) * H, p);
+  return [X3, Y3, Z3];
+}
+function ecMul_(k, P) {
+  const E = ec_();
+  let R = null; const bits = k.toString(2);
+  const J = [P[0], P[1], E.O];
+  for (let i = 0; i < bits.length; i++) { R = jDouble_(R); if (bits.charAt(i) === '1') R = jAdd_(R, J); }
+  if (!R) throw new Error('Điểm vô cực');
+  const zi = invMod_(R[2], E.p), zi2 = (zi * zi) % E.p;
+  return [(R[0] * zi2) % E.p, (R[1] * ((zi2 * zi) % E.p)) % E.p];
+}
+function ecPoint_(bytes) {
+  const E = ec_();
+  if (bytes.length !== 65 || bytes[0] !== 4) throw new Error('Khóa thiết bị không hợp lệ');
+  const x = bytesToBig_(bytes.slice(1, 33)), y = bytesToBig_(bytes.slice(33));
+  const lhs = (y * y) % E.p, rhs = mod_(x * x % E.p * x - E.T3 * x + E.b, E.p);
+  if (lhs !== rhs) throw new Error('Khóa thiết bị không nằm trên đường cong P-256');
+  return [x, y];
+}
+function ecEncode_(P) { return [4].concat(bigToBytes_(P[0], 32), bigToBytes_(P[1], 32)); }
+function ecKeygen_() {
+  const E = ec_();
+  let d = E.Z;
+  while (d === E.Z || d >= E.n) d = bytesToBig_(randBytes_(32));
+  return { d: d, pub: ecEncode_(ecMul_(d, [E.gx, E.gy])) };
+}
+/** ECDSA P-256 + SHA-256, k tất định theo RFC 6979. Trả về r||s (64 byte). */
+function ecdsaSign_(msg, d) {
+  const E = ec_(), n = E.n;
+  const h = sha256_(msg), e = mod_(bytesToBig_(h), n);
+  const x = bigToBytes_(d, 32), h1 = bigToBytes_(e, 32);
+  let V = new Array(32).fill(1), K = new Array(32).fill(0);
+  K = hmac_(K, V.concat([0], x, h1)); V = hmac_(K, V);
+  K = hmac_(K, V.concat([1], x, h1)); V = hmac_(K, V);
+  for (;;) {
+    V = hmac_(K, V);
+    const k = bytesToBig_(V);
+    if (k > E.Z && k < n) {
+      const r = mod_(ecMul_(k, [E.gx, E.gy])[0], n);
+      if (r !== E.Z) {
+        const s = (invMod_(k, n) * ((e + r * d) % n)) % n;
+        if (s !== E.Z) return bigToBytes_(r, 32).concat(bigToBytes_(s, 32));
+      }
+    }
+    K = hmac_(K, V.concat([0])); V = hmac_(K, V);
+  }
+}
+
+/* ---------- AES-128-GCM (chỉ mã hóa) ---------- */
+let AES_ = null;
+function aesTables_() {
+  if (AES_) return AES_;
+  const sbox = new Array(256), x2 = (a) => ((a << 1) ^ (a & 0x80 ? 0x1b : 0)) & 0xff;
+  let p = 1, q = 1;
+  do {
+    p = p ^ ((p << 1) & 0xff) ^ (p & 0x80 ? 0x1b : 0);
+    q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 0xff; if (q & 0x80) q ^= 0x09;
+    const s = q ^ ((q << 1) | (q >> 7)) & 0xff ^ ((q << 2) | (q >> 6)) & 0xff ^ ((q << 3) | (q >> 5)) & 0xff ^ ((q << 4) | (q >> 4)) & 0xff;
+    sbox[p] = (s ^ 0x63) & 0xff;
+  } while (p !== 1);
+  sbox[0] = 0x63;
+  AES_ = { sbox: sbox, x2: x2 };
+  return AES_;
+}
+function aesExpand_(key) {
+  const { sbox } = aesTables_();
+  const w = key.slice(); let rcon = 1;
+  for (let i = 16; i < 176; i += 4) {
+    let t = w.slice(i - 4, i);
+    if (i % 16 === 0) { t = [sbox[t[1]] ^ rcon, sbox[t[2]], sbox[t[3]], sbox[t[0]]]; rcon = ((rcon << 1) ^ (rcon & 0x80 ? 0x1b : 0)) & 0xff; }
+    for (let j = 0; j < 4; j++) w.push(w[i - 16 + j] ^ t[j]);
+  }
+  return w;
+}
+function aesBlock_(w, inp) {
+  const { sbox, x2 } = aesTables_();
+  let s = inp.map((b, i) => b ^ w[i]);
+  for (let r = 1; r <= 10; r++) {
+    s = s.map((b) => sbox[b]);
+    s = [s[0], s[5], s[10], s[15], s[4], s[9], s[14], s[3], s[8], s[13], s[2], s[7], s[12], s[1], s[6], s[11]];
+    if (r < 10) {
+      const m = [];
+      for (let c = 0; c < 4; c++) {
+        const a0 = s[4 * c], a1 = s[4 * c + 1], a2 = s[4 * c + 2], a3 = s[4 * c + 3];
+        m.push(x2(a0) ^ x2(a1) ^ a1 ^ a2 ^ a3, a0 ^ x2(a1) ^ x2(a2) ^ a2 ^ a3, a0 ^ a1 ^ x2(a2) ^ x2(a3) ^ a3, x2(a0) ^ a0 ^ a1 ^ a2 ^ x2(a3));
+      }
+      s = m;
+    }
+    s = s.map((b, i) => b ^ w[16 * r + i]);
+  }
+  return s;
+}
+function gfMul_(X, Y) {
+  const E = ec_();
+  const R = BigInt('0xe1000000000000000000000000000000');
+  let Z = E.Z, V = Y;
+  for (let i = 127; i >= 0; i--) {
+    if ((X >> BigInt(i)) & E.O) Z ^= V;
+    V = (V & E.O) ? (V >> E.O) ^ R : V >> E.O;
+  }
+  return Z;
+}
+function aesGcm_(key, iv, plain) {
+  const w = aesExpand_(key);
+  const H = bytesToBig_(aesBlock_(w, new Array(16).fill(0)));
+  const ctr = (i) => iv.concat(bigToBytes_(BigInt(i), 4));
+  const out = [];
+  for (let off = 0, i = 2; off < plain.length; off += 16, i++) {
+    const ks = aesBlock_(w, ctr(i));
+    plain.slice(off, off + 16).forEach((b, j) => out.push(b ^ ks[j]));
+  }
+  let S = ec_().Z;
+  for (let off = 0; off < out.length; off += 16) {
+    const blk = out.slice(off, off + 16); while (blk.length < 16) blk.push(0);
+    S = gfMul_(S ^ bytesToBig_(blk), H);
+  }
+  S = gfMul_(S ^ bytesToBig_(bigToBytes_(ec_().Z, 8).concat(bigToBytes_(BigInt(out.length * 8), 8))), H);
+  const ek0 = aesBlock_(w, ctr(1));
+  const tag = bigToBytes_(S, 16).map((b, j) => b ^ ek0[j]);
+  return out.concat(tag);
+}
+
+/* ---------- Mã hóa nội dung thông báo (aes128gcm, RFC 8291) ---------- */
+function hkdf_(salt, ikm, info, len) { const prk = hmac_(salt, ikm); return hmac_(prk, info.concat([1])).slice(0, len); }
+function pushEncrypt_(sub, plainBytes) {
+  const ua = unb64u_(sub.p256dh), auth = unb64u_(sub.auth);
+  const uaPt = ecPoint_(ua);
+  const as = ecKeygen_();
+  const shared = bigToBytes_(ecMul_(as.d, uaPt)[0], 32);
+  const ikm = hkdf_(auth, shared, utf8_('WebPush: info').concat([0], ua, as.pub), 32);
+  const salt = randBytes_(16);
+  const cek = hkdf_(salt, ikm, utf8_('Content-Encoding: aes128gcm').concat([0]), 16);
+  const nonce = hkdf_(salt, ikm, utf8_('Content-Encoding: nonce').concat([0]), 12);
+  const body = aesGcm_(cek, nonce, plainBytes.concat([2]));
+  return salt.concat([0, 0, 16, 0], [65], as.pub, body);
+}
+
+/* ---------- Khóa VAPID ---------- */
+function vapid_() {
+  const P = props_();
+  let d = P.getProperty('PUSH_VAPID_D'), pub = P.getProperty('PUSH_VAPID_PUB');
+  if (!d || !pub) {
+    const k = ecKeygen_();
+    d = k.d.toString(16); pub = b64u_(k.pub);
+    P.setProperty('PUSH_VAPID_D', d); P.setProperty('PUSH_VAPID_PUB', pub);
+  }
+  return { d: BigInt('0x' + d), pub: pub };
+}
+function vapidHeader_(endpoint, keys, cache) {
+  const aud = endpoint.match(/^https:\/\/[^/]+/)[0];
+  if (cache[aud]) return cache[aud];
+  const enc = (o) => b64u_(utf8_(JSON.stringify(o)));
+  const sub = String(setting_('push_contact') || 'https://vaeco-atvsld-sag.netlify.app');
+  const unsigned = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({ aud: aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: sub });
+  const jwt = unsigned + '.' + b64u_(ecdsaSign_(utf8_(unsigned), keys.d));
+  cache[aud] = 'vapid t=' + jwt + ', k=' + keys.pub;
+  return cache[aud];
+}
+function setting_(key) {
+  const r = cfg_('SETTINGS').rows.find((x) => x.key === key);
+  return r ? r.value : '';
+}
+
+/* ---------- Gửi ---------- */
+/** msgs: [{to: vaeco_id, title, body, url, tag}] → gửi tới mọi thiết bị đang bật của từng người. */
+function pushSend_(msgs) {
+  if (!msgs || !msgs.length) return { sent: 0, failed: 0, devices: 0 };
+  const t = cfg_('PUSH_SUBS');
+  const keys = vapid_(), cache = {};
+  const reqs = [], meta = [];
+  msgs.forEach((m) => {
+    t.rows.filter((s) => truthy_(s.active) && normId_(s.vaeco_id) === normId_(m.to)).forEach((s) => {
+      try {
+        const payload = utf8_(JSON.stringify({ title: m.title, body: m.body, url: m.url || './', tag: m.tag || '' }));
+        reqs.push({
+          url: s.endpoint, method: 'post', contentType: 'application/octet-stream', muteHttpExceptions: true,
+          payload: s8_(pushEncrypt_({ p256dh: s.p256dh, auth: s.auth }, payload)),
+          headers: { TTL: String(PUSH_TTL), 'Content-Encoding': 'aes128gcm', Urgency: 'high', Authorization: vapidHeader_(s.endpoint, keys, cache) },
+        });
+        meta.push(s);
+      } catch (e) { s.last_error = now_() + ' ' + String(e.message || e).slice(0, 150); s._dirty = true; }
+    });
+  });
+  let sent = 0, failed = 0;
+  if (reqs.length) {
+    const res = UrlFetchApp.fetchAll(reqs);
+    res.forEach((r, i) => {
+      const s = meta[i], code = r.getResponseCode();
+      if (code >= 200 && code < 300) { sent++; s.last_ok = now_(); s.last_error = ''; }
+      else {
+        failed++;
+        s.last_error = now_() + ' HTTP ' + code + ' ' + String(r.getContentText() || '').slice(0, 150);
+        if (code === 404 || code === 410) s.active = false; // thiết bị đã hủy đăng ký
+      }
+      s._dirty = true;
+    });
+  }
+  save_(t);
+  return { sent: sent, failed: failed, devices: reqs.length };
+}
+
+/* ---------- Nội dung thông báo ---------- */
+function fmtVn_(ymd) { const p = String(ymd).split('-'); return p[2] + '/' + p[1]; }
+function shiftText_(code, shifts) {
+  const s = shifts.find((x) => x.code === code) || {};
+  const tm = s.start && s.end ? ' (' + s.start + '–' + s.end + ')' : '';
+  return (s.label || ('Ca ' + code)) + tm;
+}
+function partsFor_(a, id) {
+  const x = normId_(id), at = normId_(a.atvsl_vaeco_id) === x, sg = normId_(a.sag_vaeco_id) === x;
+  return at && sg ? 'SAG và ATVSLĐ' : at ? 'ATVSLĐ' : sg ? 'SAG' : '';
+}
+function asgLine_(a, id, shifts) {
+  return shiftText_(a.shift_code, shifts) + ' · ' + a.team + ' · ' + zoneTxt_(a.zone_code) + (a.aircraft ? ' · Tàu ' + a.aircraft : '') + ' · phụ trách ' + partsFor_(a, id);
+}
+function zoneTxt_(z) { return /^zone/i.test(String(z)) ? String(z) : 'Zone ' + z; }
+function peopleOf_(a) { return [a.atvsl_vaeco_id, a.sag_vaeco_id].map(normId_).filter((v, i, arr) => v && arr.indexOf(v) === i); }
+
+/** Gom thông báo phân công theo người. changes: [{a: phân công sau khi lưu, before: danh sách người trước khi lưu, removed: bool}] */
+function assignmentPushes_(changes) {
+  const today = ymd_();
+  const shifts = cfg_('SHIFTS').rows;
+  const by = {};
+  changes.forEach((c) => {
+    const a = c.a;
+    if (!a || String(a.shift_date) < today) return;
+    const now = c.removed ? [] : peopleOf_(a);
+    now.filter((p) => (c.before || []).indexOf(p) < 0).forEach((p) => { (by[p] = by[p] || { add: [], del: [] }).add.push(a); });
+    (c.before || []).filter((p) => now.indexOf(p) < 0).forEach((p) => { (by[p] = by[p] || { add: [], del: [] }).del.push(a); });
+  });
+  const msgs = [];
+  Object.keys(by).forEach((p) => {
+    const g = by[p];
+    if (g.add.length) {
+      const d = g.add[0].shift_date, same = g.add.every((a) => a.shift_date === d);
+      msgs.push({
+        to: p, tag: 'asg-' + p + '-' + d,
+        title: g.add.length === 1 ? 'Phân công ca ngày ' + fmtVn_(d) : 'Có ' + g.add.length + ' ca mới được phân công',
+        body: g.add.map((a) => (same && g.add.length === 1 ? '' : fmtVn_(a.shift_date) + ' · ') + asgLine_(a, p, shifts)).join('\n'),
+        url: './?date=' + d,
+      });
+    }
+    if (g.del.length) {
+      msgs.push({
+        to: p, tag: 'asg-del-' + p + '-' + g.del[0].shift_date,
+        title: 'Đã hủy phân công',
+        body: g.del.map((a) => fmtVn_(a.shift_date) + ' · ' + shiftText_(a.shift_code, shifts) + ' · ' + zoneTxt_(a.zone_code)).join('\n'),
+        url: './?date=' + g.del[0].shift_date,
+      });
+    }
+  });
+  return msgs;
+}
+function notifyAssignments_(changes) {
+  try { return pushSend_(assignmentPushes_(changes)); } catch (e) { Logger.log('Lỗi gửi thông báo phân công: ' + e); return { error: String(e.message || e) }; }
+}
+
+/* ---------- Lệnh từ app ---------- */
+function pushKey_() { return { ok: true, key: vapid_().pub }; }
+function pushSubscribe_(b, me) {
+  const s = b.subscription || {};
+  const k = s.keys || {};
+  if (!PUSH_HOSTS.test(String(s.endpoint || ''))) throw new Error('Địa chỉ nhận thông báo không hợp lệ');
+  ecPoint_(unb64u_(k.p256dh));
+  if (unb64u_(k.auth).length < 16) throw new Error('Khóa xác thực thông báo không hợp lệ');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = cfg_('PUSH_SUBS');
+    let r = t.rows.find((x) => x.endpoint === s.endpoint);
+    if (!r) { r = { endpoint: s.endpoint, created_at: now_() }; t.rows.push(r); }
+    r.vaeco_id = me.vaeco_id; r.p256dh = k.p256dh; r.auth = k.auth;
+    r.device = String(b.device || '').slice(0, 80); r.active = true; r.updated_at = now_(); r._dirty = true;
+    save_(t);
+  } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+function pushUnsubscribe_(b, me) {
+  const t = cfg_('PUSH_SUBS');
+  const r = t.rows.find((x) => x.endpoint === b.endpoint && normId_(x.vaeco_id) === normId_(me.vaeco_id));
+  if (r) { r.active = false; r.updated_at = now_(); r._dirty = true; save_(t); }
+  return { ok: true };
+}
+function pushTest_(b, me) {
+  const res = pushSend_([{ to: me.vaeco_id, title: 'Thông báo thử', body: 'Máy này sẽ nhận lịch ca SAG/ATVSLĐ của ' + me.full_name + '.', url: './', tag: 'test' }]);
+  return { ok: true, sent: res.sent, failed: res.failed, devices: res.devices };
+}
+
+/* ---------- Nhắc lịch 7:00 sáng ---------- */
+/** Chạy bởi trigger đúng 7:00: nhắc mọi người có ca trong ngày. */
+function pushMorning() {
+  const today = ymd_();
+  const P = props_();
+  try {
+    if (P.getProperty('PUSH_MORNING_DONE') === today) return;
+    P.setProperty('PUSH_MORNING_DONE', today);
+    const shifts = cfg_('SHIFTS').rows;
+    const by = {};
+    cfg_('ASSIGNMENTS').rows.filter((a) => truthy_(a.active) && a.shift_date === today)
+      .forEach((a) => peopleOf_(a).forEach((p) => { (by[p] = by[p] || []).push(a); }));
+    const msgs = Object.keys(by).map((p) => ({
+      to: p, tag: 'morning-' + today, url: './?date=' + today,
+      title: 'Lịch kiểm tra SAG/ATVSLĐ hôm nay ' + fmtVn_(today),
+      body: by[p].map((a) => asgLine_(a, p, shifts)).join('\n'),
+    }));
+    const r = pushSend_(msgs);
+    Logger.log('Nhắc lịch ' + today + ': ' + msgs.length + ' người, ' + r.sent + ' thiết bị nhận, ' + r.failed + ' lỗi');
+  } finally { pushSchedule(); }
+}
+/** Hẹn giờ chính xác lần nhắc kế tiếp (trigger theo giờ của Google lệch tới 1 tiếng, nên dùng trigger một lần đúng 7:00). */
+function pushSchedule() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'pushMorning').forEach((t) => ScriptApp.deleteTrigger(t));
+  const today = ymd_();
+  let at = new Date(today + 'T' + (PUSH_MORNING_HOUR < 10 ? '0' : '') + PUSH_MORNING_HOUR + ':00:00+07:00');
+  if (at.getTime() <= Date.now() || props_().getProperty('PUSH_MORNING_DONE') === today) at = new Date(at.getTime() + 864e5);
+  ScriptApp.newTrigger('pushMorning').timeBased().at(at).create();
+  return at;
+}
+
 /* ============================ CÀI ĐẶT (chạy 1 lần từ trình soạn thảo) ============================ */
 
 function setup() {
@@ -1010,10 +1416,13 @@ function datMatKhauMacDinhTatCa() {
 }
 
 function installTriggers() {
-  const names = ['periodClose', 'checkEquipment'];
+  const names = ['periodClose', 'checkEquipment', 'pushSchedule', 'pushMorning'];
   ScriptApp.getProjectTriggers().filter((t) => names.indexOf(t.getHandlerFunction()) >= 0).forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('periodClose').timeBased().onMonthDay(1).atHour(2).inTimezone(TZ).create();
   ScriptApp.newTrigger('checkEquipment').timeBased().everyDays(1).atHour(7).inTimezone(TZ).create();
+  ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create(); // bảo đảm luôn có lịch nhắc 7:00
+  vapid_();
+  Logger.log('Đã hẹn nhắc lịch lúc ' + Utilities.formatDate(pushSchedule(), TZ, 'HH:mm dd/MM/yyyy'));
 }
 
 /* ============================ BÁO CÁO THÁNG (Form 2100) & KHÓA SỔ ============================ */

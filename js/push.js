@@ -116,3 +116,42 @@ function openDateFromPush(d) {
   if (typeof C !== 'undefined') { C.homeDate = d; S.hoso = null; DB.kvSet('open_hoso', null).catch(() => {}); }
   if (S.token) go('check');
 }
+
+/** Mở app (sau đăng nhập): hỏi bật thông báo ngay. Nút trong hộp là thao tác của người dùng nên trình duyệt (kể cả iPhone) cho phép hiện hộp xin quyền.
+ *  Bấm "Để sau" thì 1 ngày sau hỏi lại; đã bật thì không hỏi nữa. */
+async function maybePromptPush() {
+  let st = 'unsupported';
+  try { st = await PUSH.state(); } catch (e) { return; }
+  if (st === 'on' || st === 'unsupported') return;
+  let last = 0;
+  try { last = Number(localStorage.getItem('push_prompt_at') || 0); } catch (e) { /* bỏ qua */ }
+  if (Date.now() - last < 864e5) return;
+  if ($('#sheet').classList.contains('open')) return;
+  const later = () => { try { localStorage.setItem('push_prompt_at', String(Date.now())); } catch (e) { /* bỏ qua */ } closeSheet(); };
+  const steps = {
+    off: '<p>Cho phép app gửi thông báo để nhận lịch ca:</p><ul class="plain"><li>Báo ngay khi bạn được phân công hoặc bị hủy phân công.</li><li>Nhắc lúc <b>7:00 sáng</b> ngày có ca SAG/ATVSLĐ.</li></ul><p class="small muted">Bấm <b>Bật thông báo</b>, rồi chọn <b>Cho phép</b> ở hộp thoại của máy.</p>',
+    install: '<p>Trên iPhone/iPad, thông báo chỉ hoạt động khi app được cài vào màn hình chính (iOS 16.4 trở lên):</p><ol><li>Mở <b>vaeco-atvsld-sag.netlify.app</b> bằng <b>Safari</b>.</li><li>Bấm <b>Chia sẻ</b> (ô vuông có mũi tên) → <b>Thêm vào MH chính</b> → <b>Thêm</b>.</li><li>Mở app từ biểu tượng mới, đăng nhập, rồi bấm <b>Bật thông báo</b>.</li></ol>',
+    denied: PUSH.isIOS()
+      ? '<p>Thông báo đang bị tắt cho app này. Để bật lại:</p><ol><li>Mở <b>Cài đặt</b> của iPhone → <b>Thông báo</b>.</li><li>Chọn app <b>VAECO</b> → bật <b>Cho phép thông báo</b>.</li><li>Quay lại app, bấm <b>Kiểm tra lại</b>.</li></ol>'
+      : '<p>Thông báo đang bị chặn. Để bật lại:</p><ol><li>Bấm biểu tượng <b>ổ khóa / ⓘ</b> cạnh địa chỉ web (hoặc giữ biểu tượng app → <b>Thông tin ứng dụng</b>).</li><li>Chọn <b>Thông báo</b> → <b>Cho phép</b>.</li><li>Quay lại app, bấm <b>Kiểm tra lại</b>.</li></ol>',
+  }[st];
+  const mainBtn = st === 'off' ? '<button class="btn primary" id="ppOn" type="button">🔔 Bật thông báo</button>'
+    : st === 'denied' ? '<button class="btn primary" id="ppRe" type="button">Kiểm tra lại</button>' : '';
+  openSheet({
+    title: 'Nhận lịch ca qua thông báo', body: steps,
+    foot: `<button class="btn ghost" id="ppLater" type="button">Để sau</button>${mainBtn}`,
+    onClose: () => { try { localStorage.setItem('push_prompt_at', String(Date.now())); } catch (e) { /* bỏ qua */ } },
+  });
+  $('#ppLater').addEventListener('click', later);
+  const on = $('#ppOn');
+  if (on) on.addEventListener('click', async () => {
+    on.disabled = true;
+    try { await PUSH.enable(); closeSheet(); toast('Đã bật thông báo lịch ca', 'ok'); renderPushBanner(); }
+    catch (e) { toast(e.message, 'err'); closeSheet(); if (Notification.permission === 'denied') { try { localStorage.removeItem('push_prompt_at'); } catch (x) { /* bỏ qua */ } maybePromptPush(); } }
+  });
+  const re = $('#ppRe');
+  if (re) re.addEventListener('click', async () => {
+    if (Notification.permission === 'denied') { toast('Vẫn đang bị chặn – làm theo các bước trên rồi thử lại', 'warn'); return; }
+    closeSheet(); try { localStorage.removeItem('push_prompt_at'); } catch (e) { /* bỏ qua */ } maybePromptPush();
+  });
+}

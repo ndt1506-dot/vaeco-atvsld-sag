@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng, đồng bộ */
 'use strict';
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const PHASES = ['Đầu ca', 'Trong ca', 'Cuối ca', 'Phát sinh'];
 const PARTS = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const RISKS = ['Thấp', 'Trung bình', 'Cao', 'Nghiêm trọng'];

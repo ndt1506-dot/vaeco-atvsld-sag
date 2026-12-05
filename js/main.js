@@ -19,6 +19,7 @@ async function enterApp(fresh) {
     syncNow(false);
   }
   if (fresh) cleanupLocal().catch(() => {});
+  setTimeout(() => { if (S.token) maybePromptPush(); }, 1200);
 }
 
 async function boot() {

@@ -1,8 +1,8 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-atvsld-sag-v1.3.2';
+const VERSION = 'vaeco-atvsld-sag-v1.4.0';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/config.js', './js/db.js', './js/core.js', './js/photo.js', './js/check.js', './js/manage.js', './js/reports.js', './js/main.js',
+  './js/config.js', './js/db.js', './js/core.js', './js/photo.js', './js/check.js', './js/manage.js', './js/reports.js', './js/push.js', './js/main.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
 ];
 self.addEventListener('install', (e) => {
@@ -23,5 +23,26 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => {
     const net = fetch(req).then((res) => { if (res && res.ok) { const c = res.clone(); caches.open(VERSION).then((x) => x.put(req, c)); } return res; }).catch(() => hit);
     return hit || net;
+  }));
+});
+
+/* Thông báo đẩy: lịch ca SAG/ATVSLĐ */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'VAECO · Kiểm tra ATVSLĐ & SAG', {
+    body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag,
+    icon: './icons/icon-192.png', badge: './icons/icon-192.png', lang: 'vi',
+    data: { url: d.url || './' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  const date = new URL(url).searchParams.get('date');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const w = list.find((c) => c.url.startsWith(self.registration.scope));
+    if (w) { w.postMessage({ type: 'open-date', date }); return w.focus(); }
+    return self.clients.openWindow(url);
   }));
 });

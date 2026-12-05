@@ -429,3 +429,9 @@ img.broken { opacity: .4; }
 .toast.warn { background: var(--warn); }
 @media (min-width: 900px) { .toast { bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Dải nhắc bật thông báo */
+.push-banner{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid #e0ae2e;background:#fff8e6;border-radius:12px}
+.push-banner>span{font-size:20px}
+.push-banner>div{flex:1;min-width:0;display:flex;flex-direction:column}
+.push-banner small{color:#6b6b6b}

@@ -21,3 +21,10 @@
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Cho phép trình soạn thảo Apps Script tải bản Code.gs mới nhất (chỉ đọc, mã nguồn vốn công khai).
+[[headers]]
+  for = "/apps-script/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "https://script.google.com"
+    Cache-Control = "no-cache"

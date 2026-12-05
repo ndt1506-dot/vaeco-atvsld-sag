@@ -14,7 +14,7 @@
 | Ảnh | Nén tại máy về **≤ 60 KB** (cạnh dài ≤ 1024 px; WebP trên Android, JPEG trên iPhone). Lưu Google Drive, Sheet chỉ lưu link. Ghi lại kích thước gốc; trình xem toàn màn hình, chụm 2 ngón để phóng to, nút **Kích thước gốc**. |
 | Tra cứu | Theo ngày, đội, Zone, ca, tàu bay, VAECO ID; xem chi tiết từng mục; mở lại checklist của ca. |
 | Tổng quan (U1/U2) | Số ca, ca đã nộp, Fail, phát hiện mở/đóng, tỷ lệ tuân thủ, tỷ lệ đóng lỗi, ngừng việc, tiến độ theo Zone, phân bố theo rủi ro và HIRA. Xuất 3 file CSV: Tổng hợp ca, Chi tiết checklist, Danh sách phát hiện. |
-| Tự động | Email cảnh báo thiết bị YCNN sắp hết hạn kiểm định (7:00 hằng ngày). Báo cáo tháng (dữ liệu Form 2100) ngày 1 hằng tháng. Đầu năm khóa file dữ liệu năm cũ (chỉ đọc). |
+| Tự động | Email cảnh báo thiết bị YCNN sắp hết hạn kiểm định (7:00 hằng ngày). Báo cáo tháng (dữ liệu Form 2100) ngày 1 hằng tháng. Mỗi năm một file dữ liệu riêng; ngày 15/01 tự đóng gói năm cũ vào Drive `Luu_tru/Nam_<năm>` (file dữ liệu chỉ đọc kèm phân công, nhật ký, báo cáo tháng, tổng kết năm và thư mục ảnh của năm). |
 
 ## Cấu trúc
 

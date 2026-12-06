@@ -121,7 +121,7 @@ async function openPhieuSheet(pid) {
       <tbody>${allItems.map((it) => `<tr><td>${it.stt || ''}</td><td>${esc(it.group)}${it.section === 'extra' ? ' <span class="muted small">(phát sinh)</span>' : ''}</td>${sess.map((b) => cell(it, b)).join('')}</tr>`).join('')}</tbody></table></div>`;
   $('#sheetFoot').innerHTML = [
     isMine ? '<button class="btn primary" id="psOpen" type="button">Mở checklist</button>' : '',
-    canMgr && a.status === 'submitted' ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu cho sửa</button>' : '',
+    canMgr && a.status === 'submitted' && a.shift_date === ymd() ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu cho sửa</button>' : '',
     '<button class="btn ghost" data-close-s="1" type="button">Đóng</button>',
   ].join('');
   $('#sheetFoot').classList.remove('hidden');

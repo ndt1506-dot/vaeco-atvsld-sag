@@ -61,6 +61,9 @@ function renderMyWork(list) {
   if (isMgr()) renderMonitor();
 }
 function phieuPill(p) {
+  const t = ymd();
+  if (p.status !== 'submitted' && p.asg.shift_date > t) return '<span class="pill gray">Chưa đến ngày</span>';
+  if (p.status !== 'submitted' && p.asg.shift_date < t) return `<span class="pill bad">Quá ngày${Number(p.done) ? ` · ${p.done}/${p.total}` : ''} – không nộp</span>`;
   if (p.status === 'submitted') return `<span class="pill ${p.asg.finding || p.finding ? 'bad' : 'ok'}">Đã nộp${p.submitted_at ? ' ' + fmtHM(p.submitted_at) : ''}</span>`;
   if (Number(p.done) > 0) return `<span class="pill warn">Đang làm ${p.done}/${p.total}</span>`;
   return '<span class="pill gray">Chưa làm</span>';
@@ -99,8 +102,10 @@ async function renderChecklist(ps) {
   const R = {};
   recs.forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
   DP.phieus = ps; DP.recs = R; DP.items = items; DP.ph = ph;
-  const ro = ph.status === 'submitted';
   const date = a.shift_date;
+  const today = ymd();
+  const dayLock = date > today ? 'future' : date < today ? 'past' : '';
+  const ro = ph.status === 'submitted' || !!dayLock;
   const people = [{ vaeco_id: a.vaeco_id, full_name: a.full_name, me: true }, ...(a.co || [])];
   const daily = items.filter((i) => i.section !== 'extra');
   const cnt = counters(a.branch, daily, R);
@@ -125,7 +130,8 @@ async function renderChecklist(ps) {
       </div>
       <div class="big-tabs no-print" role="tablist">${['SAG', 'ATVSLD'].filter((b) => brs.includes(b)).map((b) => `<button class="bt ${b === a.branch ? 'on' : ''}" data-br="${b}" role="tab" aria-selected="${b === a.branch}" type="button"><span aria-hidden="true">${b === 'SAG' ? '✈️' : '🛡️'}</span>${BR[b]}</button>`).join('')}</div>
       <div class="ck-cnt">${cnt.html}</div>
-      ${ro ? `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'} Cần sửa: nhờ P1/P2 mở lại phiếu.</span></div>` : ''}
+      ${dayLock && ph.status !== 'submitted' ? `<div class="sub-banner ${dayLock === 'future' ? 'info' : 'bad'}"><b>${dayLock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã qua ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>Check list chỉ điền được trong đúng ngày được phân công${dayLock === 'future' ? '. Đây là bản xem trước.' : '.'}</span></div>` : ''}
+      ${ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${date === today ? ' Cần sửa: nhờ P1/P2 mở lại phiếu (trong hôm nay).' : ''}</span></div>` : ''}
       ${ph.sync === 'error' ? `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>` : ''}
       <div class="ck-table ${a.branch === 'SAG' ? 'is-sag' : 'is-atv'} ${ro ? 'ro' : ''}">
         <div class="ckt-head" aria-hidden="true"><div>STT</div><div>Nhóm hạng mục</div><div>Hạng mục kiểm tra chi tiết${a.branch === 'ATVSLD' ? ' (tối đa 30 phút/ngày)' : ' (dành cho NVKT / SAG PIC)'}</div>
@@ -219,6 +225,12 @@ function bindChecklist(ro) {
   $('#ckSubmit').addEventListener('click', submitPhieu);
 }
 
+function dayOk() {
+  if (DP.ph && DP.ph.asg.shift_date === ymd()) return true;
+  toast(`Check list chỉ điền được trong ngày ${fmtDate(DP.ph.asg.shift_date)}`, 'warn');
+  RENDER.deploy();
+  return false;
+}
 async function saveRec(it, b, patch) {
   const ph = DP.ph;
   const key = it.item_id + '_' + b;
@@ -269,6 +281,7 @@ function rerenderRow(itemId) {
   return row;
 }
 async function setTick(itemId, b, st) {
+  if (!dayOk()) return;
   const it = itemById(itemId);
   const cur = (DP.recs[itemId + '_' + b] || {}).status || '';
   const next = cur === st ? '' : st;
@@ -284,6 +297,7 @@ async function saveNote(itemId, b, text) {
   await saveRec(itemById(itemId), b, { note: text });
 }
 async function addPhoto(inp) {
+  if (!dayOk()) return;
   const [itemId, b] = inp.dataset.addph.split('|');
   const f = inp.files && inp.files[0];
   if (!f) return;
@@ -311,6 +325,7 @@ async function delPhoto(key) {
 }
 
 async function submitPhieu() {
+  if (!dayOk()) return;
   const ph = DP.ph;
   const daily = DP.items.filter((i) => i.section !== 'extra');
   const missing = [];

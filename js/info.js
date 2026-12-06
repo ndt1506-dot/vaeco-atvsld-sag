@@ -40,13 +40,14 @@ async function loadBoard() {
   const today = ymd();
   box.innerHTML = (j.offline_at ? `<p class="small warn-text">Đang offline – hiển thị dữ liệu lúc ${fmtTime(new Date(j.offline_at).toISOString())}</p>` : '')
     + `<div class="board-cols">${j.days.map((d) => {
-      const fin = d.cards.filter((c) => c.state === 'finding').length;
+      const qk = d.quick || [];
+      const fin = d.cards.filter((c) => c.state === 'finding').length + qk.length;
       const good = d.cards.filter((c) => c.state === 'good').length;
       return `<section class="bcol ${d.date === today ? 'today' : ''}">
         <header><b>${d.date === today ? 'Hôm nay' : DOW_S[d.dow]}</b><span>${fmtDM(d.date)}</span>
           ${d.zone ? `<span class="zone-mini">SAG ${esc(zoneLabel(d.zone))}</span>` : ''}</header>
-        <div class="bcol-sum small">${d.cards.length ? `${d.cards.length} phiếu · <span class="ok-text">${good} good</span>${fin ? ` · <span class="bad">${fin} finding</span>` : ''}` : 'Chưa phân công'}</div>
-        <div class="bcol-list">${d.cards.map(boardCard).join('')}</div></section>`;
+        <div class="bcol-sum small">${d.cards.length ? `${d.cards.length} phiếu · <span class="ok-text">${good} good</span>` : 'Chưa phân công'}${fin ? ` · <span class="bad">${fin} finding</span>` : ''}</div>
+        <div class="bcol-list">${d.cards.map(boardCard).join('')}${qk.map(quickCard).join('')}</div></section>`;
     }).join('')}</div>`;
   const bc = $('.board-cols', box);
   if (bc) bc.scrollLeft = bc.scrollWidth; // điện thoại: mở sẵn cột Hôm nay
@@ -66,8 +67,10 @@ function boardCard(a) {
     <div class="pc-name">${esc(a.full_name)}</div>
     <div class="pc-state">${esc(stateText(a))}</div></button>`;
 }
-function bindBoardCards(root) {
+function bindBoardCards(root, quickList) {
   $$('[data-asg]', root).forEach((b) => b.addEventListener('click', () => openPhieuSheet(b.dataset.asg)));
+  const ql = quickList || (INFO.data ? INFO.data.days.flatMap((d) => d.quick || []) : []);
+  $$('[data-fq]', root).forEach((b) => b.addEventListener('click', () => { const f = ql.find((x) => x.finding_id === b.dataset.fq); if (f) openQuickFinding(f); }));
 }
 
 /** Chi tiết 1 phiếu: kết quả từng mục, finding + ảnh, khắc phục, mở lại phiếu */

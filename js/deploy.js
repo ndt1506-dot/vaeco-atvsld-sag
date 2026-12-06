@@ -54,10 +54,12 @@ function renderMyWork(list) {
     ${up.length ? `<h2 class="sec-title">Hôm nay & sắp tới</h2><div class="work-list">${up.map(card).join('')}</div>`
     : `<div class="empty"><b>Chưa có lịch kiểm tra sắp tới</b><p class="muted small">Khi P1/P2 phân công bạn kiểm tra SAG hoặc ATVSLĐ, lịch hiện ở đây và app gửi thông báo cho bạn.</p></div>`}
     ${past.length ? `<h2 class="sec-title">Đã qua</h2><div class="work-list">${past.map(card).join('')}</div>` : ''}
+    <div id="dpQuick"></div>
     ${isMgr() ? '<div id="dpMon"></div>' : ''}`;
   $$('#view-deploy [data-open]').forEach((b) => b.addEventListener('click', () => openDeployDate(b.dataset.open)));
   $('#dpReload').addEventListener('click', () => pullMaster(true));
   renderPushBanner();
+  myQuickFindings().then((l) => { const el = $('#dpQuick'); if (el) { el.innerHTML = quickListHtml(l); hydrateThumbs(el); } }).catch(() => {});
   if (isMgr()) renderMonitor();
 }
 function phieuPill(p) {

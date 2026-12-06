@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -374,10 +374,11 @@ async function syncNow(manual) {
     for (const r of withPhotos) {
       for (const p of (r.photos || [])) {
         if (!p.data || (p.file_id && !p.replace)) continue;
-        const ph = await DB.get('phieus', r.phieu_id);
+        const quick = r.kind === 'quick';
+        const ph = quick ? null : await DB.get('phieus', r.phieu_id);
         const up = await api('uploadPhoto', {
-          finding_id: 'FD_' + r.record_id, slot: p.slot, data: p.data.slice(p.data.indexOf(',') + 1), mime: p.mime, info: p.info,
-          team: ph && ph.asg ? ph.asg.team : '', replace: !!p.replace,
+          finding_id: quick ? r.record_id : 'FD_' + r.record_id, slot: p.slot, data: p.data.slice(p.data.indexOf(',') + 1), mime: p.mime, info: p.info,
+          team: quick ? r.team : ph && ph.asg ? ph.asg.team : '', replace: !!p.replace,
         });
         const cur = await DB.get('records', r.record_id);
         const cp = cur && (cur.photos || []).find((x) => x.slot === p.slot && x.data === p.data);
@@ -386,7 +387,24 @@ async function syncNow(manual) {
       }
     }
     // 2) kết quả + phiếu (theo lô 80 mục)
-    const recs = (await DB.all('records')).filter((x) => mine(x) && x.sync !== 'synced' && !(x.status === 'FINDING' && needsUpload(x)));
+    const ready = (await DB.all('records')).filter((x) => mine(x) && x.sync !== 'synced' && !(x.status === 'FINDING' && needsUpload(x)));
+    // 2a) finding báo nhanh (không gắn phiếu)
+    const qs = ready.filter((x) => x.kind === 'quick');
+    if (qs.length) {
+      const qsnap = new Map(qs.map((x) => [x.record_id, x.updated_at]));
+      const j = await api('saveQuick', { findings: qs.map((r) => ({ finding_id: r.record_id, team: r.team, item_id: r.item_id, buoi: r.buoi, note: r.note || '',
+        found_at: r.found_at, photos: (r.photos || []).map((p) => ({ slot: p.slot, file_id: p.file_id || '', info: p.info || {} })) })) });
+      const rej = new Map((j.rejected || []).map((x) => [x.id, x.error]));
+      for (const r of qs) {
+        const cur = await DB.get('records', r.record_id);
+        if (!cur) continue;
+        if (rej.has(r.record_id)) { cur.sync = 'error'; cur.error = rej.get(r.record_id); bad++; lastErr = cur.error; }
+        else if (cur.updated_at === qsnap.get(r.record_id)) { cur.sync = 'synced'; cur.error = ''; cur.synced_at = nowIso(); sent++; }
+        await DB.put('records', cur);
+      }
+    }
+    // 2b) kết quả check list
+    const recs = ready.filter((x) => x.kind !== 'quick');
     const phs = (await DB.all('phieus')).filter((x) => mine(x) && x.sync !== 'synced');
     const chunks = [];
     for (let i = 0; i < Math.max(recs.length, 1); i += 80) chunks.push(recs.slice(i, i + 80));
@@ -439,6 +457,10 @@ async function cleanupLocal() {
     for (const r of recs) await DB.del('records', r.record_id);
     await DB.del('phieus', p.phieu_id);
     n++;
+  }
+  const qcut = cut.replace(/-/g, '');
+  for (const r of await DB.byIndex('records', 'phieu', 'QUICK')) {
+    if (r.sync === 'synced' && r.record_id.slice(3, 11) < qcut) { await DB.del('records', r.record_id); n++; }
   }
   for (const c of await DB.all('cache')) if (c.t < Date.now() - 30 * 864e5) await DB.del('cache', c.key);
   return n;

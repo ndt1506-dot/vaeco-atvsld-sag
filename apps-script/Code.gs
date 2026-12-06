@@ -1,17 +1,19 @@
 /**
- * VAECO HAN – Checklist ATVSLĐ & SAG · Máy chủ Google Apps Script · v1.3
+ * VAECO HAN – Checklist SAG & ATVSLĐ · Máy chủ Google Apps Script · v2.0
  * ---------------------------------------------------------------------------
- * - Đăng nhập bằng VAECO ID + mật khẩu; phân quyền U1 / U2 / U3.
- *     U1: quản lý người dùng (thêm người, cấp lại mật khẩu U2/U3), sửa dữ liệu, xem nhật ký.
- *     U2: sửa dữ liệu (checklist, zone, ca, thiết bị, phân công), xử lý mọi phát hiện.
- *     U3: chỉ chấm checklist được phân công và báo cáo phát hiện.
- * - Ảnh phát hiện (đã nén 30–60 KB tại máy) lưu trên Google Drive; Sheet chỉ lưu link.
+ * - Đăng nhập VAECO ID + mật khẩu. Phân quyền:
+ *     P1: Ban giám đốc / quản lý SAG & ATVSLĐ toàn trung tâm – xem và quản lý mọi đội.
+ *     P2: Đội trưởng, đội phó, đầu mối SAG & ATVSLĐ của đội – phân công, quản trị trong đội mình.
+ *     P3: Thành viên đội – chấm checklist được phân công, xem thông tin của đội mình.
+ * - Lịch đi làm đọc trực tiếp từ bảng chấm công của từng đội (Google Sheet, tab "Bảng chấm công").
+ * - Phân công theo ngày: mỗi người được phân công SAG hoặc ATVSLĐ có một phiếu checklist riêng.
+ * - Ảnh finding (đã nén 30–60 KB tại máy) lưu trên Google Drive; Sheet chỉ lưu link.
  * - Mọi lệnh gọi POST JSON (Content-Type text/plain). Lệnh GET chỉ có ?action=ping.
  *
- * Cài đặt: Run ▶ setup() → cấp quyền → Deploy → Web app (Execute as: Me · Who has access: Anyone).
+ * Nâng cấp từ v1: chạy nangCapV2() một lần. Cài mới: chạy setup().
  */
 
-const VERSION = '1.5.0';
+const VERSION = '2.0.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const CONFIG_ID_DEFAULT = '__CONFIG_SPREADSHEET_ID__'; // ID của Google Sheet cơ sở dữ liệu
 const ROOT_FOLDER_NAME = 'VAECO_ATVSLD_SAG_Drive';
@@ -20,44 +22,55 @@ const PW_ITER = 300;            // số vòng băm mật khẩu
 const MAX_FAILED = 5;           // sai mật khẩu 5 lần → khóa tạm
 const LOCK_MINUTES = 15;
 const PHOTO_MAX_BYTES = 200 * 1024;
-const DEFAULT_PASSWORD = '123456'; // mật khẩu mặc định cho mọi tài khoản (mới / cấp lại), không bắt buộc đổi
+const DEFAULT_PASSWORD = '123456'; // mật khẩu mặc định cho mọi tài khoản (mới / đặt lại), không bắt buộc đổi
+
+const ROLES = ['P1', 'P2', 'P3'];
+const LEGACY_ROLE = { U1: 'P1', U2: 'P2', U3: 'P3' };
+const BRANCH_LABEL = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
+
+/* Đội / phòng mặc định (sửa được trong tab TEAMS). sag/atvsld: đội có nhánh kiểm tra đó hay không. */
+const DEFAULT_TEAMS = [
+  ['Đội 1', 'Đội 1', 'doi', true, true, '128,34,567,AVI', 1],
+  ['Đội 2', 'Đội 2', 'doi', true, true, '128,34,567,AVI', 2],
+  ['Đội 3', 'Đội 3', 'doi', true, true, '128,34,567,AVI', 3],
+  ['Đội 4', 'Đội 4', 'doi', true, true, '128,34,567,AVI', 4],
+  ['Đội 5', 'Đội 5', 'doi', true, true, '128,34,567,AVI,FM-PPC,TC', 5],
+  ['Đội 6', 'Đội 6', 'doi', true, true, '128,34,567,AVI', 6],
+  ['SCCT', 'Đội SCCT', 'doi', false, true, '', 7],
+  ['PVBD', 'Đội PVBD', 'doi', false, true, '', 8],
+  ['PKT', 'Phòng Kỹ thuật', 'phong', false, false, '', 9],
+  ['BGĐ', 'Ban Giám đốc', 'bgd', false, false, '', 10],
+];
+/* Zone trực SAG theo thứ (1 = Thứ 2 … 7 = Chủ nhật). Ghi đè được bằng SETTINGS key "sag_zone_days", ví dụ 128:1,7;34:2,3;567:4,5;AVI:6 */
+const ZONE_DAYS_DEFAULT = { '128': [1, 7], '34': [2, 3], '567': [4, 5], 'AVI': [6] };
+/* Lịch đi làm mặc định của Đội 5 (tháng 12/2026) */
+const DEFAULT_ROSTERS = [['Đội 5', '2026-12', '__ROSTER_D5_ID__', 'Bảng chấm công']]; // ID bảng chấm công được điền khi cài trên máy chủ (không để trong repo công khai)
 
 /* ---------- Cấu trúc bảng ---------- */
 const CFG = {
-  USERS: ['vaeco_id', 'full_name', 'dept', 'team', 'sub_group', 'job_title', 'role', 'active', 'phone', 'note',
+  USERS: ['vaeco_id', 'full_name', 'team', 'to', 'job_title', 'role', 'active', 'phone', 'note',
     'must_change', 'temp_password', 'pw_salt', 'pw_hash', 'token_ver', 'failed', 'locked_until', 'last_login', 'updated_by', 'updated_at'],
-  LOCATIONS: ['team', 'sub_group', 'zone_code', 'zone_label', 'active'],
-  CHECKLIST: ['item_id', 'part', 'target_team', 'target_zone', 'phase', 'trigger', 'group', 'content', 'location_hint',
-    'method', 'duration_min', 'requires_photo_on_fail', 'legal_ref', 'sort', 'active'],
-  SHIFTS: ['code', 'label', 'start', 'end', 'active'],
-  ASSIGNMENTS: ['asg_id', 'shift_date', 'shift_code', 'team', 'sub_group', 'zone_code', 'aircraft', 'mode',
-    'atvsl_vaeco_id', 'sag_vaeco_id', 'backup_level', 'duration_min', 'note', 'active', 'created_by', 'created_at', 'updated_by', 'updated_at'],
-  EQUIPMENT: ['equip_id', 'name', 'team', 'zone_code', 'serial', 'inspection_due', 'owner_email', 'active', 'last_alert'],
+  TEAMS: ['code', 'name', 'kind', 'sag', 'atvsld', 'to_list', 'sort', 'active'],
+  ROSTERS: ['team', 'month', 'spreadsheet_id', 'sheet_name', 'note', 'updated_by', 'updated_at'],
+  PHAN_CONG: ['asg_id', 'shift_date', 'team', 'branch', 'vaeco_id', 'full_name', 'to', 'zone', 'work_code', 'active',
+    'created_by', 'created_at', 'updated_by', 'updated_at'],
+  HANG_MUC: ['item_id', 'branch', 'team', 'stt', 'group', 'content', 'method', 'duration', 'section', 'sessions', 'photo_required',
+    'sort', 'active', 'updated_by', 'updated_at'],
   SETTINGS: ['key', 'value', 'note'],
   AUDIT_LOG: ['time', 'actor', 'role', 'action', 'target', 'detail'],
   PUSH_SUBS: ['endpoint', 'vaeco_id', 'p256dh', 'auth', 'device', 'active', 'created_at', 'updated_at', 'last_ok', 'last_error'],
 };
+/* File dữ liệu theo năm */
 const DATA = {
-  LOG: ['record_id', 'hoso_id', 'shift_date', 'shift_code', 'team', 'zone_code', 'aircraft', 'part', 'phase', 'item_id',
-    'item_group', 'status', 'no_plan', 'finding_id', 'inspector_vaeco_id', 'inspector_name', 'created_at', 'updated_at', 'synced_at', 'year', 'quarter'],
-  FINDINGS: ['finding_id', 'record_id', 'hoso_id', 'shift_date', 'shift_code', 'team', 'zone_code', 'aircraft', 'part', 'item_id',
-    'item_content', 'title', 'description', 'location', 'risk_level', 'stop_work', 'form2101_ref', 'performed_by',
-    'photo1_url', 'photo1_id', 'photo1_info', 'photo2_url', 'photo2_id', 'photo2_info',
-    'fix_status', 'corrective_action', 'fix_owner', 'closed_at', 'closed_by',
-    'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at'],
+  KET_QUA: ['record_id', 'phieu_id', 'shift_date', 'team', 'branch', 'to', 'zone', 'item_id', 'item_group', 'buoi', 'status', 'note',
+    'finding_id', 'vaeco_id', 'full_name', 'created_at', 'updated_at', 'synced_at', 'year', 'quarter'],
+  PHAT_HIEN: ['finding_id', 'record_id', 'phieu_id', 'shift_date', 'team', 'branch', 'to', 'zone', 'buoi', 'item_id', 'item_group',
+    'item_content', 'note', 'photo1_url', 'photo1_id', 'photo1_info', 'photo2_url', 'photo2_id', 'photo2_info',
+    'fix_status', 'fix_note', 'closed_at', 'closed_by', 'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at'],
 };
-const HOSO = ['hoso_id', 'year', 'shift_date', 'shift_code', 'team', 'sub_group', 'zone_code', 'aircraft', 'atvsl_vaeco_id', 'sag_vaeco_id',
-  'atvsl_status', 'atvsl_submitted_at', 'atvsl_total', 'atvsl_done', 'sag_status', 'sag_submitted_at', 'sag_total', 'sag_done',
-  'pass', 'fail', 'nil', 'status', 'data_file_id', 'updated_by', 'updated_at'];
-
-/* Bảng dữ liệu U1/U2 được sửa trong app: khóa chính + cột được phép */
-const EDITABLE = {
-  CHECKLIST: { key: ['item_id'], roles: ['U1', 'U2'] },
-  LOCATIONS: { key: ['team', 'zone_code'], roles: ['U1', 'U2'] },
-  SHIFTS: { key: ['code'], roles: ['U1', 'U2'] },
-  EQUIPMENT: { key: ['equip_id'], roles: ['U1', 'U2'] },
-  SETTINGS: { key: ['key'], roles: ['U1'] },
-};
+/* Sổ phiếu 5 năm (tra cứu nhanh) */
+const PHIEU = ['phieu_id', 'year', 'shift_date', 'team', 'branch', 'vaeco_id', 'full_name', 'to', 'zone', 'status', 'total', 'done',
+  'nil', 'finding', 'open_findings', 'first_finding_at', 'started_at', 'submitted_at', 'data_file_id', 'updated_by', 'updated_at'];
 
 /* ============================ HTTP ============================ */
 
@@ -90,25 +103,27 @@ const ROUTES = {
   me: { fn: (b, me) => ({ ok: true, user: publicUser_(me) }) },
   changePassword: { fn: changePassword_ },
   master: { fn: master_ },
-  listAssignments: { fn: listAssignments_ },
-  saveAssignment: { fn: saveAssignment_, roles: ['U1', 'U2'] },
-  copyAssignments: { fn: copyAssignments_, roles: ['U1', 'U2'] },
+  board: { fn: board_ },
+  week: { fn: week_, roles: ['P1', 'P2'] },
+  saveDay: { fn: saveDay_, roles: ['P1', 'P2'] },
+  phieuDetail: { fn: phieuDetail_ },
   saveBatch: { fn: saveBatch_ },
+  reopenPhieu: { fn: reopenPhieu_, roles: ['P1', 'P2'] },
   uploadPhoto: { fn: uploadPhoto_ },
   getPhoto: { fn: getPhoto_ },
-  listFindings: { fn: listFindings_ },
   updateFinding: { fn: updateFinding_ },
   lookup: { fn: lookup_ },
-  hosoDetail: { fn: hosoDetail_ },
-  reopenPart: { fn: reopenPart_, roles: ['U1', 'U2'] },
-  dashboard: { fn: dashboard_, roles: ['U1', 'U2'] },
-  exportData: { fn: exportData_, roles: ['U1', 'U2'] },
-  saveRow: { fn: saveRow_, roles: ['U1', 'U2'] },
-  listUsers: { fn: listUsers_, roles: ['U1'] },
-  saveUser: { fn: saveUser_, roles: ['U1'] },
-  resetPassword: { fn: resetPassword_, roles: ['U1'] },
-  unlockUser: { fn: unlockUser_, roles: ['U1'] },
-  auditLog: { fn: auditLog_, roles: ['U1'] },
+  stats: { fn: stats_ },
+  exportData: { fn: exportData_ },
+  listUsers: { fn: listUsers_, roles: ['P1', 'P2'] },
+  saveUser: { fn: saveUser_, roles: ['P1', 'P2'] },
+  resetPassword: { fn: resetPassword_, roles: ['P1', 'P2'] },
+  unlockUser: { fn: unlockUser_, roles: ['P1', 'P2'] },
+  syncRosterUsers: { fn: syncRosterUsers_, roles: ['P1', 'P2'] },
+  listRosters: { fn: listRosters_, roles: ['P1', 'P2'] },
+  saveRoster: { fn: saveRoster_, roles: ['P1', 'P2'] },
+  saveItem: { fn: saveItem_, roles: ['P1', 'P2'] },
+  auditLog: { fn: auditLog_, roles: ['P1'] },
   pushKey: { fn: pushKey_ },
   pushSubscribe: { fn: pushSubscribe_ },
   pushUnsubscribe: { fn: pushUnsubscribe_ },
@@ -116,6 +131,7 @@ const ROUTES = {
 };
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
 
 /* ============================ TIỆN ÍCH ============================ */
 
@@ -128,7 +144,7 @@ function sanitize_(v) {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string' && /^[=+\-@]/.test(v)) return "'" + v;
   // giữ nguyên dạng chữ: số có 0 ở đầu (điện thoại), giờ HH:MM
-  if (typeof v === 'string' && (/^0\d+$/.test(v) || /^\d{1,2}:\d{2}$/.test(v))) return "'" + v;
+  if (typeof v === 'string' && (/^0\d+$/.test(v) || /^\d{1,2}:\d{2}$/.test(v) || /^\d{4}-\d{2}$/.test(v) || /^\d+$/.test(v))) return "'" + v;
   return v;
 }
 function hex_(bytes) { let s = ''; for (let i = 0; i < bytes.length; i++) { const b = (bytes[i] + 256) % 256; s += (b < 16 ? '0' : '') + b.toString(16); } return s; }
@@ -151,6 +167,7 @@ function cellText_(v, key) {
     if (/date$|_due$/.test(key || '') || t === '00:00:00') return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
     return Utilities.formatDate(v, TZ, "yyyy-MM-dd'T'HH:mm:ssXXX");
   }
+  if (typeof v === 'number') return String(v);
   return v;
 }
 
@@ -256,16 +273,20 @@ function dataTab_(year, name, create) {
   if (!ss) return null;
   return ss.getSheetByName(name) || ss.insertSheet(name);
 }
-/** Sổ hồ sơ ca 5 năm (tra cứu nhanh). */
-function hosoSheet_() {
+/** Sổ phiếu 5 năm (tra cứu nhanh) – tab PHIEU trong file VAECO_ATVSLD_SAG_HOSO_5NAM. */
+function phieuSheet_() {
   let id = props_().getProperty('HOSO_ID');
   if (!id) {
-    const ss = newBook_('VAECO_ATVSLD_SAG_HOSO_5NAM', { HOSO: HOSO });
+    const ss = newBook_('VAECO_ATVSLD_SAG_HOSO_5NAM', { PHIEU: PHIEU });
     id = ss.getId();
     props_().setProperty('HOSO_ID', id);
   }
-  return SpreadsheetApp.openById(id).getSheetByName('HOSO');
+  const ss = SpreadsheetApp.openById(id);
+  let sh = ss.getSheetByName('PHIEU');
+  if (!sh) { sh = ss.insertSheet('PHIEU', 0); ensureHeaders_(sh, PHIEU); sh.setFrozenRows(1); }
+  return sh;
 }
+
 
 function audit_(me, action, target, detail) {
   try {
@@ -274,6 +295,7 @@ function audit_(me, action, target, detail) {
     sh.appendRow([now_(), me ? me.vaeco_id : '', me ? me.role : '', action, sanitize_(target || ''), sanitize_(typeof detail === 'string' ? detail : JSON.stringify(detail || '')).toString().slice(0, 1000)]);
   } catch (e) { /* không chặn nghiệp vụ */ }
 }
+
 
 /* ============================ XÁC THỰC ============================ */
 
@@ -307,12 +329,12 @@ function checkPolicy_(pw) {
   if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) throw new Error('Mật khẩu phải có cả chữ và số');
 }
 function publicUser_(u) {
-  return { vaeco_id: u.vaeco_id, full_name: u.full_name, dept: u.dept || '', team: u.team || '', sub_group: u.sub_group || '',
-    job_title: u.job_title || '', role: u.role, must_change: truthy_(u.must_change) };
+  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '',
+    job_title: u.job_title || '', role: roleOf_(u.role), must_change: truthy_(u.must_change) };
 }
 function userLite_(u) {
-  return { vaeco_id: u.vaeco_id, full_name: u.full_name, dept: u.dept, team: u.team, sub_group: u.sub_group, job_title: u.job_title,
-    role: u.role, active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, must_change: truthy_(u.must_change) };
+  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', job_title: u.job_title || '',
+    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, must_change: truthy_(u.must_change) };
 }
 function cacheUser_(u) { CacheService.getScriptCache().put('u:' + u.vaeco_id, JSON.stringify(userLite_(u)), 180); }
 function dropUserCache_(id) { CacheService.getScriptCache().remove('u:' + id); }
@@ -341,7 +363,7 @@ function auth_(body, allowMustChange) {
   if (!truthy_(u.active)) throw new Error('AUTH: Tài khoản đã bị vô hiệu hóa');
   if (Number(u.token_ver) !== Number(m[2])) throw new Error('AUTH: Mật khẩu đã thay đổi, vui lòng đăng nhập lại');
   if (u.must_change && !allowMustChange) throw new Error('MUST_CHANGE: Bạn cần đổi mật khẩu tạm trước khi sử dụng');
-  if (['U1', 'U2', 'U3'].indexOf(u.role) < 0) u.role = 'U3';
+  u.role = roleOf_(u.role);
   return u;
 }
 
@@ -357,9 +379,9 @@ function login_(b) {
     const bad = { ok: false, error: 'Sai VAECO ID hoặc mật khẩu' };
     if (!u || !truthy_(u.active)) return bad;
     if (u.locked_until && new Date(u.locked_until).getTime() > Date.now()) {
-      return { ok: false, error: 'Tài khoản tạm khóa đến ' + Utilities.formatDate(new Date(u.locked_until), TZ, 'HH:mm') + ' do nhập sai nhiều lần. Liên hệ U1 để mở khóa.' };
+      return { ok: false, error: 'Tài khoản tạm khóa đến ' + Utilities.formatDate(new Date(u.locked_until), TZ, 'HH:mm') + ' do nhập sai nhiều lần. Liên hệ P1/P2 của đơn vị để mở khóa.' };
     }
-    if (!u.pw_hash) return { ok: false, error: 'Tài khoản chưa được cấp mật khẩu. Liên hệ U1 của đơn vị.' };
+    if (!u.pw_hash) return { ok: false, error: 'Tài khoản chưa được cấp mật khẩu. Liên hệ P1/P2 của đơn vị.' };
     if (hashPw_(pw, u.pw_salt) !== u.pw_hash) {
       u.failed = (Number(u.failed) || 0) + 1;
       if (u.failed >= MAX_FAILED) u.locked_until = Utilities.formatDate(new Date(Date.now() + LOCK_MINUTES * 6e4), TZ, "yyyy-MM-dd'T'HH:mm:ssXXX");
@@ -368,7 +390,6 @@ function login_(b) {
       return u.failed >= MAX_FAILED ? { ok: false, error: 'Sai mật khẩu ' + MAX_FAILED + ' lần. Tài khoản bị khóa ' + LOCK_MINUTES + ' phút.' } : bad;
     }
     u.failed = 0; u.locked_until = ''; u.last_login = now_(); u._dirty = true;
-    if (!u.role) u.role = 'U3';
     save_(f.t);
     cacheUser_(u);
     return { ok: true, token: makeToken_(u), user: publicUser_(u) };
@@ -394,267 +415,776 @@ function changePassword_(b, me) {
   } finally { lock.releaseLock(); }
 }
 
-/* ============================ DANH MỤC ============================ */
+/* ============================ ĐỘI, TỔ, ZONE, LỊCH ĐI LÀM ============================ */
 
-function master_(b, me) {
-  const date = b.date || ymd_();
-  const users = cfg_('USERS').rows.filter((u) => truthy_(u.active)).map((u) => ({
-    vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team, sub_group: u.sub_group, job_title: u.job_title, role: u.role, dept: u.dept,
-  }));
-  const settings = {};
-  cfg_('SETTINGS').rows.forEach((r) => { if (r.key) settings[r.key] = r.value; });
-  return {
-    ok: true, time: now_(), version: VERSION, user: publicUser_(me),
-    users: users,
-    locations: cfg_('LOCATIONS').rows.map(pub_),
-    checklist: cfg_('CHECKLIST').rows.map(pub_),
-    shifts: cfg_('SHIFTS').rows.map(pub_),
-    equipment: cfg_('EQUIPMENT').rows.map((r) => { const o = pub_(r); if (me.role === 'U3') delete o.owner_email; delete o.last_alert; return o; }),
-    settings: settings,
-    assignments: assignmentsBetween_(addDays_(date, -1), addDays_(date, 2)),
-  };
+function roleOf_(r) { r = String(r || '').toUpperCase().trim(); return ROLES.indexOf(r) >= 0 ? r : (LEGACY_ROLE[r] || 'P3'); }
+function addDays_(ymd, n) { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+/** Thứ trong tuần theo lịch Việt Nam: 1 = Thứ 2 … 7 = Chủ nhật */
+function isoDow_(ymd) { const d = new Date(String(ymd).slice(0, 10) + 'T00:00:00Z').getUTCDay(); return d === 0 ? 7 : d; }
+const DOW_VN = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+function fmtVn_(ymd) { const p = String(ymd).split('-'); return p[2] + '/' + p[1]; }
+function yearOf_(d) { return Number(String(d || ymd_()).slice(0, 4)); }
+function isYmd_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+
+function teamSlug_(team) {
+  return String(team || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .replace(/^Doi\s*/i, 'D').replace(/[^A-Za-z0-9]/g, '').toUpperCase() || 'NA';
 }
-function addDays_(ymd, n) { const d = new Date(ymd + 'T12:00:00+07:00'); d.setDate(d.getDate() + n); return ymd_(d); }
-function assignmentsBetween_(from, to) {
-  return cfg_('ASSIGNMENTS').rows.filter((r) => truthy_(r.active) && r.shift_date >= from && r.shift_date <= to).map(pub_);
+function teamsCfg_() {
+  const rows = cfg_('TEAMS').rows.filter((t) => t.code && (t.active === '' || truthy_(t.active)));
+  const list = rows.length ? rows : DEFAULT_TEAMS.map((d) => ({ code: d[0], name: d[1], kind: d[2], sag: d[3], atvsld: d[4], to_list: d[5], sort: d[6] }));
+  return list.map((t) => ({ code: String(t.code), name: String(t.name || t.code), kind: t.kind || 'doi', sag: truthy_(t.sag), atvsld: truthy_(t.atvsld),
+    to_list: String(t.to_list || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean), sort: Number(t.sort) || 99 }))
+    .sort((a, b) => a.sort - b.sort);
+}
+function teamInfo_(code) { return teamsCfg_().find((t) => t.code === code) || null; }
+
+function zoneDays_() {
+  const s = String(setting_('sag_zone_days') || '').trim();
+  if (!s) return ZONE_DAYS_DEFAULT;
+  const out = {};
+  s.split(';').forEach((p) => { const m = p.split(':'); if (m.length === 2) out[m[0].trim()] = m[1].split(',').map(Number).filter((n) => n >= 1 && n <= 7); });
+  return Object.keys(out).length ? out : ZONE_DAYS_DEFAULT;
+}
+/** Tổ trực SAG trong ngày (theo thứ) */
+function dutyZone_(ymd) {
+  const d = isoDow_(ymd), z = zoneDays_();
+  return Object.keys(z).find((k) => z[k].indexOf(d) >= 0) || '';
+}
+function zoneLabel_(to) { return to ? 'Zone ' + to : ''; }
+
+/** Mã công có nghĩa là có mặt làm việc (HC, HL, ca 1/2/3, ca 12h …). OFF, phép, học, dạy, công tác … = không đi làm. */
+function isWorking_(code) {
+  return String(code || '').toUpperCase().split('+')
+    .some((t) => /^(HC|HL|DL|LT|C\d_\d+|CS_\d+|CC_\d+)(_?TC)?$/.test(t.trim()));
 }
 
-function listAssignments_(b) {
-  return { ok: true, assignments: assignmentsBetween_(b.date_from || ymd_(), b.date_to || b.date_from || ymd_()) };
+function rosterCfg_(team, month) {
+  return cfg_('ROSTERS').rows.find((r) => r.team === team && String(r.month).slice(0, 7) === month && r.spreadsheet_id) || null;
 }
-
-function asgId_(a) {
-  const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'D').replace(/[^A-Za-z0-9]+/g, '').toUpperCase();
-  return ['ASG', String(a.shift_date).replace(/-/g, ''), slug(a.team), slug(a.zone_code), slug(a.shift_code)].join('_') + (a.aircraft ? '_' + slug(a.aircraft) : '');
-}
-
-function saveAssignment_(b, me) {
-  const a = b.assignment || {};
-  ['shift_date', 'shift_code', 'team', 'zone_code'].forEach((k) => { if (!a[k]) throw new Error('Thiếu ' + k); });
-  if (!a.atvsl_vaeco_id && !a.sag_vaeco_id) throw new Error('Chưa chọn người phụ trách');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  let before = [], out;
+/** Đọc bảng chấm công của đội trong tháng → [{id, name, to, codes[1..31]}]. Đệm 10 phút. */
+function roster_(team, month, force) {
+  const key = 'ros:' + teamSlug_(team) + ':' + month;
+  const cache = CacheService.getScriptCache();
+  if (!force) { const c = cache.get(key); if (c) return JSON.parse(c); }
+  const cfg = rosterCfg_(team, month);
+  if (!cfg) return { ok: false, team: team, month: month, error: 'Chưa khai báo lịch làm việc tháng ' + month.slice(5) + '/' + month.slice(0, 4), people: [] };
+  let out;
   try {
-    const users = cfg_('USERS').rows;
-    [a.atvsl_vaeco_id, a.sag_vaeco_id].filter(String).forEach((id) => {
-      if (!users.some((u) => normId_(u.vaeco_id) === normId_(id) && truthy_(u.active))) throw new Error('VAECO ID không có trong danh sách: ' + id);
-    });
-    const t = cfg_('ASSIGNMENTS');
-    const id = a.asg_id || asgId_(a);
-    let row = t.rows.find((r) => r.asg_id === id);
-    const isNew = !row;
-    before = row && truthy_(row.active) ? peopleOf_(row) : [];
-    if (!row) { row = { asg_id: id, created_by: me.vaeco_id, created_at: now_() }; t.rows.push(row); }
-    ['shift_date', 'shift_code', 'team', 'sub_group', 'zone_code', 'aircraft', 'mode', 'atvsl_vaeco_id', 'sag_vaeco_id', 'backup_level', 'duration_min', 'note']
-      .forEach((k) => { if (a[k] !== undefined) row[k] = k.indexOf('vaeco_id') > 0 ? normId_(a[k]) : a[k]; });
-    row.active = a.active === false ? false : true;
-    row.updated_by = me.vaeco_id; row.updated_at = now_(); row._dirty = true;
-    save_(t);
-    audit_(me, isNew ? 'addAssignment' : (row.active ? 'editAssignment' : 'removeAssignment'), id, { atvsl: row.atvsl_vaeco_id, sag: row.sag_vaeco_id });
-    out = { ok: true, assignment: pub_(row) };
-  } finally { lock.releaseLock(); }
-  out.push = notifyAssignments_([{ a: out.assignment, before: before, removed: !truthy_(out.assignment.active) }]);
+    const sh = SpreadsheetApp.openById(String(cfg.spreadsheet_id).trim()).getSheetByName(String(cfg.sheet_name || 'Bảng chấm công'));
+    if (!sh) throw new Error('Không có tab "' + (cfg.sheet_name || 'Bảng chấm công') + '"');
+    out = parseRoster_(sh.getDataRange().getDisplayValues());
+    out.ok = true;
+  } catch (e) {
+    out = { ok: false, error: 'Không đọc được lịch làm việc: ' + String(e.message || e), people: [] };
+  }
+  out.team = team; out.month = month; out.read_at = now_();
+  if (out.ok) { try { cache.put(key, JSON.stringify(out), 600); } catch (e) { /* quá lớn: bỏ đệm */ } }
   return out;
 }
+function parseRoster_(vals) {
+  const hr = vals.findIndex((r) => r.some((c) => /M[ãa] VAECO/i.test(String(c))));
+  if (hr < 0) throw new Error('Không thấy dòng tiêu đề "Mã VAECO"');
+  const H = vals[hr].map((c) => String(c).trim());
+  const idCol = H.findIndex((c) => /M[ãa] VAECO/i.test(c));
+  const nameCol = H.findIndex((c) => /H[ọo] v[àa] T[êe]n/i.test(c));
+  let toCol = -1;
+  for (let r = hr + 1; r <= hr + 3 && r < vals.length && toCol < 0; r++) toCol = vals[r].findIndex((c) => /^T[ổo]$/i.test(String(c).trim()));
+  if (toCol < 0) toCol = nameCol + 1;
+  const phoneCol = H.findIndex((c) => /đi[eệ]n tho[aạ]i/i.test(c));
+  const dayCol = {};
+  H.forEach((c, i) => { if (i > nameCol && /^\d{1,2}$/.test(c)) { const d = Number(c); if (d >= 1 && d <= 31 && dayCol[d] === undefined) dayCol[d] = i; } });
+  const people = [];
+  const seen = {};
+  for (let r = hr + 1; r < vals.length; r++) {
+    const id = normId_(vals[r][idCol]);
+    if (!/^VAE\d+$/.test(id) || seen[id]) continue;
+    seen[id] = 1;
+    const codes = [''];
+    for (let d = 1; d <= 31; d++) codes.push(dayCol[d] !== undefined ? String(vals[r][dayCol[d]] || '').trim() : '');
+    people.push({ id: id, name: String(vals[r][nameCol] || '').replace(/\s+/g, ' ').trim(), to: String(vals[r][toCol] || '').trim(),
+      phone: phoneCol >= 0 ? String(vals[r][phoneCol] || '').trim() : '', codes: codes });
+  }
+  return { people: people, days: Object.keys(dayCol).length };
+}
+/** Những người đi làm trong ngày (theo lịch). null = chưa có lịch. */
+function workingOn_(team, ymd, rosters) {
+  const m = String(ymd).slice(0, 7);
+  const ro = rosters[m] || (rosters[m] = roster_(team, m, false));
+  if (!ro.ok) return null;
+  const d = Number(String(ymd).slice(8, 10));
+  return ro.people.map((p) => ({ id: p.id, name: p.name, to: p.to, code: p.codes[d] || '' })).filter((p) => isWorking_(p.code));
+}
+function codeOn_(team, ymd, id, rosters) {
+  const m = String(ymd).slice(0, 7);
+  const ro = rosters[m] || (rosters[m] = roster_(team, m, false));
+  if (!ro.ok) return '';
+  const p = ro.people.find((x) => x.id === normId_(id));
+  return p ? (p.codes[Number(String(ymd).slice(8, 10))] || '') : '';
+}
 
-function copyAssignments_(b, me) {
-  if (!b.from_date || !b.to_date) throw new Error('Thiếu ngày');
+/* ============================ PHẠM VI THEO VAI TRÒ ============================ */
+
+function canManageTeam_(me, team) { return me.role === 'P1' || (me.role === 'P2' && me.team === team); }
+/** Đội được xem: P1 → đội chọn (hoặc ALL); P2/P3 → đội mình. */
+function viewTeams_(me, team) {
+  if (me.role === 'P1') return team && team !== 'ALL' ? [team] : null; // null = mọi đội
+  return [me.team];
+}
+function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
+function assertTeam_(me, team) {
+  if (me.role !== 'P1' && me.team !== team) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình'));
+}
+
+/* ============================ DANH MỤC ============================ */
+
+function lightUser_(u) {
+  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', job_title: u.job_title || '', role: roleOf_(u.role) };
+}
+function itemsFor_(me) {
+  return cfg_('HANG_MUC').rows.filter((r) => r.item_id && (r.active === '' || truthy_(r.active)))
+    .filter((r) => me.role === 'P1' || !r.team || r.team === '*' || r.team === me.team)
+    .map((r) => ({ item_id: r.item_id, branch: r.branch, team: r.team || '*', stt: Number(r.stt) || 0, group: r.group, content: r.content,
+      method: r.method, duration: r.duration, section: r.section || 'daily', sessions: String(r.sessions || ''),
+      photo_required: truthy_(r.photo_required), sort: Number(r.sort) || Number(r.stt) || 0 }))
+    .sort((a, b) => (a.branch < b.branch ? -1 : a.branch > b.branch ? 1 : a.sort - b.sort));
+}
+
+function phieuMap_(ids) {
+  const want = {};
+  (ids || []).forEach((i) => { want[i] = 1; });
+  const out = {};
+  table_(phieuSheet_(), PHIEU).rows.forEach((r) => { if (!ids || want[r.phieu_id]) out[r.phieu_id] = pub_(r); });
+  return out;
+}
+function asgOut_(a, ph, co) {
+  const p = ph || {};
+  const st = Number(p.finding) > 0 ? 'finding' : p.status === 'submitted' ? 'good' : Number(p.done) > 0 ? 'doing' : 'todo';
+  return { asg_id: a.asg_id, shift_date: a.shift_date, team: a.team, branch: a.branch, vaeco_id: a.vaeco_id, full_name: a.full_name,
+    to: a.to, zone: a.zone, work_code: a.work_code || '', state: st, status: p.status || '', done: Number(p.done) || 0, total: Number(p.total) || 0,
+    nil: Number(p.nil) || 0, finding: Number(p.finding) || 0, open_findings: Number(p.open_findings) || 0,
+    first_finding_at: p.first_finding_at || '', submitted_at: p.submitted_at || '', started_at: p.started_at || '', co: co || [] };
+}
+
+function master_(b, me) {
+  const today = ymd_();
+  const users = cfg_('USERS').rows.filter((u) => u.vaeco_id && truthy_(u.active))
+    .filter((u) => me.role === 'P1' || u.team === me.team || roleOf_(u.role) === 'P1').map(lightUser_);
+  const settings = {};
+  cfg_('SETTINGS').rows.forEach((r) => { if (r.key) settings[r.key] = r.value; });
+  // Việc được phân công cho chính mình: 7 ngày trước → 30 ngày tới
+  const from = addDays_(today, -7), to = addDays_(today, 30);
+  const all = cfg_('PHAN_CONG').rows.filter((a) => truthy_(a.active) && a.shift_date >= from && a.shift_date <= to);
+  const mine = all.filter((a) => normId_(a.vaeco_id) === normId_(me.vaeco_id));
+  const ph = phieuMap_(mine.map((a) => a.asg_id));
+  const my = mine.map((a) => asgOut_(a, ph[a.asg_id], all.filter((x) => x.shift_date === a.shift_date && x.team === a.team && x.branch === a.branch && x.asg_id !== a.asg_id)
+    .map((x) => ({ vaeco_id: x.vaeco_id, full_name: x.full_name }))));
+  const z = zoneDays_();
+  return {
+    ok: true, version: VERSION, user: publicUser_(me), teams: teamsCfg_(), zones: Object.keys(z).map((k) => ({ to: k, label: zoneLabel_(k), days: z[k] })),
+    items: itemsFor_(me), users: users, settings: settings, my: my, today: today,
+  };
+}
+
+/* ============================ THÔNG TIN CHUNG (bảng theo ngày) ============================ */
+
+function board_(b, me) {
+  const date = isYmd_(b.date) ? b.date : ymd_();
+  const n = Math.min(Math.max(Number(b.days) || 4, 1), 7);
+  const from = addDays_(date, -(n - 1));
+  const teams = viewTeams_(me, b.team);
+  const rows = cfg_('PHAN_CONG').rows.filter((a) => truthy_(a.active) && a.shift_date >= from && a.shift_date <= date && inTeams_(teams, a.team));
+  const ph = phieuMap_(rows.map((a) => a.asg_id));
+  const days = [];
+  for (let i = 0; i < n; i++) {
+    const d = addDays_(from, i);
+    const list = rows.filter((a) => a.shift_date === d).map((a) => asgOut_(a, ph[a.asg_id]))
+      .sort((x, y) => (x.team < y.team ? -1 : x.team > y.team ? 1 : x.branch < y.branch ? 1 : x.branch > y.branch ? -1 : x.full_name.localeCompare(y.full_name)));
+    days.push({ date: d, dow: isoDow_(d), zone: dutyZone_(d), cards: list });
+  }
+  return { ok: true, date: date, team: teams ? teams[0] : 'ALL', days: days };
+}
+
+/* ============================ PHÂN CÔNG (tuần T2 → CN) ============================ */
+
+function asgId_(date, team, branch, vid) { return 'PC_' + String(date).replace(/-/g, '') + '_' + teamSlug_(team) + '_' + branch + '_' + normId_(vid); }
+function phieuDate_(pid) { const m = String(pid).match(/^PC_(\d{4})(\d{2})(\d{2})_/); return m ? m[1] + '-' + m[2] + '-' + m[3] : ''; }
+
+function week_(b, me) {
+  const team = me.role === 'P1' ? (b.team || me.team) : me.team;
+  const t = teamInfo_(team);
+  if (!t) throw new Error('Không có đội ' + team);
+  const date = isYmd_(b.date) ? b.date : ymd_();
+  const monday = addDays_(date, 1 - isoDow_(date));
+  const sunday = addDays_(monday, 6);
+  if (b.refresh) [monday.slice(0, 7), sunday.slice(0, 7)].forEach((m) => roster_(team, m, true));
+  const rows = cfg_('PHAN_CONG').rows.filter((a) => truthy_(a.active) && a.team === team && a.shift_date >= monday && a.shift_date <= sunday);
+  const ph = phieuMap_(rows.map((a) => a.asg_id));
+  const rosters = {};
+  const users = cfg_('USERS').rows.filter((u) => u.team === team && truthy_(u.active));
+  const days = [];
+  for (let i = 0; i < 7; i++) days.push(dayView_(team, t, addDays_(monday, i), rows, ph, rosters, users));
+  const rs = {};
+  Object.keys(rosters).forEach((m) => { rs[m] = { ok: rosters[m].ok, error: rosters[m].error || '', read_at: rosters[m].read_at || '', people: (rosters[m].people || []).length }; });
+  return { ok: true, team: team, team_info: t, monday: monday, date: date, days: days, rosters: rs };
+}
+function dayView_(team, t, d, rows, ph, rosters, users) {
+  const work = workingOn_(team, d, rosters);
+  const pick = (br) => rows.filter((a) => a.shift_date === d && a.branch === br).map((a) => asgOut_(a, ph[a.asg_id]));
+  const known = {};
+  users.forEach((u) => { known[normId_(u.vaeco_id)] = u; });
+  const working = work === null ? null : work.map((p) => ({ id: p.id, name: (known[p.id] && known[p.id].full_name) || p.name, to: p.to || (known[p.id] && known[p.id].to) || '', code: p.code, user: !!known[p.id] }))
+    .sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : a.name.localeCompare(b.name)));
+  return { date: d, dow: isoDow_(d), zone: t.sag ? dutyZone_(d) : '', SAG: t.sag ? pick('SAG') : null, ATVSLD: t.atvsld ? pick('ATVSLD') : null, working: working };
+}
+
+function saveDay_(b, me) {
+  const team = me.role === 'P1' ? b.team : me.team;
+  assertTeam_(me, team);
+  const t = teamInfo_(team);
+  if (!t) throw new Error('Không có đội ' + team);
+  const date = b.date;
+  if (!isYmd_(date)) throw new Error('Ngày không hợp lệ');
+  if (date < addDays_(ymd_(), -31)) throw new Error('Không sửa phân công quá 31 ngày trước');
+  const want = { SAG: t.sag ? uniqIds_(b.SAG) : [], ATVSLD: t.atvsld ? uniqIds_(b.ATVSLD) : [] };
+  if (!t.sag && (b.SAG || []).length) throw new Error(t.name + ' không có nhánh SAG');
+  if (!t.atvsld && (b.ATVSLD || []).length) throw new Error(t.name + ' không có nhánh ATVSLĐ');
+  const users = {};
+  cfg_('USERS').rows.forEach((u) => { if (u.vaeco_id) users[normId_(u.vaeco_id)] = u; });
+  [].concat(want.SAG, want.ATVSLD).forEach((id) => {
+    const u = users[id];
+    if (!u) throw new Error(id + ' chưa có tài khoản – vào Quản trị → Người dùng → Cập nhật từ lịch làm việc');
+    if (!truthy_(u.active)) throw new Error(id + ' – tài khoản đang ngưng');
+    if (u.team !== team) throw new Error(id + ' ' + u.full_name + ' không thuộc ' + team);
+  });
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
-  let copied = [];
+  const changes = [];
   try {
-    const t = cfg_('ASSIGNMENTS');
-    const src = t.rows.filter((r) => truthy_(r.active) && r.shift_date === b.from_date);
-    let n = 0;
-    copied = [];
-    src.forEach((r) => {
-      const c = pub_(r);
-      c.shift_date = b.to_date;
-      c.asg_id = asgId_(c);
-      if (t.rows.some((x) => x.asg_id === c.asg_id)) return;
-      c.created_by = me.vaeco_id; c.created_at = now_(); c.updated_by = me.vaeco_id; c.updated_at = now_(); c._dirty = true;
-      t.rows.push(c); n++; copied.push({ a: pub_(c), before: [] });
+    const tb = cfg_('PHAN_CONG');
+    const ph = phieuMap_(null);
+    const rosters = {};
+    ['SAG', 'ATVSLD'].forEach((br) => {
+      const cur = tb.rows.filter((a) => a.shift_date === date && a.team === team && a.branch === br);
+      // bỏ phân công
+      cur.filter((a) => truthy_(a.active) && want[br].indexOf(normId_(a.vaeco_id)) < 0).forEach((a) => {
+        const p = ph[a.asg_id];
+        if (p && (p.status === 'submitted' || Number(p.done) > 0 || Number(p.finding) > 0)) {
+          throw new Error(a.full_name + ' đã bắt đầu chấm ' + BRANCH_LABEL[br] + ' ngày ' + fmtVn_(date) + ' – không bỏ phân công được');
+        }
+        a.active = false; a.updated_by = me.vaeco_id; a.updated_at = now_(); a._dirty = true;
+        changes.push({ a: pub_(a), removed: true });
+      });
+      // thêm phân công
+      want[br].forEach((id) => {
+        let a = cur.find((x) => normId_(x.vaeco_id) === id);
+        if (a && truthy_(a.active)) return;
+        const u = users[id];
+        if (!a) { a = { asg_id: asgId_(date, team, br, id), created_by: me.vaeco_id, created_at: now_() }; tb.rows.push(a); }
+        Object.assign(a, { shift_date: date, team: team, branch: br, vaeco_id: id, full_name: u.full_name, to: u.to || '',
+          zone: br === 'SAG' ? dutyZone_(date) : '', work_code: codeOn_(team, date, id, rosters), active: true,
+          updated_by: me.vaeco_id, updated_at: now_(), _dirty: true });
+        changes.push({ a: pub_(a), removed: false });
+      });
     });
-    save_(t);
-    audit_(me, 'copyAssignments', b.from_date + ' → ' + b.to_date, n + ' phân công');
+    save_(tb);
+    if (changes.length) audit_(me, 'saveDay', team + ' ' + date, changes.map((c) => (c.removed ? '-' : '+') + c.a.branch + ':' + c.a.vaeco_id).join(' '));
   } finally { lock.releaseLock(); }
-  return { ok: true, copied: copied.length, push: notifyAssignments_(copied) };
+  const push = changes.length ? notifyAssignments_(changes) : { sent: 0 };
+  const rows = cfg_('PHAN_CONG').rows.filter((a) => truthy_(a.active) && a.team === team && a.shift_date === date);
+  const users2 = cfg_('USERS').rows.filter((u) => u.team === team && truthy_(u.active));
+  return { ok: true, day: dayView_(team, t, date, rows, phieuMap_(rows.map((a) => a.asg_id)), {}, users2), changed: changes.length, push: push };
+}
+function uniqIds_(a) { const o = []; (a || []).forEach((x) => { const id = normId_(x); if (id && o.indexOf(id) < 0) o.push(id); }); return o; }
+
+/* ============================ PHIẾU: XEM CHI TIẾT ============================ */
+
+function asgById_(id) { return cfg_('PHAN_CONG').rows.find((a) => a.asg_id === id) || null; }
+function rowsByPhieu_(year, tab, cols, pid) {
+  const sh = dataTab_(year, tab, false);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const head = ensureHeaders_(sh, cols);
+  const pc = head.indexOf('phieu_id') + 1;
+  const hits = sh.getRange(2, pc, sh.getLastRow() - 1, 1).createTextFinder(pid).matchEntireCell(true).findAll();
+  return hits.map((c) => {
+    const v = sh.getRange(c.getRow(), 1, 1, head.length).getValues()[0];
+    const o = {};
+    head.forEach((h, j) => { if (h) o[h] = cellText_(v[j], h); });
+    return o;
+  });
+}
+function phieuDetail_(b, me) {
+  const pid = String(b.phieu_id || '');
+  const a = asgById_(pid);
+  const p = phieuMap_([pid])[pid] || null;
+  const base = a || p;
+  if (!base) throw new Error('Không tìm thấy phiếu');
+  if (me.role !== 'P1' && base.team !== me.team) throw new Error('FORBIDDEN: Phiếu của đội khác');
+  const y = yearOf_(phieuDate_(pid));
+  const recs = rowsByPhieu_(y, 'KET_QUA', DATA.KET_QUA, pid);
+  const fins = rowsByPhieu_(y, 'PHAT_HIEN', DATA.PHAT_HIEN, pid).filter((f) => f.fix_status !== 'VOID');
+  const co = a ? cfg_('PHAN_CONG').rows.filter((x) => truthy_(x.active) && x.shift_date === a.shift_date && x.team === a.team && x.branch === a.branch && x.asg_id !== a.asg_id)
+    .map((x) => ({ vaeco_id: x.vaeco_id, full_name: x.full_name })) : [];
+  return { ok: true, assignment: a ? asgOut_(a, p, co) : asgOut_(p, p, []), phieu: p, records: recs, findings: fins };
 }
 
 /* ============================ GHI KẾT QUẢ (đồng bộ từ máy) ============================ */
-
-function yearOf_(d) { return Number(String(d || ymd_()).slice(0, 4)); }
 
 function saveBatch_(b, me) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     const asg = {};
-    cfg_('ASSIGNMENTS').rows.forEach((r) => { asg[r.asg_id] = r; });
-    const hs = table_(hosoSheet_(), HOSO);
-    const hmap = {};
-    hs.rows.forEach((r) => { hmap[r.hoso_id] = r; });
-    const isMgr = me.role === 'U1' || me.role === 'U2';
-    const owns = (hosoId, part) => {
-      const a = asg[hosoId] || hmap[hosoId];
-      if (!a) return false;
-      return normId_(part === 'ATVSLD' ? a.atvsl_vaeco_id : a.sag_vaeco_id) === normId_(me.vaeco_id);
-    };
-    // trạng thái "đã nộp" TRƯỚC lô này: kết quả gửi cùng lần nộp vẫn được ghi
+    cfg_('PHAN_CONG').rows.forEach((a) => { asg[a.asg_id] = a; });
+    const ps = table_(phieuSheet_(), PHIEU);
+    const pmap = {};
+    ps.rows.forEach((r) => { pmap[r.phieu_id] = r; });
     const before = {};
-    hs.rows.forEach((r) => { before[r.hoso_id] = { ATVSLD: r.atvsl_status, SAG: r.sag_status }; });
-    const submitted = (hosoId, part) => !!before[hosoId] && before[hosoId][part] === 'submitted';
+    ps.rows.forEach((r) => { before[r.phieu_id] = r.status; });
     const saved = [], rejected = [];
-    const canWrite = (hosoId, part) => {
-      if (isMgr) return '';
-      if (!owns(hosoId, part)) return 'Bạn không được phân công phụ trách phần ' + (part === 'ATVSLD' ? 'ATVSLĐ' : 'SAG') + ' của ca này';
-      if (submitted(hosoId, part)) return 'Phần này đã nộp, không sửa được';
+    const canWrite = (pid) => {
+      const a = asg[pid];
+      if (!a || !truthy_(a.active)) return 'Phiếu không còn trong phân công';
+      if (normId_(a.vaeco_id) !== normId_(me.vaeco_id)) return 'Chỉ người được phân công mới điền được phiếu này';
+      if (before[pid] === 'submitted') return 'Phiếu đã nộp – nhờ P1/P2 mở lại nếu cần sửa';
       return '';
     };
 
-    // 1) Hồ sơ ca
-    (b.hosos || []).forEach((h) => {
-      let r = hmap[h.hoso_id];
-      const a = asg[h.hoso_id];
-      if (!r) {
-        if (!isMgr && !a) { rejected.push({ id: h.hoso_id, error: 'Hồ sơ không có phân công' }); return; }
-        r = { hoso_id: h.hoso_id, atvsl_status: 'draft', sag_status: 'draft' };
-        hs.rows.push(r); hmap[h.hoso_id] = r;
-      }
-      ['shift_date', 'shift_code', 'team', 'sub_group', 'zone_code', 'aircraft'].forEach((k) => { if (h[k] !== undefined) r[k] = h[k]; });
-      r.atvsl_vaeco_id = a ? a.atvsl_vaeco_id : (h.atvsl_vaeco_id || r.atvsl_vaeco_id || '');
-      r.sag_vaeco_id = a ? a.sag_vaeco_id : (h.sag_vaeco_id || r.sag_vaeco_id || '');
-      r.year = yearOf_(r.shift_date);
-      [['ATVSLD', 'atvsl'], ['SAG', 'sag']].forEach(([part, p]) => {
-        const src = (h.parts || {})[part];
-        if (!src) return;
-        const mine = isMgr || owns(h.hoso_id, part);
-        if (!mine) return;
-        if (src.total !== undefined) r[p + '_total'] = src.total;
-        if (src.done !== undefined) r[p + '_done'] = src.done;
-        if (src.status === 'submitted' && r[p + '_status'] !== 'submitted') {
-          r[p + '_status'] = 'submitted'; r[p + '_submitted_at'] = src.submitted_at || now_();
-        }
-      });
-      const parts = [['atvsl', r.atvsl_total], ['sag', r.sag_total]].filter((x) => Number(x[1]) > 0);
-      r.status = parts.length && parts.every((x) => r[x[0] + '_status'] === 'submitted') ? 'submitted' : 'draft';
-      r.data_file_id = dataBook_(r.year, true).getId();
-      r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
-    });
-    save_(hs);
-
-    // 2) Kết quả từng mục → LOG theo năm
+    // 1) Kết quả từng mục → KET_QUA theo năm; finding → PHAT_HIEN
     const byYear = {};
     (b.records || []).forEach((rec) => {
-      const err = canWrite(rec.hoso_id, rec.part);
+      const err = canWrite(rec.phieu_id);
       if (err) { rejected.push({ id: rec.record_id, error: err }); return; }
-      if (!isMgr && normId_(rec.inspector_vaeco_id) !== normId_(me.vaeco_id)) { rejected.push({ id: rec.record_id, error: 'Sai người kiểm tra' }); return; }
-      (byYear[yearOf_(rec.shift_date)] = byYear[yearOf_(rec.shift_date)] || []).push(rec);
+      if (String(rec.record_id).indexOf(rec.phieu_id + '_') !== 0) { rejected.push({ id: rec.record_id, error: 'Mã kết quả không hợp lệ' }); return; }
+      const y = yearOf_(phieuDate_(rec.phieu_id));
+      (byYear[y] = byYear[y] || []).push(rec);
     });
+    const touched = {};
     Object.keys(byYear).forEach((y) => {
-      const sh = dataTab_(y, 'LOG', true);
-      const head = ensureHeaders_(sh, DATA.LOG);
+      const sh = dataTab_(y, 'KET_QUA', true);
+      const head = ensureHeaders_(sh, DATA.KET_QUA);
       const idCol = head.indexOf('record_id');
       const last = sh.getLastRow();
       const ids = last > 1 ? sh.getRange(2, idCol + 1, last - 1, 1).getValues().map((x) => String(x[0])) : [];
       const pos = {};
       ids.forEach((id, i) => { pos[id] = i + 2; });
       const fresh = [];
+      const ft = table_(dataTab_(y, 'PHAT_HIEN', true), DATA.PHAT_HIEN);
+      const fmap = {};
+      ft.rows.forEach((f) => { fmap[f.finding_id] = f; });
       byYear[y].forEach((rec) => {
-        const o = Object.assign({}, rec, { synced_at: now_(), year: Number(y), quarter: 'Q' + Math.ceil(Number(String(rec.shift_date).slice(5, 7)) / 3) });
+        const a = asg[rec.phieu_id];
+        const st = rec.status === 'NIL' || rec.status === 'FINDING' ? rec.status : '';
+        const fid = 'FD_' + rec.record_id;
+        const o = { record_id: rec.record_id, phieu_id: rec.phieu_id, shift_date: a.shift_date, team: a.team, branch: a.branch, to: a.to, zone: a.zone,
+          item_id: rec.item_id, item_group: rec.item_group || '', buoi: rec.buoi || '', status: st, note: String(rec.note || '').slice(0, 2000),
+          finding_id: st === 'FINDING' ? fid : '', vaeco_id: a.vaeco_id, full_name: a.full_name, created_at: rec.created_at || now_(),
+          updated_at: rec.updated_at || now_(), synced_at: now_(), year: Number(y), quarter: 'Q' + Math.ceil(Number(a.shift_date.slice(5, 7)) / 3) };
         const vals = head.map((h) => (h ? sanitize_(o[h] === undefined ? '' : o[h]) : ''));
         if (pos[rec.record_id]) sh.getRange(pos[rec.record_id], 1, 1, head.length).setValues([vals]);
         else { fresh.push(vals); pos[rec.record_id] = -1; }
+        // finding
+        let f = fmap[fid];
+        if (st === 'FINDING') {
+          if (!f) { f = { finding_id: fid, reported_by: me.vaeco_id, reported_name: me.full_name, reported_at: rec.found_at || now_(), fix_status: 'OPEN' }; ft.rows.push(f); fmap[fid] = f; }
+          if (f.fix_status === 'VOID') f.fix_status = 'OPEN';
+          Object.assign(f, { record_id: rec.record_id, phieu_id: rec.phieu_id, shift_date: a.shift_date, team: a.team, branch: a.branch, to: a.to, zone: a.zone,
+            buoi: rec.buoi || '', item_id: rec.item_id, item_group: rec.item_group || '', item_content: String(rec.item_content || '').slice(0, 500), note: o.note });
+          [1, 2].forEach((n) => {
+            const p = (rec.photos || []).find((x) => Number(x.slot) === n);
+            if (p && p.file_id) { f['photo' + n + '_id'] = p.file_id; f['photo' + n + '_url'] = driveUrl_(p.file_id); f['photo' + n + '_info'] = JSON.stringify(p.info || {}); }
+            else if (rec.photos) { f['photo' + n + '_id'] = ''; f['photo' + n + '_url'] = ''; f['photo' + n + '_info'] = ''; }
+          });
+          f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+        } else if (f && f.fix_status !== 'VOID' && f.fix_status !== 'CLOSED') {
+          f.fix_status = 'VOID'; f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+        }
+        touched[rec.phieu_id] = 1;
         saved.push(rec.record_id);
       });
       if (fresh.length) sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, fresh.length, head.length).setValues(fresh);
+      save_(ft);
     });
 
-    // 2b) Tính lại Pass/Fail/NIL của các ca liên quan từ LOG (gộp kết quả của mọi người phụ trách)
-    const touched = {};
-    (b.hosos || []).forEach((h) => { touched[h.hoso_id] = 1; });
-    Object.keys(byYear).forEach((y) => byYear[y].forEach((r) => { touched[r.hoso_id] = 1; }));
-    Object.keys(touched).forEach((id) => {
-      const r = hmap[id];
-      if (!r) return;
-      const sh = dataTab_(yearOf_(r.shift_date), 'LOG', false);
-      if (!sh || sh.getLastRow() < 2) return;
-      const head = ensureHeaders_(sh, DATA.LOG);
-      const hc = head.indexOf('hoso_id') + 1, sc = head.indexOf('status') + 1;
-      const cnt = { Pass: 0, Fail: 0, NIL: 0 };
-      sh.getRange(2, hc, sh.getLastRow() - 1, 1).createTextFinder(id).matchEntireCell(true).findAll()
-        .forEach((c) => { const v = String(sh.getRange(c.getRow(), sc).getValues()[0][0]); if (cnt[v] !== undefined) cnt[v]++; });
-      r.pass = cnt.Pass; r.fail = cnt.Fail; r.nil = cnt.NIL; r._dirty = true;
+    // 2) Phiếu (tổng hợp + trạng thái nộp)
+    (b.phieus || []).forEach((h) => {
+      const err = canWrite(h.phieu_id);
+      if (err) { rejected.push({ id: h.phieu_id, error: err }); return; }
+      const a = asg[h.phieu_id];
+      let r = pmap[h.phieu_id];
+      if (!r) { r = { phieu_id: h.phieu_id, status: 'draft', started_at: h.started_at || now_() }; ps.rows.push(r); pmap[h.phieu_id] = r; }
+      Object.assign(r, { year: yearOf_(a.shift_date), shift_date: a.shift_date, team: a.team, branch: a.branch, vaeco_id: a.vaeco_id,
+        full_name: a.full_name, to: a.to, zone: a.zone });
+      if (h.total !== undefined) r.total = Number(h.total) || 0;
+      if (h.done !== undefined) r.done = Number(h.done) || 0;
+      if (h.status === 'submitted' && r.status !== 'submitted') { r.status = 'submitted'; r.submitted_at = h.submitted_at || now_(); }
+      r.data_file_id = dataBook_(r.year, true).getId();
+      r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
+      touched[h.phieu_id] = 1;
+      saved.push(h.phieu_id);
     });
-    save_(hs);
 
-    // 3) Phát hiện → FINDINGS theo năm
-    const fy = {};
-    (b.findings || []).forEach((f) => { (fy[yearOf_(f.shift_date)] = fy[yearOf_(f.shift_date)] || []).push(f); });
-    Object.keys(fy).forEach((y) => {
-      const t = table_(dataTab_(y, 'FINDINGS', true), DATA.FINDINGS);
-      fy[y].forEach((f) => {
-        let r = t.rows.find((x) => x.finding_id === f.finding_id);
-        if (!r) {
-          const err = canWrite(f.hoso_id, f.part);
-          if (err && !(isMgr)) { rejected.push({ id: f.finding_id, error: err }); return; }
-          r = { finding_id: f.finding_id, reported_by: f.reported_by || me.vaeco_id, reported_name: f.reported_name || me.full_name, reported_at: f.reported_at || now_() };
-          t.rows.push(r);
-        } else if (!isMgr && normId_(r.reported_by) !== normId_(me.vaeco_id)) {
-          rejected.push({ id: f.finding_id, error: 'Chỉ người báo cáo hoặc U1/U2 được sửa phát hiện' }); return;
-        }
-        ['record_id', 'hoso_id', 'shift_date', 'shift_code', 'team', 'zone_code', 'aircraft', 'part', 'item_id', 'item_content', 'title',
-          'description', 'location', 'risk_level', 'stop_work', 'form2101_ref', 'performed_by', 'corrective_action', 'fix_owner']
-          .forEach((k) => { if (f[k] !== undefined) r[k] = f[k]; });
-        [1, 2].forEach((n) => {
-          const p = (f.photos || []).find((x) => Number(x.slot) === n);
-          if (p) { r['photo' + n + '_id'] = p.file_id || ''; r['photo' + n + '_url'] = p.file_id ? driveUrl_(p.file_id) : ''; r['photo' + n + '_info'] = JSON.stringify(p.info || {}); }
-          else if (f.photos) { r['photo' + n + '_id'] = ''; r['photo' + n + '_url'] = ''; r['photo' + n + '_info'] = ''; }
-        });
-        setFixStatus_(r, f.fix_status || r.fix_status || 'OPEN', me);
-        r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
-        saved.push(f.finding_id);
-      });
-      save_(t);
+    // 3) Tính lại NIL / FINDING / finding còn mở của các phiếu liên quan
+    Object.keys(touched).forEach((pid) => {
+      let r = pmap[pid];
+      const a = asg[pid];
+      if (!r) {
+        if (!a) return;
+        r = { phieu_id: pid, status: 'draft', started_at: now_(), year: yearOf_(a.shift_date), shift_date: a.shift_date, team: a.team, branch: a.branch,
+          vaeco_id: a.vaeco_id, full_name: a.full_name, to: a.to, zone: a.zone, data_file_id: dataBook_(yearOf_(a.shift_date), true).getId() };
+        ps.rows.push(r); pmap[pid] = r;
+      }
+      recountPhieu_(r);
+      r._dirty = true;
     });
+    save_(ps);
     return { ok: true, saved: saved, rejected: rejected };
   } finally { lock.releaseLock(); }
 }
-
-function setFixStatus_(r, st, me) {
-  st = ['OPEN', 'IN_PROGRESS', 'CLOSED'].indexOf(st) >= 0 ? st : 'OPEN';
-  if (st === 'CLOSED' && r.fix_status !== 'CLOSED') { r.closed_at = now_(); r.closed_by = me.vaeco_id; }
-  if (st !== 'CLOSED') { r.closed_at = ''; r.closed_by = ''; }
-  r.fix_status = st;
+function recountPhieu_(r) {
+  const y = yearOf_(r.shift_date);
+  const recs = rowsByPhieu_(y, 'KET_QUA', DATA.KET_QUA, r.phieu_id);
+  r.nil = recs.filter((x) => x.status === 'NIL').length;
+  r.finding = recs.filter((x) => x.status === 'FINDING').length;
+  const fins = rowsByPhieu_(y, 'PHAT_HIEN', DATA.PHAT_HIEN, r.phieu_id).filter((f) => f.fix_status !== 'VOID');
+  r.open_findings = fins.filter((f) => f.fix_status !== 'CLOSED').length;
+  r.first_finding_at = fins.map((f) => String(f.reported_at || '')).filter(Boolean).sort()[0] || '';
 }
 function driveUrl_(id) { return 'https://drive.google.com/file/d/' + id + '/view'; }
 
-function reopenPart_(b, me) {
-  const t = table_(hosoSheet_(), HOSO);
-  const r = t.rows.find((x) => x.hoso_id === b.hoso_id);
-  if (!r) throw new Error('Không tìm thấy hồ sơ');
-  const p = b.part === 'ATVSLD' ? 'atvsl' : 'sag';
-  r[p + '_status'] = 'draft'; r[p + '_submitted_at'] = ''; r.status = 'draft';
-  r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
+function reopenPhieu_(b, me) {
+  const t = table_(phieuSheet_(), PHIEU);
+  const r = t.rows.find((x) => x.phieu_id === b.phieu_id);
+  if (!r) throw new Error('Không tìm thấy phiếu');
+  assertTeam_(me, r.team);
+  r.status = 'draft'; r.submitted_at = ''; r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
   save_(t);
-  audit_(me, 'reopenPart', b.hoso_id, b.part);
-  return { ok: true, hoso: pub_(r) };
+  audit_(me, 'reopenPhieu', b.phieu_id, '');
+  return { ok: true, phieu: pub_(r) };
 }
 
-/* ============================ ẢNH (Google Drive) ============================ */
+/* ============================ FINDING: KHẮC PHỤC ============================ */
+
+function updateFinding_(b, me) {
+  const fid = String(b.finding_id || '');
+  const pid = (fid.match(/^FD_(PC_\d{8}_[A-Z0-9]+_(?:SAG|ATVSLD)_VAE\d+)_/) || [])[1];
+  if (!pid) throw new Error('Mã finding không hợp lệ');
+  const y = yearOf_(phieuDate_(pid));
+  const t = table_(dataTab_(y, 'PHAT_HIEN', true), DATA.PHAT_HIEN);
+  const f = t.rows.find((x) => x.finding_id === fid);
+  if (!f) throw new Error('Không tìm thấy finding');
+  const mine = normId_(f.reported_by) === normId_(me.vaeco_id);
+  if (!mine && !canManageTeam_(me, f.team)) throw new Error('FORBIDDEN: Chỉ người báo cáo hoặc P1/P2 của đội được cập nhật');
+  const st = b.fix_status === 'CLOSED' ? 'CLOSED' : 'OPEN';
+  if (st === 'CLOSED' && f.fix_status !== 'CLOSED') { f.closed_at = now_(); f.closed_by = me.vaeco_id; }
+  if (st === 'OPEN') { f.closed_at = ''; f.closed_by = ''; }
+  f.fix_status = st;
+  if (b.fix_note !== undefined) f.fix_note = String(b.fix_note || '').slice(0, 1000);
+  f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+  save_(t);
+  const ps = table_(phieuSheet_(), PHIEU);
+  const r = ps.rows.find((x) => x.phieu_id === pid);
+  if (r) { recountPhieu_(r); r._dirty = true; save_(ps); }
+  audit_(me, 'updateFinding', fid, st);
+  return { ok: true, finding: pub_(f) };
+}
+
+/* ============================ TRA CỨU · THỐNG KÊ ============================ */
+
+function phieuRows_(b, me) {
+  const from = isYmd_(b.date_from) ? b.date_from : addDays_(ymd_(), -6);
+  const to = isYmd_(b.date_to) ? b.date_to : ymd_();
+  const teams = viewTeams_(me, b.team);
+  // Phiếu = mọi phân công trong khoảng (kể cả chưa mở) + chỉ số từ sổ phiếu
+  const asg = cfg_('PHAN_CONG').rows.filter((a) => truthy_(a.active) && a.shift_date >= from && a.shift_date <= to && inTeams_(teams, a.team));
+  const ph = phieuMap_(null);
+  const seen = {};
+  let rows = asg.map((a) => { seen[a.asg_id] = 1; return asgOut_(a, ph[a.asg_id]); });
+  // phiếu của năm cũ đã lưu trữ (không còn trong PHAN_CONG)
+  Object.keys(ph).forEach((id) => {
+    const p = ph[id];
+    if (seen[id] || p.shift_date < from || p.shift_date > to || !inTeams_(teams, p.team)) return;
+    rows.push(asgOut_(p, p));
+  });
+  if (b.to) rows = rows.filter((r) => r.to === b.to || r.zone === b.to);
+  if (b.branch) rows = rows.filter((r) => r.branch === b.branch);
+  if (b.vaeco_id) { const q = normId_(b.vaeco_id); rows = rows.filter((r) => normId_(r.vaeco_id).indexOf(q) >= 0 || String(r.full_name).toUpperCase().indexOf(String(b.vaeco_id).toUpperCase()) >= 0); }
+  if (b.state) rows = rows.filter((r) => (b.state === 'submitted' ? r.status === 'submitted' : b.state === 'open' ? r.status !== 'submitted' : b.state === 'finding' ? r.finding > 0 : true));
+  rows.sort((x, y) => (x.shift_date < y.shift_date ? 1 : x.shift_date > y.shift_date ? -1 : x.team.localeCompare(y.team) || x.branch.localeCompare(y.branch) || x.full_name.localeCompare(y.full_name)));
+  return { from: from, to: to, teams: teams, rows: rows };
+}
+function lookup_(b, me) {
+  const r = phieuRows_(b, me);
+  return { ok: true, from: r.from, to: r.to, total: r.rows.length, rows: r.rows.slice(0, 800) };
+}
+function findingsBetween_(from, to, teams) {
+  let out = [];
+  for (let y = yearOf_(from); y <= yearOf_(to); y++) {
+    const sh = dataTab_(y, 'PHAT_HIEN', false);
+    if (!sh) continue;
+    out = out.concat(table_(sh, DATA.PHAT_HIEN).rows.filter((f) => f.shift_date >= from && f.shift_date <= to && f.fix_status !== 'VOID' && inTeams_(teams, f.team)).map(pub_));
+  }
+  return out;
+}
+function stats_(b, me) {
+  const r = phieuRows_(b, me);
+  const P = r.rows;
+  let F = findingsBetween_(r.from, r.to, r.teams);
+  if (b.to) F = F.filter((f) => f.to === b.to || f.zone === b.to);
+  if (b.branch) F = F.filter((f) => f.branch === b.branch);
+  const sum = (a, k) => a.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  const nil = sum(P, 'nil'), fin = sum(P, 'finding');
+  const closed = F.filter((f) => f.fix_status === 'CLOSED').length;
+  const kpi = {
+    phieu: P.length, submitted: P.filter((p) => p.status === 'submitted').length, todo: P.filter((p) => p.state === 'todo').length,
+    nil: nil, finding: fin, compliance: nil + fin ? nil / (nil + fin) : null,
+    findings: F.length, open: F.length - closed, closed: closed, closure: F.length ? closed / F.length : null,
+  };
+  const group = (arr, keyFn) => { const m = {}; arr.forEach((x) => { const k = keyFn(x); (m[k] = m[k] || []).push(x); }); return m; };
+  const byTo = group(P, (p) => (p.team || '') + '|' + (p.to || '—'));
+  const tos = Object.keys(byTo).map((k) => { const a = byTo[k]; const [team, to] = k.split('|');
+    return { team: team, to: to, phieu: a.length, submitted: a.filter((p) => p.status === 'submitted').length, nil: sum(a, 'nil'), finding: sum(a, 'finding') }; })
+    .sort((a, b2) => a.team.localeCompare(b2.team) || a.to.localeCompare(b2.to));
+  const byItem = group(F, (f) => f.branch + '|' + f.item_id + '|' + (f.item_group || ''));
+  const items = Object.keys(byItem).map((k) => { const [branch, item_id, group2] = k.split('|'); const a = byItem[k];
+    return { branch: branch, item_id: item_id, group: group2, findings: a.length, open: a.filter((f) => f.fix_status !== 'CLOSED').length }; })
+    .sort((a, b2) => b2.findings - a.findings);
+  const byDay = group(P, (p) => p.shift_date);
+  const days = Object.keys(byDay).sort().map((d) => { const a = byDay[d];
+    return { date: d, phieu: a.length, submitted: a.filter((p) => p.status === 'submitted').length, finding: sum(a, 'finding') }; });
+  const byPerson = group(P, (p) => p.vaeco_id);
+  const people = Object.keys(byPerson).map((id) => { const a = byPerson[id];
+    return { vaeco_id: id, full_name: a[0].full_name, team: a[0].team, to: a[0].to, phieu: a.length, submitted: a.filter((p) => p.status === 'submitted').length, finding: sum(a, 'finding') }; })
+    .sort((a, b2) => b2.phieu - a.phieu || a.full_name.localeCompare(b2.full_name));
+  const open = F.filter((f) => f.fix_status !== 'CLOSED').sort((a, b2) => String(b2.reported_at).localeCompare(String(a.reported_at))).slice(0, 50);
+  return { ok: true, from: r.from, to: r.to, kpi: kpi, tos: tos, items: items, days: days, people: people, open: open };
+}
+function exportData_(b, me) {
+  const r = phieuRows_(b, me);
+  const out = { ok: true, from: r.from, to: r.to };
+  if (b.kind === 'phieu') out.rows = r.rows;
+  else if (b.kind === 'findings') out.rows = findingsBetween_(r.from, r.to, r.teams);
+  else {
+    const want = {};
+    r.rows.forEach((p) => { want[p.asg_id] = p; });
+    let rows = [];
+    for (let y = yearOf_(r.from); y <= yearOf_(r.to); y++) {
+      const sh = dataTab_(y, 'KET_QUA', false);
+      if (!sh) continue;
+      rows = rows.concat(table_(sh, DATA.KET_QUA).rows.filter((x) => want[x.phieu_id]).map(pub_));
+    }
+    out.rows = rows; out.phieus = r.rows;
+  }
+  return out;
+}
+
+/* ============================ QUẢN TRỊ: NGƯỜI DÙNG ============================ */
+
+function userPub_(u) {
+  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team, to: u.to, job_title: u.job_title, role: roleOf_(u.role),
+    active: truthy_(u.active), phone: u.phone, note: u.note, last_login: u.last_login || '', locked: !!(u.locked_until && new Date(u.locked_until).getTime() > Date.now()),
+    updated_at: u.updated_at || '' };
+}
+function listUsers_(b, me) {
+  const rows = cfg_('USERS').rows.filter((u) => u.vaeco_id && (me.role === 'P1' || u.team === me.team)).map(userPub_);
+  return { ok: true, users: rows, default_password: DEFAULT_PASSWORD };
+}
+/** Quyền đổi vai trò: P1 đổi được người khác thành P1/P2/P3 (không tự đổi mình). P2 chỉ nâng P3 → P2 trong đội mình. */
+function checkRoleChange_(me, u, newRole) {
+  const cur = roleOf_(u.role);
+  if (newRole === cur) return;
+  if (normId_(u.vaeco_id) === normId_(me.vaeco_id)) throw new Error('Không tự thay đổi quyền của chính mình');
+  if (me.role === 'P1') return;
+  if (me.role === 'P2' && cur === 'P3' && newRole === 'P2' && u.team === me.team) return;
+  throw new Error('FORBIDDEN: P2 chỉ được nâng P3 lên P2 trong đội mình');
+}
+function canEditUser_(me, u) {
+  if (me.role === 'P1') return true;
+  return me.role === 'P2' && u.team === me.team && roleOf_(u.role) !== 'P1';
+}
+function saveUser_(b, me) {
+  const x = b.user || {};
+  const id = normId_(x.vaeco_id);
+  if (!/^VAE\d{3,}$/.test(id)) throw new Error('VAECO ID dạng VAE + số, ví dụ VAE01234');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = cfg_('USERS');
+    let u = t.rows.find((r) => normId_(r.vaeco_id) === id);
+    const isNew = !u;
+    if (b.mode === 'add' && u) throw new Error(id + ' đã có tài khoản (' + u.full_name + ' · ' + (u.team || '') + ')');
+    if (!isNew && !canEditUser_(me, u)) throw new Error('FORBIDDEN: Không có quyền sửa tài khoản này');
+    const team = me.role === 'P1' ? (x.team || (u && u.team) || '') : me.team;
+    if (!team) throw new Error('Chọn đội / phòng');
+    if (!teamInfo_(team)) throw new Error('Không có đội ' + team);
+    const newRole = roleOf_(x.role || (u && u.role) || 'P3');
+    if (isNew) {
+      if (me.role === 'P2' && newRole !== 'P3') throw new Error('FORBIDDEN: P2 chỉ tạo tài khoản P3 (nâng lên P2 sau khi tạo)');
+      if (!x.full_name) throw new Error('Nhập họ tên');
+      u = { vaeco_id: id, role: newRole, active: true }; t.rows.push(u);
+    } else checkRoleChange_(me, u, newRole);
+    const roleChanged = !isNew && roleOf_(u.role) !== newRole;
+    const wasActive = truthy_(u.active);
+    ['full_name', 'to', 'job_title', 'phone', 'note'].forEach((k) => { if (x[k] !== undefined) u[k] = String(x[k] || '').trim(); });
+    u.team = team;
+    u.role = newRole;
+    if (x.active !== undefined) {
+      if (!truthy_(x.active) && id === normId_(me.vaeco_id)) throw new Error('Không tự ngưng tài khoản của mình');
+      u.active = truthy_(x.active);
+    }
+    let temp = '';
+    if (isNew || !u.pw_hash) { temp = DEFAULT_PASSWORD; setPassword_(u, temp, false); }
+    if (roleChanged || (wasActive && !truthy_(u.active))) u.token_ver = (Number(u.token_ver) || 0) + 1;
+    u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
+    save_(t);
+    dropUserCache_(id);
+    audit_(me, isNew ? 'addUser' : 'editUser', id, { team: u.team, role: u.role, active: u.active });
+    return { ok: true, user: userPub_(u), temp_password: temp };
+  } finally { lock.releaseLock(); }
+}
+function targetUser_(me, id) {
+  const f = findUser_(id);
+  if (!f.u) throw new Error('Không tìm thấy ' + id);
+  if (normId_(f.u.vaeco_id) === normId_(me.vaeco_id)) throw new Error('Dùng mục Tài khoản để đổi mật khẩu của chính mình');
+  if (!canEditUser_(me, f.u)) throw new Error('FORBIDDEN: Không có quyền với tài khoản này');
+  return f;
+}
+function resetPassword_(b, me) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const f = targetUser_(me, b.vaeco_id);
+    setPassword_(f.u, DEFAULT_PASSWORD, false);
+    f.u.updated_by = me.vaeco_id; f.u.updated_at = now_();
+    save_(f.t);
+    dropUserCache_(f.u.vaeco_id);
+    audit_(me, 'resetPassword', f.u.vaeco_id, 'Đặt lại mật khẩu mặc định');
+    return { ok: true, temp_password: DEFAULT_PASSWORD };
+  } finally { lock.releaseLock(); }
+}
+function unlockUser_(b, me) {
+  const f = targetUser_(me, b.vaeco_id);
+  f.u.failed = 0; f.u.locked_until = ''; f.u._dirty = true;
+  save_(f.t);
+  audit_(me, 'unlockUser', f.u.vaeco_id, '');
+  return { ok: true };
+}
+/** Thêm / cập nhật người dùng của đội từ bảng chấm công (không xóa ai). */
+function syncRosterUsers_(b, me) {
+  const team = me.role === 'P1' ? (b.team || me.team) : me.team;
+  assertTeam_(me, team);
+  const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : ymd_().slice(0, 7);
+  const ro = roster_(team, month, true);
+  if (!ro.ok) throw new Error(ro.error);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const t = cfg_('USERS');
+    const map = {};
+    t.rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
+    let added = 0, moved = 0, updated = 0;
+    const other = [];
+    ro.people.forEach((p) => {
+      let u = map[p.id];
+      if (!u) {
+        u = { vaeco_id: p.id, full_name: p.name, team: team, to: p.to, phone: p.phone, role: 'P3', active: true, updated_by: me.vaeco_id, updated_at: now_() };
+        setPassword_(u, DEFAULT_PASSWORD, false); t.rows.push(u); added++; return;
+      }
+      if (u.team !== team) {
+        if (roleOf_(u.role) === 'P1') return;
+        if (u.team && me.role !== 'P1') { other.push(p.id + ' ' + p.name + ' (' + u.team + ')'); return; }
+        u.team = team; u.role = 'P3'; u.token_ver = (Number(u.token_ver) || 0) + 1; moved++;
+      }
+      if (p.to && u.to !== p.to) { u.to = p.to; updated++; }
+      if (!u.full_name) u.full_name = p.name;
+      if (!truthy_(u.active)) { u.active = true; }
+      u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
+    });
+    save_(t);
+    t.rows.forEach((u) => dropUserCache_(u.vaeco_id));
+    const ids = {};
+    ro.people.forEach((p) => { ids[p.id] = 1; });
+    const notIn = t.rows.filter((u) => u.team === team && truthy_(u.active) && roleOf_(u.role) !== 'P1' && !ids[normId_(u.vaeco_id)]).map((u) => u.vaeco_id + ' ' + u.full_name);
+    audit_(me, 'syncRosterUsers', team + ' ' + month, { added: added, moved: moved, updated: updated });
+    return { ok: true, people: ro.people.length, added: added, moved: moved, updated: updated, other_team: other, not_in_roster: notIn };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- Nguồn lịch làm việc ---------- */
+function listRosters_(b, me) {
+  const rows = cfg_('ROSTERS').rows.filter((r) => r.team && (me.role === 'P1' || r.team === me.team))
+    .map((r) => ({ team: r.team, month: String(r.month).slice(0, 7), spreadsheet_id: r.spreadsheet_id, sheet_name: r.sheet_name || 'Bảng chấm công',
+      updated_at: r.updated_at || '', url: 'https://docs.google.com/spreadsheets/d/' + r.spreadsheet_id + '/edit' }))
+    .sort((a, b2) => a.team.localeCompare(b2.team) || b2.month.localeCompare(a.month));
+  return { ok: true, rosters: rows };
+}
+function saveRoster_(b, me) {
+  const team = me.role === 'P1' ? b.team : me.team;
+  assertTeam_(me, team);
+  const month = String(b.month || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Chọn tháng');
+  const sid = (String(b.link || b.spreadsheet_id || '').match(/[-\w]{25,}/) || [])[0];
+  if (!sid) throw new Error('Dán link Google Sheet bảng chấm công');
+  const name = String(b.sheet_name || 'Bảng chấm công').trim();
+  const t = cfg_('ROSTERS');
+  let r = t.rows.find((x) => x.team === team && String(x.month).slice(0, 7) === month);
+  if (!r) { r = { team: team }; t.rows.push(r); }
+  Object.assign(r, { month: month, spreadsheet_id: sid, sheet_name: name, updated_by: me.vaeco_id, updated_at: now_(), _dirty: true });
+  save_(t);
+  r.month = month;
+  const ro = roster_(team, month, true);
+  audit_(me, 'saveRoster', team + ' ' + month, sid);
+  return { ok: true, test: { ok: ro.ok, error: ro.error || '', people: (ro.people || []).length, days: ro.days || 0 } };
+}
+
+/* ============================ QUẢN TRỊ: HẠNG MỤC CHECKLIST ============================ */
+
+function saveItem_(b, me) {
+  const x = b.item || {};
+  const t = cfg_('HANG_MUC');
+  let r = x.item_id ? t.rows.find((i) => i.item_id === x.item_id) : null;
+  const team = me.role === 'P1' ? (x.team || (r && r.team) || '*') : me.team;
+  if (r && me.role !== 'P1' && r.team !== me.team) throw new Error('FORBIDDEN: Hạng mục dùng chung chỉ P1 sửa được; P2 thêm hạng mục riêng cho đội mình');
+  const branch = x.branch === 'ATVSLD' ? 'ATVSLD' : 'SAG';
+  if (!String(x.group || '').trim() || !String(x.content || '').trim()) throw new Error('Nhập nhóm hạng mục và nội dung kiểm tra');
+  if (!r) {
+    r = { item_id: (branch === 'SAG' ? 'SAG' : 'AT') + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase() };
+    t.rows.push(r);
+  }
+  Object.assign(r, { branch: branch, team: team, stt: Number(x.stt) || 0, group: String(x.group).trim(), content: String(x.content).trim(),
+    method: String(x.method || '').trim(), duration: String(x.duration || '').trim(), section: x.section === 'extra' ? 'extra' : 'daily',
+    sessions: branch === 'SAG' ? 'S,C' : '', photo_required: truthy_(x.photo_required), sort: Number(x.sort) || Number(x.stt) || 0,
+    active: x.active === undefined ? true : truthy_(x.active), updated_by: me.vaeco_id, updated_at: now_(), _dirty: true });
+  save_(t);
+  audit_(me, 'saveItem', r.item_id, { branch: branch, team: team, active: r.active });
+  return { ok: true, item: pub_(r), items: itemsFor_(me) };
+}
+
+function auditLog_(b) {
+  const sh = cfgSheet_('AUDIT_LOG');
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return { ok: true, rows: [] };
+  const k = Math.min(n, 300);
+  const v = sh.getRange(n - k + 2, 1, k, CFG.AUDIT_LOG.length).getValues().reverse();
+  return { ok: true, rows: v.map((r) => ({ time: cellText_(r[0], 'time'), actor: r[1], role: r[2], action: r[3], target: r[4], detail: r[5] })) };
+}
+
+
+/* ============================ ẢNH FINDING (Google Drive) ============================ */
 
 function uploadPhoto_(b, me) {
-  if (!b.finding_id || !/^FD_[A-Za-z0-9_]+$/.test(b.finding_id)) throw new Error('Mã phát hiện không hợp lệ');
+  const fid = String(b.finding_id || '');
+  const m = fid.match(/^FD_PC_(\d{4})(\d{2})(\d{2})_([A-Z0-9]+)_(SAG|ATVSLD)_(VAE\d+)_[A-Za-z0-9_]+$/);
+  if (!m) throw new Error('Mã finding không hợp lệ');
+  if (m[6] !== normId_(me.vaeco_id)) throw new Error('Chỉ người được phân công mới tải ảnh cho phiếu này');
   const bytes = Utilities.base64Decode(String(b.data || ''));
   if (!bytes.length) throw new Error('Ảnh rỗng');
   if (bytes.length > PHOTO_MAX_BYTES) throw new Error('Ảnh quá lớn (' + Math.round(bytes.length / 1024) + ' KB)');
   const mime = /^image\/(jpeg|webp|png)$/.test(b.mime) ? b.mime : 'image/jpeg';
   const ext = mime.split('/')[1].replace('jpeg', 'jpg');
-  const d = String(b.shift_date || ymd_());
-  const folder = child_(child_(child_(child_(child_(rootFolder_(), 'Anh_Phat_Hien'), 'Nam_' + d.slice(0, 4)), 'Thang_' + d.slice(5, 7)),
-    String(b.team || 'NA').replace(/[\\/:*?"<>|]/g, '')), String(b.zone_code || 'NA').replace(/[\\/:*?"<>|]/g, ''));
-  const name = b.finding_id + '_' + (Number(b.slot) || 1) + '.' + ext;
+  const folder = child_(child_(child_(child_(child_(rootFolder_(), 'Anh_Phat_Hien'), 'Nam_' + m[1]), 'Thang_' + m[2]),
+    String(b.team || m[4]).replace(/[\\/:*?"<>|]/g, '')), m[5]);
+  const name = fid + '_' + (Number(b.slot) || 1) + '.' + ext;
   const it = folder.getFilesByName(name);
   let file;
   if (it.hasNext()) {
@@ -670,10 +1200,10 @@ function uploadPhoto_(b, me) {
 
 function getPhoto_(b) {
   const f = DriveApp.getFileById(String(b.file_id || ''));
-  // chỉ trả ảnh nằm trong thư mục ảnh của hệ thống
+  // chỉ trả ảnh nằm trong thư mục của hệ thống
   let p = f.getParents(), ok = false, depth = 0;
   const root = rootFolder_().getId();
-  while (p.hasNext() && depth < 7) { const fo = p.next(); if (fo.getId() === root) { ok = true; break; } p = fo.getParents(); depth++; }
+  while (p.hasNext() && depth < 8) { const fo = p.next(); if (fo.getId() === root) { ok = true; break; } p = fo.getParents(); depth++; }
   if (!ok) throw new Error('Không có quyền xem ảnh này');
   const blob = f.getBlob();
   let info = {};
@@ -681,279 +1211,6 @@ function getPhoto_(b) {
   return { ok: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()), info: info, name: f.getName() };
 }
 
-/* ============================ PHÁT HIỆN ============================ */
-
-function yearsInRange_(from, to) {
-  const y1 = yearOf_(from), y2 = yearOf_(to), out = [];
-  for (let y = y1; y <= y2; y++) out.push(y);
-  return out;
-}
-function findingsBetween_(from, to) {
-  let out = [];
-  yearsInRange_(from, to).forEach((y) => {
-    const sh = dataTab_(y, 'FINDINGS', false);
-    if (!sh) return;
-    out = out.concat(table_(sh, DATA.FINDINGS).rows.filter((r) => r.shift_date >= from && r.shift_date <= to).map(pub_));
-  });
-  return out;
-}
-
-function listFindings_(b, me) {
-  const to = b.date_to || ymd_();
-  const from = b.date_from || addDays_(to, -365);
-  let rows = findingsBetween_(from, to);
-  if (b.status && b.status !== 'ALL') rows = rows.filter((r) => (b.status === 'NOT_CLOSED' ? r.fix_status !== 'CLOSED' : r.fix_status === b.status));
-  if (b.team) rows = rows.filter((r) => r.team === b.team);
-  if (b.zone_code) rows = rows.filter((r) => r.zone_code === b.zone_code);
-  if (b.risk_level) rows = rows.filter((r) => r.risk_level === b.risk_level);
-  if (b.part) rows = rows.filter((r) => r.part === b.part);
-  if (b.mine) rows = rows.filter((r) => normId_(r.reported_by) === normId_(me.vaeco_id));
-  rows.sort((a, c) => (String(a.reported_at) < String(c.reported_at) ? 1 : -1));
-  return { ok: true, findings: rows.slice(0, Number(b.limit) || 300), total: rows.length };
-}
-
-function updateFinding_(b, me) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const t = table_(dataTab_(yearOf_(b.shift_date), 'FINDINGS', true), DATA.FINDINGS);
-    const r = t.rows.find((x) => x.finding_id === b.finding_id);
-    if (!r) throw new Error('Không tìm thấy phát hiện (có thể chưa đồng bộ)');
-    const isMgr = me.role === 'U1' || me.role === 'U2';
-    if (!isMgr && normId_(r.reported_by) !== normId_(me.vaeco_id)) throw new Error('FORBIDDEN: Chỉ người báo cáo hoặc U1/U2 được cập nhật phát hiện này');
-    const p = b.patch || {};
-    ['corrective_action', 'fix_owner', 'risk_level', 'description', 'title', 'location', 'form2101_ref'].forEach((k) => { if (p[k] !== undefined) r[k] = p[k]; });
-    const before = r.fix_status;
-    if (p.fix_status) setFixStatus_(r, p.fix_status, me);
-    r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
-    save_(t);
-    if (before !== r.fix_status) audit_(me, 'updateFinding', r.finding_id, before + ' → ' + r.fix_status);
-    return { ok: true, finding: pub_(r) };
-  } finally { lock.releaseLock(); }
-}
-
-/* ============================ TRA CỨU & TỔNG QUAN ============================ */
-
-function filterHoso_(b) {
-  const to = b.date_to || ymd_();
-  const from = b.date_from || addDays_(to, -30);
-  let rows = table_(hosoSheet_(), HOSO).rows.filter((r) => r.shift_date >= from && r.shift_date <= to);
-  if (b.team) rows = rows.filter((r) => r.team === b.team);
-  if (b.zone_code) rows = rows.filter((r) => r.zone_code === b.zone_code);
-  if (b.shift_code) rows = rows.filter((r) => r.shift_code === b.shift_code);
-  if (b.aircraft) rows = rows.filter((r) => String(r.aircraft || '').toUpperCase().indexOf(String(b.aircraft).toUpperCase()) >= 0);
-  if (b.vaeco_id) rows = rows.filter((r) => normId_(r.atvsl_vaeco_id) === normId_(b.vaeco_id) || normId_(r.sag_vaeco_id) === normId_(b.vaeco_id));
-  if (b.status) rows = rows.filter((r) => r.status === b.status);
-  return { from: from, to: to, rows: rows.map(pub_) };
-}
-
-function lookup_(b) {
-  const f = filterHoso_(b);
-  f.rows.sort((a, c) => (a.shift_date + a.shift_code < c.shift_date + c.shift_code ? 1 : -1));
-  return { ok: true, hosos: f.rows.slice(0, 300), total: f.rows.length };
-}
-
-function hosoDetail_(b) {
-  const y = yearOf_(b.shift_date);
-  const recs = [];
-  const sh = dataTab_(y, 'LOG', false);
-  if (sh && sh.getLastRow() > 1) {
-    const head = ensureHeaders_(sh, DATA.LOG);
-    const col = head.indexOf('hoso_id') + 1;
-    const cells = sh.getRange(2, col, sh.getLastRow() - 1, 1).createTextFinder(b.hoso_id).matchEntireCell(true).findAll();
-    cells.forEach((c) => {
-      const v = sh.getRange(c.getRow(), 1, 1, head.length).getValues()[0];
-      const o = {};
-      head.forEach((h, i) => { if (h) o[h] = cellText_(v[i], h); });
-      recs.push(o);
-    });
-  }
-  const fs = dataTab_(y, 'FINDINGS', false);
-  const findings = fs ? table_(fs, DATA.FINDINGS).rows.filter((r) => r.hoso_id === b.hoso_id).map(pub_) : [];
-  const h = table_(hosoSheet_(), HOSO).rows.find((r) => r.hoso_id === b.hoso_id);
-  return { ok: true, hoso: h ? pub_(h) : null, records: recs, findings: findings };
-}
-
-function dashboard_(b) {
-  const f = filterHoso_(b);
-  const H = f.rows;
-  const sum = (k) => H.reduce((a, r) => a + (Number(r[k]) || 0), 0);
-  let F = findingsBetween_(f.from, f.to);
-  if (b.team) F = F.filter((r) => r.team === b.team);
-  if (b.zone_code) F = F.filter((r) => r.zone_code === b.zone_code);
-  if (b.shift_code) F = F.filter((r) => r.shift_code === b.shift_code);
-  const zones = {};
-  H.forEach((r) => {
-    const k = r.team + '|' + r.zone_code;
-    const z = zones[k] || (zones[k] = { team: r.team, zone_code: r.zone_code, sub_group: r.sub_group, hosos: 0, submitted: 0, total: 0, done: 0, fail: 0 });
-    z.hosos++; if (r.status === 'submitted') z.submitted++;
-    z.total += (Number(r.atvsl_total) || 0) + (Number(r.sag_total) || 0);
-    z.done += (Number(r.atvsl_done) || 0) + (Number(r.sag_done) || 0);
-    z.fail += Number(r.fail) || 0;
-  });
-  const risk = {};
-  ['Nghiêm trọng', 'Cao', 'Trung bình', 'Thấp'].forEach((k) => { risk[k] = { open: 0, closed: 0 }; });
-  const hira = { ATVSLD: { total: 0, open: 0 }, SAG: { total: 0, open: 0 } };
-  F.forEach((r) => {
-    const k = risk[r.risk_level] ? r.risk_level : 'Trung bình';
-    if (r.fix_status === 'CLOSED') risk[k].closed++; else risk[k].open++;
-    const p = hira[r.part] ? r.part : 'ATVSLD';
-    hira[p].total++; if (r.fix_status !== 'CLOSED') hira[p].open++;
-  });
-  const pass = sum('pass'), fail = sum('fail');
-  const closed = F.filter((r) => r.fix_status === 'CLOSED').length;
-  return {
-    ok: true, from: f.from, to: f.to,
-    kpi: {
-      hosos: H.length, submitted: H.filter((r) => r.status === 'submitted').length, pass: pass, fail: fail, nil: sum('nil'),
-      compliance: pass + fail ? pass / (pass + fail) : null,
-      findings: F.length, open: F.length - closed, closed: closed, closure: F.length ? closed / F.length : null,
-      stop_work: F.filter((r) => truthy_(r.stop_work)).length,
-    },
-    zones: Object.keys(zones).sort().map((k) => zones[k]), risk: risk, hira: hira,
-  };
-}
-
-function exportData_(b) {
-  const f = filterHoso_(b);
-  if (b.type === 'hoso') return { ok: true, rows: f.rows };
-  if (b.type === 'findings') {
-    let F = findingsBetween_(f.from, f.to);
-    if (b.team) F = F.filter((r) => r.team === b.team);
-    if (b.zone_code) F = F.filter((r) => r.zone_code === b.zone_code);
-    return { ok: true, rows: F };
-  }
-  if (b.type === 'detail') {
-    const ids = {};
-    f.rows.forEach((r) => { ids[r.hoso_id] = 1; });
-    let out = [];
-    yearsInRange_(f.from, f.to).forEach((y) => {
-      const sh = dataTab_(y, 'LOG', false);
-      if (!sh || sh.getLastRow() < 2) return;
-      const head = ensureHeaders_(sh, DATA.LOG);
-      const dcol = head.indexOf('shift_date');
-      const n = sh.getLastRow() - 1;
-      const dates = sh.getRange(2, dcol + 1, n, 1).getValues().map((x) => String(cellText_(x[0], 'shift_date')));
-      let lo = -1, hi = -1;
-      dates.forEach((d, i) => { if (d >= f.from && d <= f.to) { if (lo < 0) lo = i; hi = i; } });
-      if (lo < 0) return;
-      const vals = sh.getRange(lo + 2, 1, hi - lo + 1, head.length).getValues();
-      vals.forEach((v) => {
-        const o = {};
-        head.forEach((h, i) => { if (h) o[h] = cellText_(v[i], h); });
-        if (ids[o.hoso_id]) out.push(o);
-      });
-    });
-    if (out.length > 30000) out = out.slice(0, 30000);
-    return { ok: true, rows: out };
-  }
-  throw new Error('Loại báo cáo không hợp lệ');
-}
-
-/* ============================ DỮ LIỆU (U1/U2) ============================ */
-
-function saveRow_(b, me) {
-  const def = EDITABLE[b.table];
-  if (!def) throw new Error('Bảng không được phép sửa');
-  if (def.roles.indexOf(me.role) < 0) throw new Error('FORBIDDEN: ' + me.role + ' không được sửa bảng ' + b.table);
-  const row = b.row || {};
-  def.key.forEach((k) => { if (!String(row[k] || '').trim()) throw new Error('Thiếu ' + k); });
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const t = cfg_(b.table);
-    const match = (r) => def.key.every((k) => String(r[k]).trim() === String(row[k]).trim());
-    let r = t.rows.find(match);
-    const isNew = !r;
-    if (isNew && b.mode === 'edit') throw new Error('Không tìm thấy dòng để sửa');
-    if (!isNew && b.mode === 'add') throw new Error('Mã đã tồn tại: ' + def.key.map((k) => row[k]).join(' / '));
-    if (!r) { r = {}; t.rows.push(r); }
-    const before = JSON.stringify(pub_(r));
-    CFG[b.table].forEach((k) => { if (row[k] !== undefined && ['last_alert'].indexOf(k) < 0) r[k] = row[k]; });
-    r._dirty = true;
-    save_(t);
-    audit_(me, isNew ? 'add' + b.table : 'edit' + b.table, def.key.map((k) => r[k]).join(' / '), isNew ? JSON.stringify(pub_(r)) : before + ' → ' + JSON.stringify(pub_(r)));
-    return { ok: true, row: pub_(r) };
-  } finally { lock.releaseLock(); }
-}
-
-/* ============================ NGƯỜI DÙNG (U1) ============================ */
-
-function listUsers_() {
-  const rows = cfg_('USERS').rows.map((u) => ({
-    vaeco_id: u.vaeco_id, full_name: u.full_name, dept: u.dept, team: u.team, sub_group: u.sub_group, job_title: u.job_title,
-    role: u.role, active: truthy_(u.active), phone: u.phone, note: u.note, must_change: truthy_(u.must_change),
-    temp_password: truthy_(u.must_change) && u.role !== 'U1' ? u.temp_password : '',
-    has_password: !!u.pw_hash, locked: !!(u.locked_until && new Date(u.locked_until).getTime() > Date.now()),
-    last_login: u.last_login, updated_by: u.updated_by, updated_at: u.updated_at,
-  }));
-  return { ok: true, users: rows, default_password: DEFAULT_PASSWORD };
-}
-
-function saveUser_(b, me) {
-  const x = b.user || {};
-  const id = normId_(x.vaeco_id);
-  if (!/^[A-Z0-9]{3,20}$/.test(id)) throw new Error('VAECO ID không hợp lệ');
-  if (!String(x.full_name || '').trim()) throw new Error('Nhập họ tên');
-  const role = x.role || 'U3';
-  if (['U2', 'U3'].indexOf(role) < 0) throw new Error('U1 chỉ được tạo/sửa tài khoản U2 hoặc U3. Tài khoản U1 do chủ sở hữu Google Sheet quản lý.');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const t = cfg_('USERS');
-    let u = t.rows.find((r) => normId_(r.vaeco_id) === id);
-    if (u && u.role === 'U1') throw new Error('Không được sửa tài khoản U1 khác');
-    if (u && b.mode === 'add') throw new Error('VAECO ID đã tồn tại: ' + id);
-    let temp = '';
-    const isNew = !u;
-    if (!u) { u = { vaeco_id: id, token_ver: 0 }; t.rows.push(u); }
-    ['full_name', 'dept', 'team', 'sub_group', 'job_title', 'phone', 'note'].forEach((k) => { if (x[k] !== undefined) u[k] = String(x[k]).trim(); });
-    const roleChanged = u.role && u.role !== role;
-    u.role = role;
-    const wasActive = truthy_(u.active);
-    u.active = x.active === undefined ? true : !!x.active;
-    if (isNew || !u.pw_hash) { temp = DEFAULT_PASSWORD; setPassword_(u, temp, false); }
-    if (roleChanged || (wasActive && !u.active)) u.token_ver = (Number(u.token_ver) || 0) + 1;
-    u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
-    save_(t);
-    dropUserCache_(id);
-    audit_(me, isNew ? 'addUser' : 'editUser', id, { role: u.role, active: u.active, team: u.team });
-    return { ok: true, user: { vaeco_id: id, full_name: u.full_name, role: u.role, active: u.active }, temp_password: temp };
-  } finally { lock.releaseLock(); }
-}
-
-function resetPassword_(b, me) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const f = findUser_(b.vaeco_id);
-    if (!f.u) throw new Error('Không tìm thấy người dùng');
-    if (['U2', 'U3'].indexOf(f.u.role) < 0) throw new Error('U1 chỉ cấp lại mật khẩu cho U2 và U3');
-    const temp = DEFAULT_PASSWORD;
-    setPassword_(f.u, temp, false);
-    f.u.updated_by = me.vaeco_id; f.u.updated_at = now_();
-    save_(f.t);
-    dropUserCache_(f.u.vaeco_id);
-    audit_(me, 'resetPassword', f.u.vaeco_id, 'Đặt lại mật khẩu mặc định');
-    return { ok: true, vaeco_id: f.u.vaeco_id, temp_password: temp };
-  } finally { lock.releaseLock(); }
-}
-
-function unlockUser_(b, me) {
-  const f = findUser_(b.vaeco_id);
-  if (!f.u) throw new Error('Không tìm thấy người dùng');
-  if (['U2', 'U3'].indexOf(f.u.role) < 0) throw new Error('Chỉ mở khóa U2/U3');
-  f.u.failed = 0; f.u.locked_until = ''; f.u._dirty = true;
-  save_(f.t);
-  audit_(me, 'unlockUser', f.u.vaeco_id, '');
-  return { ok: true };
-}
-
-function auditLog_(b) {
-  const t = cfg_('AUDIT_LOG');
-  const rows = t.rows.slice(-Math.min(Number(b.limit) || 300, 1000)).reverse().map(pub_);
-  return { ok: true, rows: rows };
-}
 
 /* ============================ THÔNG BÁO ĐẨY (Web Push · RFC 8291 + VAPID RFC 8292) ============================ */
 /* Máy chủ tự mã hóa và ký thông báo bằng JavaScript thuần (không cần dịch vụ ngoài).
@@ -1232,52 +1489,39 @@ function pushSend_(msgs) {
   return { sent: sent, failed: failed, devices: reqs.length };
 }
 
-/* ---------- Nội dung thông báo ---------- */
-function fmtVn_(ymd) { const p = String(ymd).split('-'); return p[2] + '/' + p[1]; }
-function shiftText_(code, shifts) {
-  const s = shifts.find((x) => x.code === code) || {};
-  const tm = s.start && s.end ? ' (' + s.start + '–' + s.end + ')' : '';
-  return (s.label || ('Ca ' + code)) + tm;
-}
-function partsFor_(a, id) {
-  const x = normId_(id), at = normId_(a.atvsl_vaeco_id) === x, sg = normId_(a.sag_vaeco_id) === x;
-  return at && sg ? 'SAG và ATVSLĐ' : at ? 'ATVSLĐ' : sg ? 'SAG' : '';
-}
-function asgLine_(a, id, shifts) {
-  return shiftText_(a.shift_code, shifts) + ' · ' + a.team + ' · ' + zoneTxt_(a.zone_code) + (a.aircraft ? ' · Tàu ' + a.aircraft : '') + ' · phụ trách ' + partsFor_(a, id);
-}
-function zoneTxt_(z) { return /^zone/i.test(String(z)) ? String(z) : 'Zone ' + z; }
-function peopleOf_(a) { return [a.atvsl_vaeco_id, a.sag_vaeco_id].map(normId_).filter((v, i, arr) => v && arr.indexOf(v) === i); }
 
-/** Gom thông báo phân công theo người. changes: [{a: phân công sau khi lưu, before: danh sách người trước khi lưu, removed: bool}] */
+/* ---------- Nội dung thông báo ---------- */
+function asgLine_(a) {
+  return DOW_VN[isoDow_(a.shift_date)] + ' ' + fmtVn_(a.shift_date) + ' · ' + BRANCH_LABEL[a.branch] + (a.zone ? ' · ' + zoneLabel_(a.zone) : '') + ' · ' + a.team;
+}
+/** Gom thông báo phân công theo người. changes: [{a: phân công, removed: bool}] */
 function assignmentPushes_(changes) {
   const today = ymd_();
-  const shifts = cfg_('SHIFTS').rows;
   const by = {};
   changes.forEach((c) => {
-    const a = c.a;
-    if (!a || String(a.shift_date) < today) return;
-    const now = c.removed ? [] : peopleOf_(a);
-    now.filter((p) => (c.before || []).indexOf(p) < 0).forEach((p) => { (by[p] = by[p] || { add: [], del: [] }).add.push(a); });
-    (c.before || []).filter((p) => now.indexOf(p) < 0).forEach((p) => { (by[p] = by[p] || { add: [], del: [] }).del.push(a); });
+    if (!c.a || String(c.a.shift_date) < today) return;
+    const p = normId_(c.a.vaeco_id);
+    (by[p] = by[p] || { add: [], del: [] })[c.removed ? 'del' : 'add'].push(c.a);
   });
   const msgs = [];
   Object.keys(by).forEach((p) => {
     const g = by[p];
     if (g.add.length) {
-      const d = g.add[0].shift_date, same = g.add.every((a) => a.shift_date === d);
+      const a0 = g.add[0];
+      const one = g.add.length === 1;
+      const brs = g.add.map((a) => BRANCH_LABEL[a.branch]).filter((v, i, arr) => arr.indexOf(v) === i).join(' và ');
       msgs.push({
-        to: p, tag: 'asg-' + p + '-' + d,
-        title: g.add.length === 1 ? 'Phân công ca ngày ' + fmtVn_(d) : 'Có ' + g.add.length + ' ca mới được phân công',
-        body: g.add.map((a) => (same && g.add.length === 1 ? '' : fmtVn_(a.shift_date) + ' · ') + asgLine_(a, p, shifts)).join('\n'),
-        url: './?date=' + d,
+        to: p, tag: 'asg-' + p + '-' + a0.shift_date,
+        title: one ? 'Bạn được phân công kiểm tra ' + brs : 'Bạn được phân công ' + g.add.length + ' lượt kiểm tra',
+        body: g.add.map(asgLine_).join('\n') + '\nNgày đó app sẽ nhắc lại lúc 7:00.',
+        url: './?date=' + a0.shift_date,
       });
     }
     if (g.del.length) {
       msgs.push({
         to: p, tag: 'asg-del-' + p + '-' + g.del[0].shift_date,
         title: 'Đã hủy phân công',
-        body: g.del.map((a) => fmtVn_(a.shift_date) + ' · ' + shiftText_(a.shift_code, shifts) + ' · ' + zoneTxt_(a.zone_code)).join('\n'),
+        body: g.del.map(asgLine_).join('\n'),
         url: './?date=' + g.del[0].shift_date,
       });
     }
@@ -1315,27 +1559,30 @@ function pushUnsubscribe_(b, me) {
   return { ok: true };
 }
 function pushTest_(b, me) {
-  const res = pushSend_([{ to: me.vaeco_id, title: 'Thông báo thử', body: 'Máy này sẽ nhận lịch ca SAG/ATVSLĐ của ' + me.full_name + '.', url: './', tag: 'test' }]);
+  const res = pushSend_([{ to: me.vaeco_id, title: 'Thông báo thử', body: 'Máy này sẽ nhận lịch kiểm tra SAG/ATVSLĐ của ' + me.full_name + '.', url: './', tag: 'test' }]);
   return { ok: true, sent: res.sent, failed: res.failed, devices: res.devices };
 }
 
 /* ---------- Nhắc lịch 7:00 sáng ---------- */
-/** Chạy bởi trigger đúng 7:00: nhắc mọi người có ca trong ngày. */
+/** Chạy bởi trigger đúng 7:00: nhắc mọi người được phân công SAG/ATVSLĐ trong ngày. */
 function pushMorning() {
   const today = ymd_();
   const P = props_();
   try {
     if (P.getProperty('PUSH_MORNING_DONE') === today) return;
     P.setProperty('PUSH_MORNING_DONE', today);
-    const shifts = cfg_('SHIFTS').rows;
     const by = {};
-    cfg_('ASSIGNMENTS').rows.filter((a) => truthy_(a.active) && a.shift_date === today)
-      .forEach((a) => peopleOf_(a).forEach((p) => { (by[p] = by[p] || []).push(a); }));
-    const msgs = Object.keys(by).map((p) => ({
-      to: p, tag: 'morning-' + today, url: './?date=' + today,
-      title: 'Lịch kiểm tra SAG/ATVSLĐ hôm nay ' + fmtVn_(today),
-      body: by[p].map((a) => asgLine_(a, p, shifts)).join('\n'),
-    }));
+    cfg_('PHAN_CONG').rows.filter((a) => truthy_(a.active) && a.shift_date === today)
+      .forEach((a) => { const p = normId_(a.vaeco_id); (by[p] = by[p] || []).push(a); });
+    const msgs = Object.keys(by).map((p) => {
+      const brs = by[p].map((a) => BRANCH_LABEL[a.branch]).filter((v, i, arr) => arr.indexOf(v) === i).join(' và ');
+      const z = by[p].find((a) => a.zone);
+      return {
+        to: p, tag: 'morning-' + today, url: './?date=' + today,
+        title: 'Hôm nay bạn kiểm tra ' + brs,
+        body: DOW_VN[isoDow_(today)] + ' ' + fmtVn_(today) + (z ? ' · ' + zoneLabel_(z.zone) : '') + ' · ' + by[p][0].team + '\nMở app để điền checklist.',
+      };
+    });
     const r = pushSend_(msgs);
     Logger.log('Nhắc lịch ' + today + ': ' + msgs.length + ' người, ' + r.sent + ' thiết bị nhận, ' + r.failed + ' lỗi');
   } finally { pushSchedule(); }
@@ -1350,9 +1597,35 @@ function pushSchedule() {
   return at;
 }
 
-/* ============================ CÀI ĐẶT (chạy 1 lần từ trình soạn thảo) ============================ */
 
-function setup() {
+/* ============================ DỮ LIỆU MẪU: HẠNG MỤC CHECKLIST ============================ */
+/* [[...]] = chữ nhấn mạnh (đỏ đậm) khi hiển thị */
+const SEED_ITEMS = [
+  ['SAG01', 'SAG', 1, 'Dụng cụ cá nhân (Tool Control)', '[[Kiểm tra việc chụp ảnh]] đảm bảo tính đúng, đủ của hòm dụng cụ cá nhân trước khi lên tàu; chụp ảnh gửi báo cáo lên nhóm Viber theo quy định.', 'Nhóm viber Chụp ảnh đối chiếu đầu ca, [[nhắc nhở nếu chưa chụp]]', '', 'daily'],
+  ['SAG02', 'SAG', 2, 'Hiện trạng & An toàn khu vực tàu', 'Kiểm tra nhanh quanh tàu (Walk-around) & khu vực Zone phụ trách: nối đất tàu bay, rào chắn/dây an toàn tại cửa mở không thang hoặc vị trí kích tàu.', 'Quan sát thực tế trước khi thi công, [[Report khi có finding]]', '', 'daily'],
+  ['SAG03', 'SAG', 3, 'Quản lý Hóa chất & Vật tư', 'Hóa chất sử dụng có nhãn nhận diện, đặt trên khay chống tràn; giẻ lau thấm dầu/hóa chất bỏ vào thùng chuyên dụng có nắp đậy.', 'Giám sát tại vị trí làm việc', '', 'daily'],
+  ['SAG04', 'SAG', 4, 'Kiểm soát FOD trên & quanh tàu', '[[Đảm bảo]] Thu gom sạch phoi kim loại, dây hãm (lockwire), giẻ lau, ốc vít thừa và vật dụng cá nhân ngay sau khi hoàn thành từng hạng mục trên tàu.', 'Kiểm tra sau mỗi task/hạng mục, [[Report khi có finding]]', '', 'daily'],
+  ['SAG05', 'SAG', 5, 'Thẻ cảnh báo & Khóa an toàn (Tag-out)', 'Kiểm tra đầy đủ thẻ cảnh báo "DO NOT OPERATE", băng cầu chì (CB collar/tag), lưới bảo vệ cửa tàu bay và dây chắn an toàn.', 'Rà soát buồng lái & khu vực thi công, [[Report khi có finding]]', '', 'daily'],
+  ['SAG06', 'SAG', 6, 'Cấu hình & An toàn tàu bay cuối ca', 'Đảm bảo tàu bay đã tắt nguồn điện (Power down), ngắt kết nối ắc quy (nếu yêu cầu), đóng các cửa/nắp khoang theo cấu hình bàn giao và duy trì nối đất an toàn.', 'Kiểm tra vòng quanh & trên tàu', '', 'daily'],
+  ['SAG07', 'SAG', 7, 'Kiểm soát Dụng cụ cuối ca', '[[Kiểm tra việc chụp ảnh]] đảm bảo tính đúng đủ của hòm dụng cụ cá nhân & dụng cụ mượn kho (Tool Crib) cuối ca; chụp ảnh gửi báo cáo lên nhóm Viber.', 'Nhóm viber Chụp ảnh đối chiếu cuối ca, [[nhắc nhở nếu chưa chụp]]', '', 'daily'],
+  ['SAG08', 'SAG', 8, 'Cách ly năng lượng & Hóa chất thừa', 'Kiểm tra việc xả hết áp suất khí nén/thủy lực thiết bị hỗ trợ, ngắt nguồn khí/điện thi công; thu hồi toàn bộ hóa chất, vật tư thừa về đúng vị trí.', 'Kiểm tra khu vực quanh tàu/dock', '', 'daily'],
+  ['SAG09', 'SAG', 9, '5S & Cố định thiết bị hỗ trợ', 'Kiểm tra công việc thu dọn sạch rác, [[khu vực tàu làm việc trên tàu bay.]]', 'Kiểm tra lần cuối trước khi rời vị trí, [[nhắc nhở nếu chưa chụp]]', '', 'daily'],
+  ['AT01', 'ATVSLD', 1, 'Con người & PTBVCN (Sức khỏe & Trang phục)', 'Quan sát thể trạng, tinh thần NLĐ (NLĐ không ổn tự báo cáo); kiểm tra mặc đúng đồng phục, đeo thẻ KSAN, giày bảo hộ cơ bản.', 'Kết hợp họp giao ban đầu ca & nhân viên tự báo cáo', '3 phút', 'daily'],
+  ['AT02', 'ATVSLD', 2, 'Việc nguy hiểm & Chứng chỉ an toàn', 'Rà soát việc phân công công việc đặc thù trong ngày (làm trên cao, không gian hạn chế, vận hành thiết bị...): đúng người có thẻ an toàn, sử dụng đủ PPE chuyên dụng (nhân viên được phân công có trách nhiệm báo cáo).', 'Đối chiếu bảng phân công công việc đầu ca [[→ nhân viên được phân công có trách nhiệm báo cáo. → report FINDING khi có sai lệch]]', '4 phút', 'daily'],
+  ['AT03', 'ATVSLD', 3, 'Hành vi & Thao tác an toàn', 'Quan sát thao tác làm việc tại khu vực Tổ: nhắc nhở ngay tại chỗ nếu sai tư thế, không đeo dây an toàn trên cao, chưa rào chắn khu vực nguy hiểm.', 'Đi lướt (Walk-through) khu vực Tổ phụ trách', '8 phút', 'daily'],
+  ['AT04', 'ATVSLD', 4, 'Môi trường 5S, Điện & PCCC tại Tổ', 'Kiểm tra lối đi thông thoáng, sàn không dầu mỡ trơn trượt; dây điện/ống khí không vắt ngang lối đi ẩm ướt; bình chữa cháy không bị che khuất.', 'Đi lướt (Walk-through) khu vực Tổ phụ trách', '7 phút', 'daily'],
+  ['AT05', 'ATVSLD', 5, '5S & Thu gom rác thải, tài liệu', '[[Kiểm tra việc]] thu dọn sạch rác thải, giẻ lau, form mẫu biểu tại bàn giá của Tổ; cất gọn hóa chất/vật tư thừa đúng nơi quy định.', 'Kiểm tra nhanh trước khi bàn giao ca, [[report nếu có FINDING]]', '5 phút', 'daily'],
+  ['AT06', 'ATVSLD', 6, 'Ngắt nguồn năng lượng & Chốt thiết bị', '[[Kiểm tra việc]] Tắt điện máy tính, quạt, điều hòa, thiết bị không sử dụng; kiểm tra cài chốt hãm bánh xe bàn giá, thang thuộc phạm vi Tổ quản lý.', 'Kiểm tra nhanh trước khi ra về, [[report nếu có FINDING]]', '3 phút', 'daily'],
+  ['AT07', 'ATVSLD', 7, 'Hướng dẫn an toàn đầu vào', 'Hướng dẫn trực tiếp biện pháp làm việc an toàn, chỉ dẫn khu vực nguy hiểm và cách dùng PPE cho NLĐ mới/thực tập sinh đến Tổ (Điểm c, Khoản 4, Điều 74).', 'Hướng dẫn trực tiếp tại hiện trường', 'Theo thực tế', 'extra'],
+  ['AT08', 'ATVSLD', 8, 'Bảo vệ hiện trường & Điều tra', 'Yêu cầu NLĐ ngừng việc nếu có nguy cơ trực tiếp; có mặt bảo vệ hiện trường và tham gia điều tra nguyên nhân sự cố/TNLĐ tại Tổ (Điểm c, Khoản 4 & Điểm c, Khoản 5, Điều 74).', 'Xử lý & phối hợp tại hiện trường', 'Theo thực tế', 'extra'],
+  ['AT09', 'ATVSLD', 9, 'Đóng góp Kế hoạch & Kiến nghị ATVSLĐ', 'Đóng góp ý kiến vào kế hoạch ATVSLĐ của Đội/Trung tâm; kiến nghị khắc phục các điểm mất an toàn chưa được giải quyết triệt để (Điểm c, d, đ, Khoản 4, Điều 74).', 'Tổng hợp ý kiến gửi Đội/Trung tâm', 'Theo định kỳ', 'extra'],
+];
+
+/* ============================ CÀI ĐẶT (chạy từ trình soạn thảo) ============================ */
+
+const SYS = { vaeco_id: 'HE_THONG', full_name: 'Hệ thống', role: 'P1', team: '' };
+
+function ensureTabs_() {
   const ss = configSS_();
   props_().setProperty('CONFIG_ID', ss.getId());
   Object.keys(CFG).forEach((name) => {
@@ -1360,31 +1633,115 @@ function setup() {
     ensureHeaders_(sh, CFG[name]);
     sh.setFrozenRows(1);
   });
-  // Cấp mật khẩu mặc định cho người chưa có mật khẩu
+  const tt = cfg_('TEAMS');
+  if (!tt.rows.length) {
+    DEFAULT_TEAMS.forEach((d) => tt.rows.push({ code: d[0], name: d[1], kind: d[2], sag: d[3], atvsld: d[4], to_list: d[5], sort: d[6], active: true, _dirty: true }));
+    save_(tt);
+  }
+  const rt = cfg_('ROSTERS');
+  DEFAULT_ROSTERS.filter((d) => d[2].indexOf('__') !== 0).forEach((d) => {
+    if (!rt.rows.some((r) => r.team === d[0] && String(r.month).slice(0, 7) === d[1])) {
+      rt.rows.push({ team: d[0], month: d[1], spreadsheet_id: d[2], sheet_name: d[3], updated_by: 'HE_THONG', updated_at: now_(), _dirty: true });
+    }
+  });
+  save_(rt);
+  const it = cfg_('HANG_MUC');
+  if (!it.rows.length) {
+    SEED_ITEMS.forEach((d) => it.rows.push({ item_id: d[0], branch: d[1], team: '*', stt: d[2], group: d[3], content: d[4], method: d[5], duration: d[6],
+      section: d[7], sessions: d[1] === 'SAG' ? 'S,C' : '', photo_required: false, sort: d[2], active: true, updated_by: 'HE_THONG', updated_at: now_(), _dirty: true }));
+    save_(it);
+  }
+  secret_();
+  rootFolder_();
+  phieuSheet_();
+  dataTab_(yearOf_(ymd_()), 'KET_QUA', true);
+  dataTab_(yearOf_(ymd_()), 'PHAT_HIEN', true);
+}
+
+/** Cài mới: tạo các tab, dữ liệu mẫu, mật khẩu mặc định cho người chưa có mật khẩu, hẹn giờ tự động. */
+function setup() {
+  ensureTabs_();
   const t = cfg_('USERS');
   let n = 0;
   t.rows.forEach((u) => {
     u.vaeco_id = normId_(u.vaeco_id);
-    if (!u.role) { u.role = 'U3'; u._dirty = true; }
-    if (u.active === '' || u.active === undefined) { u.active = true; u._dirty = true; }
+    u.role = roleOf_(u.role); u._dirty = true;
+    if (u.active === '' || u.active === undefined) u.active = true;
     if (!u.pw_hash && u.vaeco_id) { setPassword_(u, DEFAULT_PASSWORD, false); n++; }
   });
   save_(t);
-  secret_();
-  rootFolder_();
-  hosoSheet_();
-  dataBook_(yearOf_(ymd_()), true);
   installTriggers();
   Logger.log('Đã cấp mật khẩu mặc định ' + DEFAULT_PASSWORD + ' cho ' + n + ' tài khoản.');
-  Logger.log('Thư mục ảnh: ' + rootFolder_().getUrl());
-  Logger.log('Sổ hồ sơ 5 năm: ' + hosoSheet_().getParent().getUrl());
-  Logger.log('Dữ liệu năm nay: ' + dataBook_(yearOf_(ymd_()), true).getUrl());
   Logger.log('Tiếp theo: Triển khai → Tùy chọn triển khai mới → Ứng dụng web (Thực thi: Tôi · Ai có quyền: Bất kỳ ai).');
 }
 
-/** Chủ sở hữu Sheet dùng khi U1 quên mật khẩu: sửa ID rồi bấm Run → mật khẩu về DEFAULT_PASSWORD. */
+/**
+ * Nâng cấp từ v1 → v2 (chạy 1 lần):
+ *  - Chép bảng người dùng cũ sang tab USERS_CU_v1 (không xóa gì).
+ *  - Dựng lại USERS: P1 = U1 cũ; Đội 5 = toàn bộ người trong bảng chấm công tháng 12/2026 (P2 = U2 cũ của Đội 5, còn lại P3).
+ *    Giữ nguyên mật khẩu của người đã có tài khoản; người mới nhận mật khẩu mặc định. Mọi phiên đăng nhập cũ phải đăng nhập lại.
+ *  - Tạo các tab TEAMS, ROSTERS, PHAN_CONG, HANG_MUC (checklist mẫu), sổ PHIEU, KET_QUA/PHAT_HIEN; cài hẹn giờ.
+ */
+function nangCapV2() {
+  ensureTabs_();
+  const P = props_();
+  const log = [];
+  if (P.getProperty('V2_MIGRATED')) {
+    log.push('Người dùng đã chuyển sang v2 lúc ' + P.getProperty('V2_MIGRATED') + ' – bỏ qua bước dựng lại người dùng.');
+  } else {
+    const ss = configSS_();
+    const sh = ss.getSheetByName('USERS');
+    if (!ss.getSheetByName('USERS_CU_v1')) sh.copyTo(ss).setName('USERS_CU_v1');
+    const old = table_(ss.getSheetByName('USERS_CU_v1'), ['vaeco_id']).rows.filter((u) => u.vaeco_id);
+    const byId = {};
+    old.forEach((u) => { byId[normId_(u.vaeco_id)] = u; });
+    const keep = (o, base) => {
+      ['pw_salt', 'pw_hash', 'failed', 'locked_until', 'last_login', 'phone', 'job_title', 'note'].forEach((k) => { if (base && base[k] !== undefined && base[k] !== '' && !o[k]) o[k] = base[k]; });
+      o.token_ver = (Number(base && base.token_ver) || 0) + 1;
+      o.must_change = false; o.temp_password = '';
+      o.updated_by = 'NANG_CAP_V2'; o.updated_at = now_();
+      if (!o.pw_hash) setPassword_(o, DEFAULT_PASSWORD, false);
+      return o;
+    };
+    const rows = [];
+    const seen = {};
+    old.filter((u) => roleOf_(u.role) === 'P1').forEach((u) => {
+      const id = normId_(u.vaeco_id);
+      seen[id] = 1;
+      rows.push(keep({ vaeco_id: id, full_name: u.full_name, team: u.team || 'BGĐ', to: '', role: 'P1', active: true }, u));
+    });
+    const ro = roster_('Đội 5', '2026-12', true);
+    if (!ro.ok) throw new Error('Không đọc được bảng chấm công Đội 5: ' + ro.error);
+    ro.people.forEach((p) => {
+      if (seen[p.id]) return;
+      seen[p.id] = 1;
+      const o = byId[p.id];
+      const role = o && roleOf_(o.role) === 'P2' && o.team === 'Đội 5' ? 'P2' : 'P3';
+      rows.push(keep({ vaeco_id: p.id, full_name: p.name, team: 'Đội 5', to: p.to, phone: p.phone, role: role, active: true }, o));
+    });
+    const head = CFG.USERS;
+    sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), Math.max(sh.getLastColumn(), head.length)).clearContent();
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#00566E').setFontColor('#ffffff');
+    sh.getRange(2, 1, rows.length, head.length).setValues(rows.map((o) => head.map((h) => (o[h] === undefined ? '' : sanitize_(o[h])))));
+    sh.setFrozenRows(1);
+    const cache = CacheService.getScriptCache();
+    const keys = old.map((u) => 'u:' + normId_(u.vaeco_id));
+    for (let i = 0; i < keys.length; i += 100) cache.removeAll(keys.slice(i, i + 100));
+    P.setProperty('V2_MIGRATED', now_());
+    const cnt = (r) => rows.filter((x) => x.role === r).length;
+    log.push('Người dùng v2: ' + rows.length + ' (P1 ' + cnt('P1') + ', P2 ' + cnt('P2') + ', P3 ' + cnt('P3') + '). Bảng cũ (' + old.length + ' dòng) lưu ở tab USERS_CU_v1.');
+    log.push('P2 Đội 5: ' + rows.filter((x) => x.role === 'P2').map((x) => x.vaeco_id + ' ' + x.full_name).join(', '));
+    audit_(SYS, 'nangCapV2', 'USERS', log.join(' | '));
+  }
+  installTriggers();
+  log.push('Checklist mẫu: ' + cfg_('HANG_MUC').rows.length + ' hạng mục. Lịch làm việc: ' + cfg_('ROSTERS').rows.length + ' nguồn.');
+  Logger.log(log.join('\n'));
+  return log;
+}
+
+/** Chủ sở hữu Sheet dùng khi P1 quên mật khẩu: sửa ID rồi bấm Run → mật khẩu về DEFAULT_PASSWORD. */
 function adminResetPassword() {
-  const ID = 'VAE00000'; // ← sửa thành VAECO ID cần cấp lại
+  const ID = 'VAE00000'; // ← sửa thành VAECO ID cần đặt lại
   const f = findUser_(ID);
   if (!f.u) throw new Error('Không tìm thấy ' + ID);
   setPassword_(f.u, DEFAULT_PASSWORD, false);
@@ -1393,19 +1750,14 @@ function adminResetPassword() {
   Logger.log('Đã đặt mật khẩu của ' + f.u.vaeco_id + ' về ' + DEFAULT_PASSWORD);
 }
 
-/** Chạy 1 lần từ trình soạn thảo: đưa mật khẩu của MỌI tài khoản về DEFAULT_PASSWORD, không bắt buộc đổi, mở khóa.
- *  Mọi phiên đăng nhập cũ bị hủy (người dùng đăng nhập lại bằng mật khẩu mặc định). */
+/** Đưa mật khẩu của MỌI tài khoản về DEFAULT_PASSWORD (mọi phiên đăng nhập cũ bị hủy). */
 function datMatKhauMacDinhTatCa() {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     const t = cfg_('USERS');
     let n = 0;
-    t.rows.forEach((u) => {
-      if (!u.vaeco_id) return;
-      setPassword_(u, DEFAULT_PASSWORD, false);
-      n++;
-    });
+    t.rows.forEach((u) => { if (!u.vaeco_id) return; setPassword_(u, DEFAULT_PASSWORD, false); n++; });
     save_(t);
     const keys = t.rows.filter((u) => u.vaeco_id).map((u) => 'u:' + u.vaeco_id);
     const cache = CacheService.getScriptCache();
@@ -1420,13 +1772,12 @@ function installTriggers() {
   ScriptApp.getProjectTriggers().filter((t) => names.indexOf(t.getHandlerFunction()) >= 0).forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('periodClose').timeBased().onMonthDay(1).atHour(2).inTimezone(TZ).create();
   ScriptApp.newTrigger('yearClose').timeBased().onMonthDay(15).atHour(3).inTimezone(TZ).create();
-  ScriptApp.newTrigger('checkEquipment').timeBased().everyDays(1).atHour(7).inTimezone(TZ).create();
   ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create(); // bảo đảm luôn có lịch nhắc 7:00
   vapid_();
   Logger.log('Đã hẹn nhắc lịch lúc ' + Utilities.formatDate(pushSchedule(), TZ, 'HH:mm dd/MM/yyyy'));
 }
 
-/* ============================ BÁO CÁO THÁNG (Form 2100) & KHÓA SỔ ============================ */
+/* ============================ BÁO CÁO THÁNG (Form 2100) ============================ */
 
 function periodClose() {
   const now = new Date();
@@ -1443,9 +1794,8 @@ function runMonthlyReportNow() {
 
 function monthlyReport_(year, month) {
   const ym = year + '-' + ('0' + month).slice(-2);
-  const from = ym + '-01', to = ym + '-31';
-  const d = dashboard_({ date_from: from, date_to: to });
-  const F = findingsBetween_(from, to);
+  const s = stats_({ date_from: ym + '-01', date_to: ym + '-31', team: 'ALL' }, SYS);
+  const F = findingsBetween_(ym + '-01', ym + '-31', null);
   let repId = props_().getProperty('REPORT_ID');
   if (!repId) {
     const r = SpreadsheetApp.create('VAECO_ATVSLD_SAG_BAO_CAO_THANG_Form2100');
@@ -1455,36 +1805,39 @@ function monthlyReport_(year, month) {
   const rep = SpreadsheetApp.openById(repId);
   const sh = rep.getSheetByName(ym) || rep.insertSheet(ym, 0);
   sh.clear();
-  const k = d.kpi;
-  const pct = (v) => (v === null ? '' : v);
+  const k = s.kpi;
+  const pc = (v) => (v === null ? '' : v);
   const rows = [
-    ['Tổng hợp checklist ATVSLĐ & SAG tháng ' + ym + ' (số liệu lập báo cáo an toàn tháng – Form 2100)'],
+    ['Tổng hợp checklist SAG & ATVSLĐ tháng ' + ym + ' (số liệu lập báo cáo an toàn tháng – Form 2100)'],
     ['Cập nhật ' + now_()],
     [],
     ['Chỉ số', 'Giá trị'],
-    ['Số hồ sơ ca', k.hosos], ['Ca đã nộp', k.submitted], ['Lượt Pass', k.pass], ['Lượt Fail', k.fail], ['Lượt NIL', k.nil],
-    ['Tỷ lệ tuân thủ', pct(k.compliance)], ['Tổng phát hiện', k.findings], ['Phát hiện đã đóng', k.closed], ['Tỷ lệ đóng lỗi', pct(k.closure)],
-    ['Yêu cầu ngừng việc', k.stop_work],
+    ['Số phiếu được phân công', k.phieu], ['Phiếu đã nộp', k.submitted], ['Lượt NIL FINDING (đạt)', k.nil], ['Lượt FINDING', k.finding],
+    ['Tỷ lệ tuân thủ', pc(k.compliance)], ['Tổng finding', k.findings], ['Finding đã khắc phục', k.closed], ['Tỷ lệ khắc phục', pc(k.closure)],
     [],
-    ['Đội', 'Zone', 'Hồ sơ', 'Đã nộp', 'Mục đã chấm', 'Tổng mục', 'Fail'],
-  ].concat(d.zones.map((z) => [z.team, z.zone_code, z.hosos, z.submitted, z.done, z.total, z.fail]));
+    ['Đội', 'Tổ', 'Phiếu', 'Đã nộp', 'NIL', 'FINDING'],
+  ].concat(s.tos.map((z) => [z.team, z.to, z.phieu, z.submitted, z.nil, z.finding]));
   rows.forEach((r, i) => { if (r.length) sh.getRange(i + 1, 1, 1, r.length).setValues([r]); });
   sh.getRange(1, 1).setFontWeight('bold').setFontSize(13);
-  sh.getRange('B10').setNumberFormat('0.0%'); sh.getRange('B13').setNumberFormat('0.0%');
+  sh.getRange('B9').setNumberFormat('0.0%'); sh.getRange('B12').setNumberFormat('0.0%');
   const start = rows.length + 2;
-  const fh = ['Mã phát hiện', 'Ngày', 'Ca', 'Đội', 'Zone', 'Loại', 'Tiêu đề', 'Mô tả', 'Rủi ro', 'Trạng thái', 'Biện pháp', 'Form 2101', 'Người báo cáo', 'Ảnh 1', 'Ảnh 2'];
+  const fh = ['Mã finding', 'Ngày', 'Đội', 'Tổ/Zone', 'Loại', 'Buổi', 'Hạng mục', 'Mô tả', 'Trạng thái', 'Khắc phục', 'Người báo cáo', 'Ảnh 1', 'Ảnh 2'];
   sh.getRange(start, 1, 1, fh.length).setValues([fh]).setFontWeight('bold');
-  if (F.length) sh.getRange(start + 1, 1, F.length, fh.length).setValues(F.map((r) => [r.finding_id, r.shift_date, r.shift_code, r.team, r.zone_code,
-    r.part === 'SAG' ? 'SAG' : 'AVSLĐ', r.title, r.description, r.risk_level, r.fix_status, r.corrective_action, r.form2101_ref, r.reported_name || r.reported_by, r.photo1_url, r.photo2_url]));
+  if (F.length) sh.getRange(start + 1, 1, F.length, fh.length).setValues(F.map((r) => [r.finding_id, r.shift_date, r.team, r.zone || r.to, BRANCH_LABEL[r.branch] || r.branch,
+    r.buoi === 'S' ? 'Sáng' : r.buoi === 'C' ? 'Chiều' : '', r.item_group, r.note, r.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở', r.fix_note,
+    r.reported_name || r.reported_by, r.photo1_url, r.photo2_url]));
 }
+
+
+/* ============================ ĐÓNG GÓI DỮ LIỆU THEO NĂM ============================ */
 
 /* ---------- ĐÓNG GÓI DỮ LIỆU THEO NĂM ----------
  * Mỗi năm một file dữ liệu riêng (VAECO_ATVSLD_SAG_DATA_<năm>), tự tạo khi có kết quả đầu tiên của năm.
  * Ngày 15/01 (chờ máy offline gửi nốt dữ liệu cuối năm), năm cũ được đóng gói vào Drive:
  *   VAECO_ATVSLD_SAG_Drive / Luu_tru / Nam_<năm> /
- *     ├─ VAECO_ATVSLD_SAG_DATA_<năm> (Lưu trữ – chỉ đọc): LOG, FINDINGS, ASSIGNMENTS, AUDIT_LOG, BC_<tháng>, TONG_KET
+ *     ├─ VAECO_ATVSLD_SAG_DATA_<năm> (Lưu trữ – chỉ đọc): KET_QUA, PHAT_HIEN, PHAN_CONG, AUDIT_LOG, BC_<tháng>, TONG_KET
  *     └─ Anh_Phat_Hien_<năm> (ảnh của năm)
- * Phân công và nhật ký của năm cũ được chuyển khỏi file cấu hình để file nhẹ lại. Link ảnh và tra cứu vẫn dùng được. */
+ * Phân công (PHAN_CONG) và nhật ký của năm cũ được chuyển khỏi file cấu hình để file nhẹ lại. Link ảnh và tra cứu vẫn dùng được. */
 function archiveYear_(year) {
   year = Number(year);
   if (!(year > 2000) || year >= yearOf_(ymd_())) throw new Error('Chỉ đóng gói được năm đã kết thúc');
@@ -1495,7 +1848,7 @@ function archiveYear_(year) {
     const pkg = child_(child_(rootFolder_(), 'Luu_tru'), 'Nam_' + year);
     const ss = dataBook_(year, true);
     const inYear = (v) => String(v || '').slice(0, 4) === String(year);
-    log.push('Phân công chuyển sang lưu trữ: ' + moveRows_('ASSIGNMENTS', (r) => inYear(r.shift_date), ss));
+    log.push('Phân công chuyển sang lưu trữ: ' + moveRows_('PHAN_CONG', (r) => inYear(r.shift_date), ss));
     log.push('Nhật ký chuyển sang lưu trữ: ' + moveRows_('AUDIT_LOG', (r) => inYear(r.time), ss));
     log.push('Báo cáo tháng chép vào: ' + copyMonthlyReports_(year, ss) + ' tháng');
     yearSummary_(year, ss);
@@ -1561,18 +1914,18 @@ function copyMonthlyReports_(year, ss) {
 function yearSummary_(year, ss) {
   const sh = ss.getSheetByName('TONG_KET') || ss.insertSheet('TONG_KET', 0);
   sh.clear();
-  const rows = [['Tổng kết kiểm tra ATVSLĐ & SAG năm ' + year], ['Đóng gói lúc ' + now_()], [],
-    ['Kỳ', 'Hồ sơ ca', 'Ca đã nộp', 'Pass', 'Fail', 'NIL', 'Tỷ lệ tuân thủ', 'Phát hiện', 'Đã đóng', 'Tỷ lệ đóng lỗi', 'Ngừng việc']];
+  const rows = [['Tổng kết kiểm tra SAG & ATVSLĐ năm ' + year], ['Đóng gói lúc ' + now_()], [],
+    ['Kỳ', 'Phiếu', 'Đã nộp', 'NIL (đạt)', 'FINDING', 'Tỷ lệ tuân thủ', 'Finding', 'Đã khắc phục', 'Tỷ lệ khắc phục']];
   const line = (label, from, to) => {
-    const k = dashboard_({ date_from: from, date_to: to }).kpi;
-    return [label, k.hosos, k.submitted, k.pass, k.fail, k.nil, k.compliance === null ? '' : k.compliance, k.findings, k.closed, k.closure === null ? '' : k.closure, k.stop_work];
+    const k = stats_({ date_from: from, date_to: to, team: 'ALL' }, SYS).kpi;
+    return [label, k.phieu, k.submitted, k.nil, k.finding, k.compliance === null ? '' : k.compliance, k.findings, k.closed, k.closure === null ? '' : k.closure];
   };
   rows.push(line('Cả năm', year + '-01-01', year + '-12-31'));
   for (let m = 1; m <= 12; m++) { const mm = ('0' + m).slice(-2); rows.push(line('Tháng ' + mm, year + '-' + mm + '-01', year + '-' + mm + '-31')); }
   rows.forEach((r, i) => { if (r.length) sh.getRange(i + 1, 1, 1, r.length).setValues([r]); });
   sh.getRange(1, 1).setFontWeight('bold').setFontSize(13);
-  sh.getRange(4, 1, 1, 11).setFontWeight('bold').setBackground('#00566E').setFontColor('#ffffff');
-  sh.getRange(5, 7, 13, 1).setNumberFormat('0.0%'); sh.getRange(5, 10, 13, 1).setNumberFormat('0.0%');
+  sh.getRange(4, 1, 1, 9).setFontWeight('bold').setBackground('#00566E').setFontColor('#ffffff');
+  sh.getRange(5, 6, 13, 1).setNumberFormat('0.0%'); sh.getRange(5, 9, 13, 1).setNumberFormat('0.0%');
   sh.setFrozenRows(4);
 }
 
@@ -1591,30 +1944,3 @@ function dongGoiNam() {
   archiveYear_(NAM);
 }
 
-/* ============================ THIẾT BỊ YCNN: CẢNH BÁO HẠN KIỂM ĐỊNH ============================ */
-
-function checkEquipment() {
-  const t = cfg_('EQUIPMENT');
-  const today = new Date(ymd_() + 'T00:00:00+07:00');
-  const fallback = props_().getProperty('ALERT_EMAIL') || Session.getEffectiveUser().getEmail();
-  const byMail = {};
-  t.rows.forEach((r) => {
-    if (r.active !== '' && !truthy_(r.active)) return;
-    if (!r.inspection_due) return;
-    const days = Math.round((new Date(String(r.inspection_due).slice(0, 10) + 'T00:00:00+07:00') - today) / 864e5);
-    if ([30, 15, 7, 3, 1, 0].indexOf(days) < 0 && !(days < 0 && (-days) % 7 === 0)) return;
-    const to = String(r.owner_email || fallback);
-    (byMail[to] = byMail[to] || []).push({ r: r, days: days });
-  });
-  Object.keys(byMail).forEach((to) => {
-    const list = byMail[to];
-    MailApp.sendEmail({
-      to: to,
-      subject: '[ATVSLĐ] Cảnh báo hạn kiểm định thiết bị YCNN (' + list.length + ')',
-      body: 'Thiết bị có yêu cầu nghiêm ngặt về ATVSLĐ sắp/đã hết hạn kiểm định:\n\n' + list.map((x) => '• ' + x.r.equip_id + ' – ' + x.r.name + ' (' + x.r.team + ' / ' + x.r.zone_code + '): hạn ' + x.r.inspection_due + ' – ' + (x.days < 0 ? 'QUÁ HẠN ' + (-x.days) + ' ngày' : x.days === 0 ? 'HẾT HẠN HÔM NAY' : 'còn ' + x.days + ' ngày')).join('\n') +
-        '\n\nKhông đưa thiết bị quá hạn vào sử dụng. Sau khi kiểm định lại, cập nhật hạn trong app (Quản trị → Dữ liệu → Thiết bị YCNN).',
-    });
-    list.forEach((x) => { x.r.last_alert = now_(); x.r._dirty = true; });
-  });
-  save_(t);
-}

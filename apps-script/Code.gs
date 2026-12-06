@@ -13,7 +13,7 @@
  * Nâng cấp từ v1: chạy nangCapV2() một lần. Cài mới: chạy setup().
  */
 
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 const TZ = 'Asia/Ho_Chi_Minh';
 const CONFIG_ID_DEFAULT = '__CONFIG_SPREADSHEET_ID__'; // ID của Google Sheet cơ sở dữ liệu
 const ROOT_FOLDER_NAME = 'VAECO_ATVSLD_SAG_Drive';
@@ -425,6 +425,14 @@ const DOW_VN = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Th�
 function fmtVn_(ymd) { const p = String(ymd).split('-'); return p[2] + '/' + p[1]; }
 function yearOf_(d) { return Number(String(d || ymd_()).slice(0, 4)); }
 function isYmd_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+/** Ngày (giờ Việt Nam) của một thời điểm ISO do máy gửi lên; không hợp lệ → hôm nay theo máy chủ. */
+function dayOf_(iso) { const d = iso ? new Date(iso) : null; return d && !isNaN(d.getTime()) ? ymd_(d) : ymd_(); }
+/** Quy tắc: phiếu chỉ điền trong đúng ngày được phân công. Trả về lỗi ('' = được). */
+function dayRule_(shiftDate, whenIso) {
+  if (ymd_() < shiftDate) return 'Chưa đến ngày ' + fmtVn_(shiftDate) + ' – chỉ điền check list trong đúng ngày được phân công';
+  if (dayOf_(whenIso) !== shiftDate) return 'Đã qua ngày ' + fmtVn_(shiftDate) + ' – chỉ điền check list trong đúng ngày được phân công';
+  return '';
+}
 
 function teamSlug_(team) {
   return String(team || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
@@ -753,7 +761,7 @@ function saveBatch_(b, me) {
     // 1) Kết quả từng mục → KET_QUA theo năm; finding → PHAT_HIEN
     const byYear = {};
     (b.records || []).forEach((rec) => {
-      const err = canWrite(rec.phieu_id);
+      const err = canWrite(rec.phieu_id) || dayRule_(asg[rec.phieu_id].shift_date, rec.updated_at);
       if (err) { rejected.push({ id: rec.record_id, error: err }); return; }
       if (String(rec.record_id).indexOf(rec.phieu_id + '_') !== 0) { rejected.push({ id: rec.record_id, error: 'Mã kết quả không hợp lệ' }); return; }
       const y = yearOf_(phieuDate_(rec.phieu_id));
@@ -808,7 +816,9 @@ function saveBatch_(b, me) {
 
     // 2) Phiếu (tổng hợp + trạng thái nộp)
     (b.phieus || []).forEach((h) => {
-      const err = canWrite(h.phieu_id);
+      let err = canWrite(h.phieu_id);
+      if (!err && ymd_() < asg[h.phieu_id].shift_date) err = dayRule_(asg[h.phieu_id].shift_date, '');
+      if (!err && h.status === 'submitted') err = dayRule_(asg[h.phieu_id].shift_date, h.submitted_at);
       if (err) { rejected.push({ id: h.phieu_id, error: err }); return; }
       const a = asg[h.phieu_id];
       let r = pmap[h.phieu_id];
@@ -857,6 +867,7 @@ function reopenPhieu_(b, me) {
   const r = t.rows.find((x) => x.phieu_id === b.phieu_id);
   if (!r) throw new Error('Không tìm thấy phiếu');
   assertTeam_(me, r.team);
+  if (r.shift_date !== ymd_()) throw new Error('Chỉ mở lại phiếu trong đúng ngày ' + fmtVn_(r.shift_date) + ' – check list chỉ điền được trong ngày được phân công');
   r.status = 'draft'; r.submitted_at = ''; r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
   save_(t);
   audit_(me, 'reopenPhieu', b.phieu_id, '');
@@ -1177,6 +1188,7 @@ function uploadPhoto_(b, me) {
   const m = fid.match(/^FD_PC_(\d{4})(\d{2})(\d{2})_([A-Z0-9]+)_(SAG|ATVSLD)_(VAE\d+)_[A-Za-z0-9_]+$/);
   if (!m) throw new Error('Mã finding không hợp lệ');
   if (m[6] !== normId_(me.vaeco_id)) throw new Error('Chỉ người được phân công mới tải ảnh cho phiếu này');
+  if (m[1] + '-' + m[2] + '-' + m[3] > ymd_()) throw new Error('Chưa đến ngày ' + m[3] + '/' + m[2] + ' – chỉ điền check list trong đúng ngày được phân công');
   const bytes = Utilities.base64Decode(String(b.data || ''));
   if (!bytes.length) throw new Error('Ảnh rỗng');
   if (bytes.length > PHOTO_MAX_BYTES) throw new Error('Ảnh quá lớn (' + Math.round(bytes.length / 1024) + ' KB)');

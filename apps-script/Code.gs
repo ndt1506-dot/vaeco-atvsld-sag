@@ -13,7 +13,7 @@
  * Nâng cấp từ v1: chạy nangCapV2() một lần. Cài mới: chạy setup().
  */
 
-const VERSION = '2.0.1';
+const VERSION = '2.0.3';
 const TZ = 'Asia/Ho_Chi_Minh';
 const CONFIG_ID_DEFAULT = '__CONFIG_SPREADSHEET_ID__'; // ID của Google Sheet cơ sở dữ liệu
 const ROOT_FOLDER_NAME = 'VAECO_ATVSLD_SAG_Drive';
@@ -66,7 +66,7 @@ const DATA = {
     'finding_id', 'vaeco_id', 'full_name', 'created_at', 'updated_at', 'synced_at', 'year', 'quarter'],
   PHAT_HIEN: ['finding_id', 'record_id', 'phieu_id', 'shift_date', 'team', 'branch', 'to', 'zone', 'buoi', 'item_id', 'item_group',
     'item_content', 'note', 'photo1_url', 'photo1_id', 'photo1_info', 'photo2_url', 'photo2_id', 'photo2_info',
-    'fix_status', 'fix_note', 'closed_at', 'closed_by', 'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at'],
+    'fix_status', 'fix_note', 'closed_at', 'closed_by', 'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at', 'source'],
 };
 /* Sổ phiếu 5 năm (tra cứu nhanh) */
 const PHIEU = ['phieu_id', 'year', 'shift_date', 'team', 'branch', 'vaeco_id', 'full_name', 'to', 'zone', 'status', 'total', 'done',
@@ -108,6 +108,7 @@ const ROUTES = {
   saveDay: { fn: saveDay_, roles: ['P1', 'P2'] },
   phieuDetail: { fn: phieuDetail_ },
   saveBatch: { fn: saveBatch_ },
+  saveQuick: { fn: saveQuick_ },
   reopenPhieu: { fn: reopenPhieu_, roles: ['P1', 'P2'] },
   uploadPhoto: { fn: uploadPhoto_ },
   getPhoto: { fn: getPhoto_ },
@@ -603,12 +604,14 @@ function board_(b, me) {
   const teams = viewTeams_(me, b.team);
   const rows = cfg_('PHAN_CONG').rows.filter((a) => truthy_(a.active) && a.shift_date >= from && a.shift_date <= date && inTeams_(teams, a.team));
   const ph = phieuMap_(rows.map((a) => a.asg_id));
+  const quick = findingsBetween_(from, date, teams).filter((f) => !f.phieu_id);
   const days = [];
   for (let i = 0; i < n; i++) {
     const d = addDays_(from, i);
     const list = rows.filter((a) => a.shift_date === d).map((a) => asgOut_(a, ph[a.asg_id]))
       .sort((x, y) => (x.team < y.team ? -1 : x.team > y.team ? 1 : x.branch < y.branch ? 1 : x.branch > y.branch ? -1 : x.full_name.localeCompare(y.full_name)));
-    days.push({ date: d, dow: isoDow_(d), zone: dutyZone_(d), cards: list });
+    days.push({ date: d, dow: isoDow_(d), zone: dutyZone_(d), cards: list,
+      quick: quick.filter((f) => f.shift_date === d).sort((x, y) => String(x.reported_at).localeCompare(String(y.reported_at))) });
   }
   return { ok: true, date: date, team: teams ? teams[0] : 'ALL', days: days };
 }
@@ -874,13 +877,83 @@ function reopenPhieu_(b, me) {
   return { ok: true, phieu: pub_(r) };
 }
 
+/* ============================ FINDING BÁO NHANH (ai cũng báo được) ============================ */
+
+/** FA_<yyyymmdd>_<đội>_<VAE người báo>_<mã ngẫu nhiên> */
+const QUICK_RE = /^FA_(\d{4})(\d{2})(\d{2})_([A-Z0-9]+)_(VAE\d+)_([A-Za-z0-9]{4,12})$/;
+function saveQuick_(b, me) {
+  const items = {};
+  cfg_('HANG_MUC').rows.forEach((r) => { if (r.item_id) items[r.item_id] = r; });
+  const saved = [], rejected = [], byYear = {};
+  (b.findings || []).forEach((q) => {
+    const id = String(q.finding_id || '');
+    const m = id.match(QUICK_RE);
+    let err = '';
+    const d = m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+    const team = me.role === 'P1' ? String(q.team || me.team || '') : me.team;
+    const it = items[q.item_id];
+    if (!m) err = 'Mã finding không hợp lệ';
+    else if (m[5] !== normId_(me.vaeco_id)) err = 'Chỉ người báo mới sửa được finding này';
+    else if (d > ymd_()) err = 'Ngày không hợp lệ';
+    else if (d < addDays_(ymd_(), -7)) err = 'Finding chưa gửi quá 7 ngày – báo P2 nhập lại';
+    else if (!teamInfo_(team)) err = 'Không có đội ' + team;
+    else if (!it) err = 'Loại finding không còn trong danh mục';
+    else if (it.team && it.team !== '*' && it.team !== team) err = 'Loại finding không thuộc ' + team;
+    if (err) { rejected.push({ id: id, error: err }); return; }
+    (byYear[m[1]] = byYear[m[1]] || []).push({ q: q, d: d, team: team, it: it });
+  });
+  const fresh = [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    Object.keys(byYear).forEach((y) => {
+      const ft = table_(dataTab_(Number(y), 'PHAT_HIEN', true), DATA.PHAT_HIEN);
+      byYear[y].forEach((x) => {
+        const q = x.q, it = x.it;
+        let f = ft.rows.find((r) => r.finding_id === q.finding_id);
+        if (!f) {
+          f = { finding_id: q.finding_id, record_id: q.finding_id, phieu_id: '', reported_by: me.vaeco_id, reported_name: me.full_name,
+            reported_at: q.found_at || now_(), fix_status: 'OPEN', source: 'Báo nhanh' };
+          ft.rows.push(f); fresh.push(f);
+        }
+        Object.assign(f, { shift_date: x.d, team: x.team, branch: it.branch, to: me.to || '', zone: it.branch === 'SAG' ? dutyZone_(x.d) : '',
+          buoi: it.branch === 'SAG' ? (q.buoi === 'C' ? 'C' : 'S') : '', item_id: it.item_id, item_group: it.group,
+          item_content: String(it.content || '').replace(/\[\[|\]\]/g, '').slice(0, 500), note: String(q.note || '').slice(0, 2000) });
+        [1, 2].forEach((n) => {
+          const p = (q.photos || []).find((z) => Number(z.slot) === n);
+          if (p && p.file_id) { f['photo' + n + '_id'] = p.file_id; f['photo' + n + '_url'] = driveUrl_(p.file_id); f['photo' + n + '_info'] = JSON.stringify(p.info || {}); }
+          else { f['photo' + n + '_id'] = ''; f['photo' + n + '_url'] = ''; f['photo' + n + '_info'] = ''; }
+        });
+        f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+        saved.push(q.finding_id);
+      });
+      save_(ft);
+    });
+    if (saved.length) audit_(me, 'saveQuick', saved.join(' '), '');
+  } finally { lock.releaseLock(); }
+  if (fresh.length) {
+    try {
+      const mgr = cfg_('USERS').rows.filter((u) => truthy_(u.active) && roleOf_(u.role) === 'P2' && normId_(u.vaeco_id) !== normId_(me.vaeco_id));
+      const msgs = [];
+      fresh.forEach((f) => mgr.filter((u) => u.team === f.team).forEach((u) => msgs.push({
+        to: u.vaeco_id, tag: 'fa-' + f.finding_id, title: 'Finding mới – ' + BRANCH_LABEL[f.branch] + ' · ' + f.item_group,
+        body: me.full_name + ' (' + me.vaeco_id + ')' + (f.zone ? ' · ' + zoneLabel_(f.zone) : '') + (f.note ? '\n' + String(f.note).slice(0, 120) : ''),
+        url: './',
+      })));
+      pushSend_(msgs);
+    } catch (e) { Logger.log('Lỗi gửi thông báo finding: ' + e); }
+  }
+  return { ok: true, saved: saved, rejected: rejected };
+}
+
 /* ============================ FINDING: KHẮC PHỤC ============================ */
 
 function updateFinding_(b, me) {
   const fid = String(b.finding_id || '');
-  const pid = (fid.match(/^FD_(PC_\d{8}_[A-Z0-9]+_(?:SAG|ATVSLD)_VAE\d+)_/) || [])[1];
-  if (!pid) throw new Error('Mã finding không hợp lệ');
-  const y = yearOf_(phieuDate_(pid));
+  const pid = (fid.match(/^FD_(PC_\d{8}_[A-Z0-9]+_(?:SAG|ATVSLD)_VAE\d+)_/) || [])[1] || '';
+  const qa = fid.match(QUICK_RE);
+  if (!pid && !qa) throw new Error('Mã finding không hợp lệ');
+  const y = yearOf_(pid ? phieuDate_(pid) : qa[1] + '-' + qa[2] + '-' + qa[3]);
   const t = table_(dataTab_(y, 'PHAT_HIEN', true), DATA.PHAT_HIEN);
   const f = t.rows.find((x) => x.finding_id === fid);
   if (!f) throw new Error('Không tìm thấy finding');
@@ -893,9 +966,11 @@ function updateFinding_(b, me) {
   if (b.fix_note !== undefined) f.fix_note = String(b.fix_note || '').slice(0, 1000);
   f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
   save_(t);
-  const ps = table_(phieuSheet_(), PHIEU);
-  const r = ps.rows.find((x) => x.phieu_id === pid);
-  if (r) { recountPhieu_(r); r._dirty = true; save_(ps); }
+  if (pid) {
+    const ps = table_(phieuSheet_(), PHIEU);
+    const r = ps.rows.find((x) => x.phieu_id === pid);
+    if (r) { recountPhieu_(r); r._dirty = true; save_(ps); }
+  }
   audit_(me, 'updateFinding', fid, st);
   return { ok: true, finding: pub_(f) };
 }
@@ -1185,9 +1260,12 @@ function auditLog_(b) {
 
 function uploadPhoto_(b, me) {
   const fid = String(b.finding_id || '');
-  const m = fid.match(/^FD_PC_(\d{4})(\d{2})(\d{2})_([A-Z0-9]+)_(SAG|ATVSLD)_(VAE\d+)_[A-Za-z0-9_]+$/);
-  if (!m) throw new Error('Mã finding không hợp lệ');
-  if (m[6] !== normId_(me.vaeco_id)) throw new Error('Chỉ người được phân công mới tải ảnh cho phiếu này');
+  const fd = fid.match(/^FD_PC_(\d{4})(\d{2})(\d{2})_([A-Z0-9]+)_(SAG|ATVSLD)_(VAE\d+)_[A-Za-z0-9_]+$/);
+  const fq = fd ? null : fid.match(QUICK_RE);
+  if (!fd && !fq) throw new Error('Mã finding không hợp lệ');
+  // m: [_, năm, tháng, ngày, đội, thư mục nhánh, người]
+  const m = fd || [fq[0], fq[1], fq[2], fq[3], fq[4], 'Bao_nhanh', fq[5]];
+  if (m[6] !== normId_(me.vaeco_id)) throw new Error(fd ? 'Chỉ người được phân công mới tải ảnh cho phiếu này' : 'Chỉ người báo finding mới tải ảnh');
   if (m[1] + '-' + m[2] + '-' + m[3] > ymd_()) throw new Error('Chưa đến ngày ' + m[3] + '/' + m[2] + ' – chỉ điền check list trong đúng ngày được phân công');
   const bytes = Utilities.base64Decode(String(b.data || ''));
   if (!bytes.length) throw new Error('Ảnh rỗng');

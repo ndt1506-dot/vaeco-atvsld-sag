@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -307,6 +307,7 @@ function renderNav() {
   $('#meBtn').textContent = firstName(u.full_name || u.vaeco_id).charAt(0).toUpperCase();
   $('#meBtn').title = `${u.full_name} · ${u.role}`;
   $('#tbTeam').textContent = `${teamName(u.team)}${u.to ? ' · Tổ ' + u.to : ''}`;
+  if (typeof renderCamFab === 'function') renderCamFab();
 }
 function openMoreMenu() {
   const items = navItems();
@@ -355,6 +356,7 @@ async function refreshCounts() {
   S.pending = dirty.length;
   S.errors = dirty.filter((x) => x.sync === 'error').length;
   renderSyncBtn();
+  if (typeof renderCamFab === 'function') renderCamFab();
 }
 let syncTimer = null;
 function scheduleSync() { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 1500); }

@@ -152,6 +152,11 @@ async function renderChecklist(ps) {
     </div>`;
   bindChecklist(ro);
   hydrateThumbs($('#view-deploy'));
+  if (S.dep.focus) {
+    const row = document.getElementById('row-' + S.dep.focus);
+    S.dep.focus = null;
+    if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600); const ta = row.querySelector('.fnote'); if (ta && !ta.value) setTimeout(() => ta.focus(), 400); }
+  }
   if (navigator.onLine && !DP.loaded[ph.phieu_id]) { DP.loaded[ph.phieu_id] = 1; refreshFromServer(ph); }
 }
 DP.loaded = {};

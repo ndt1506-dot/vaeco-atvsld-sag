@@ -548,6 +548,7 @@ em.hl { font-style: normal; color: var(--fail); font-weight: 700; }
 .sub-banner { display: flex; flex-direction: column; gap: 2px; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
 .sub-banner.ok { background: var(--pass-bg); color: var(--pass); }
 .sub-banner.bad { background: var(--fail-bg); color: var(--fail); }
+.sub-banner.info { background: var(--brand-soft); color: var(--brand); }
 .sub-banner span { color: var(--ink-2); font-size: 13px; }
 .ck-table { background: #fff; border-radius: var(--radius); border: 1px solid #DCE6EC; overflow: hidden; margin-bottom: 12px; }
 .ckt-head { display: none; }

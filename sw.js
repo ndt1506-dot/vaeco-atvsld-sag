@@ -1,8 +1,8 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-atvsld-sag-v2.0.1';
+const VERSION = 'vaeco-atvsld-sag-v2.0.2';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/config.js', './js/db.js', './js/core.js', './js/photo.js', './js/push.js', './js/info.js', './js/deploy.js', './js/assign.js', './js/reports.js', './js/admin.js', './js/main.js',
+  './js/config.js', './js/db.js', './js/core.js', './js/photo.js', './js/push.js', './js/info.js', './js/deploy.js', './js/assign.js', './js/reports.js', './js/admin.js', './js/quick.js', './js/main.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
 ];
 self.addEventListener('install', (e) => {

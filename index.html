@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'">
-<meta name="description" content="Kiểm tra ATVSLĐ và SAG trong ca bảo dưỡng – VAECO HAN. Chạy offline, đồng bộ Google Sheets.">
+<meta name="description" content="Check list SAG &amp; ATVSLĐ hằng ngày – VAECO HAN. Phân công, triển khai, tra cứu, thống kê. Chạy offline.">
 <meta name="theme-color" content="#00566E">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -37,7 +37,7 @@
       <label class="field hidden" id="apiField"><span>Địa chỉ máy chủ (URL Apps Script …/exec)</span>
         <input id="loginApi" class="input" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
       <button class="btn primary lg block" id="loginBtn" type="submit">Đăng nhập</button>
-      <p class="auth-help">Quên mật khẩu? Liên hệ quản trị U1 của đơn vị để đặt lại mật khẩu.</p>
+      <p class="auth-help">Quên mật khẩu? Liên hệ đội trưởng / đầu mối (P2) hoặc quản lý trung tâm (P1) để đặt lại mật khẩu về 123456.</p>
     </form>
   </div>
 </section>
@@ -67,7 +67,7 @@
   <header class="topbar">
     <div class="tb-brand">
       <div class="wordmark small"><span class="wm-shield" aria-hidden="true"></span>VAECO</div>
-      <div class="tb-title"><span class="tb-kicker">Kiểm tra ATVSLĐ &amp; SAG</span><span class="tb-name">An toàn bảo dưỡng</span></div>
+      <div class="tb-title"><span class="tb-kicker">Kiểm tra ATVSLĐ &amp; SAG</span><span class="tb-name" id="tbTeam">An toàn bảo dưỡng</span></div>
     </div>
     <div class="tb-actions">
       <span id="netBadge" class="net"></span>
@@ -82,11 +82,11 @@
   <div class="layout">
     <nav id="sideNav" class="sidenav" aria-label="Điều hướng"></nav>
     <main id="main">
-      <section id="view-check" class="view" aria-label="Kiểm tra"></section>
+      <section id="view-info" class="view" aria-label="Thông tin chung"></section>
       <section id="view-assign" class="view" aria-label="Phân công"></section>
-      <section id="view-findings" class="view" aria-label="Phát hiện"></section>
+      <section id="view-deploy" class="view" aria-label="Triển khai"></section>
       <section id="view-lookup" class="view" aria-label="Tra cứu"></section>
-      <section id="view-overview" class="view" aria-label="Tổng quan"></section>
+      <section id="view-stats" class="view" aria-label="Thống kê"></section>
       <section id="view-admin" class="view" aria-label="Quản trị"></section>
       <section id="view-account" class="view" aria-label="Tài khoản"></section>
     </main>
@@ -126,10 +126,12 @@
 <script src="js/db.js"></script>
 <script src="js/core.js"></script>
 <script src="js/photo.js"></script>
-<script src="js/check.js"></script>
-<script src="js/manage.js"></script>
-<script src="js/reports.js"></script>
 <script src="js/push.js"></script>
+<script src="js/info.js"></script>
+<script src="js/deploy.js"></script>
+<script src="js/assign.js"></script>
+<script src="js/reports.js"></script>
+<script src="js/admin.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

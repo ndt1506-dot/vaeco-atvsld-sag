@@ -1,37 +1,40 @@
-# VAECO HAN – Kiểm tra ATVSLĐ & SAG (PWA) · v1.3
+# VAECO HAN – Check list SAG & ATVSLĐ hằng ngày (PWA) · v2.0
 
-Ứng dụng web cài được như app (PWA) để chấm checklist ATVSLĐ và SAG trong ca bảo dưỡng, chạy được khi mất mạng, đồng bộ về Google Sheets / Google Drive qua Google Apps Script.
+Ứng dụng web cài được như app (PWA): phân công và triển khai check list **SAG** và **ATVSLĐ** hằng ngày theo đội, chạy được khi mất mạng, đồng bộ về Google Sheets / Google Drive qua Google Apps Script. Bản v2 xây trên dữ liệu **Đội 5** (lịch làm việc tháng 12/2026); các đội khác để trống, thêm sau.
 
-## Tính năng
+## Chức năng
 
-| Nhóm | Nội dung |
+| Mục | Nội dung |
 |---|---|
-| Đăng nhập | VAECO ID + mật khẩu. Mật khẩu mặc định `123456` (hằng `DEFAULT_PASSWORD` trong Code.gs), không bắt buộc đổi. Tự đổi mật khẩu trong **Tài khoản**. Sai 5 lần khóa 15 phút. Phiên đăng nhập dùng offline tối đa 30 ngày. |
-| Phân quyền | **U1** quản trị: thêm người dùng, cấp lại mật khẩu U2/U3, mở khóa, sửa dữ liệu, xem nhật ký. **U2** quản lý dữ liệu: phân công ca, sửa checklist/zone/ca/thiết bị, xử lý mọi phát hiện, mở lại ca đã nộp. **U3** chỉ chấm checklist được phân công và báo cáo phát hiện. Máy chủ kiểm tra quyền ở mọi lệnh. |
-| Phân công | Đội, Zone/Tổ, ngày, ca, tàu bay/shop; có ATVSV (một người kiêm nhiệm) / hai người riêng / khuyết ATVSV (PVBD phụ trách ATVSLĐ, KTV phụ trách SAG); cấp dự phòng; sao chép từ ngày trước. |
-| Kiểm tra | Hồ sơ ca gồm 2 checklist **SAG** và **ATVSLĐ**, 4 giai đoạn (Đầu ca, Trong ca, Cuối ca, Phát sinh). Pass/NIL lưu ngay; Fail mở form phát hiện. Nút "Không có kế hoạch công việc trong ngày". Nộp kết quả khi chấm đủ. Chạy offline. |
-| Phát hiện | Tiêu đề, mô tả, vị trí, mức rủi ro, tối đa 2 ảnh, Form 2101, NLĐ liên quan, yêu cầu ngừng việc, biện pháp khắc phục, người xử lý, trạng thái Đang mở / Đang xử lý / Đã đóng. |
-| Ảnh | Nén tại máy về **≤ 60 KB** (cạnh dài ≤ 1024 px; WebP trên Android, JPEG trên iPhone). Lưu Google Drive, Sheet chỉ lưu link. Ghi lại kích thước gốc; trình xem toàn màn hình, chụm 2 ngón để phóng to, nút **Kích thước gốc**. |
-| Tra cứu | Theo ngày, đội, Zone, ca, tàu bay, VAECO ID; xem chi tiết từng mục; mở lại checklist của ca. |
-| Tổng quan (U1/U2) | Số ca, ca đã nộp, Fail, phát hiện mở/đóng, tỷ lệ tuân thủ, tỷ lệ đóng lỗi, ngừng việc, tiến độ theo Zone, phân bố theo rủi ro và HIRA. Xuất 3 file CSV: Tổng hợp ca, Chi tiết checklist, Danh sách phát hiện. |
-| Tự động | Email cảnh báo thiết bị YCNN sắp hết hạn kiểm định (7:00 hằng ngày). Báo cáo tháng (dữ liệu Form 2100) ngày 1 hằng tháng. Mỗi năm một file dữ liệu riêng; ngày 15/01 tự đóng gói năm cũ vào Drive `Luu_tru/Nam_<năm>` (file dữ liệu chỉ đọc kèm phân công, nhật ký, báo cáo tháng, tổng kết năm và thư mục ảnh của năm). |
+| Thông tin chung | Lọc theo ngày, đội; 4 cột (−3, −2, −1 ngày, hôm nay). Mỗi thẻ là 1 người được phân công: xanh *All good*, đỏ *Finding* (kèm giờ phát hiện), vàng *Đang làm*, xám *Chưa làm*. Bấm thẻ xem chi tiết phiếu, ảnh finding, đóng finding, mở lại phiếu. |
+| Phân công (P1/P2) | Chọn ngày → cả tuần Thứ 2 → Chủ nhật. Mỗi ngày 2 khối SAG / ATVSLĐ, nút **+** chỉ hiện người đi làm hôm đó (đọc trực tiếp bảng chấm công), ưu tiên tổ trực zone (Z128 T2+CN, Z34 T3+T4, Z567 T5+T6, AVI T7). **Lưu** theo từng ngày; người được giao nhận thông báo đẩy. |
+| Triển khai | Người được phân công mở thẳng check list hôm nay. SAG tick NIL/FINDING 2 buổi sáng – chiều; ATVSLĐ 1 lần, có phần *Nhiệm vụ phát sinh / định kỳ*. FINDING bắt buộc mô tả, tối đa 2 ảnh (nén ≤ 60 KB). Nộp phiếu, Copy báo cáo Zalo, In / PDF A4 ngang. Chạy offline. P1/P2 có thêm mục theo dõi triển khai. |
+| Tra cứu | Theo khoảng ngày, đội, tổ/zone, nhánh, trạng thái, người kiểm tra; xuất CSV. |
+| Thống kê | Phiếu, tỉ lệ nộp, tỉ lệ NIL FINDING, finding mở/đã khắc phục; theo ngày, tổ, hạng mục, người; xuất CSV phiếu / finding / kết quả từng mục. |
+| Quản trị (P1/P2) | **Người dùng** (P1 đổi P2/P3 thành P2 hoặc P1, không tự đổi mình; P2 nâng P3 lên P2 trong đội; cập nhật người dùng từ lịch làm việc), **Hạng mục** check list, **Lịch làm việc** (link bảng chấm công từng tháng), **Nhật ký** (P1). |
+| Tài khoản | Thông tin, thông báo đẩy, đồng bộ, cài app; đổi mật khẩu nằm sau nút **Đổi mật khẩu**. |
+
+Quyền: **P1** Ban giám đốc / quản lý trung tâm – mọi đội. **P2** đội trưởng, đội phó, đầu mối – đội mình. **P3** thành viên – điền check list khi được phân công, xem thông tin đội mình.
 
 ## Cấu trúc
 
 ```
 index.html, styles.css, manifest.webmanifest, sw.js, icons/
-js/config.js     ← API_URL của Apps Script
-js/db.js         IndexedDB (dữ liệu trên máy)
-js/core.js       API, đăng nhập, điều hướng theo vai trò, đồng bộ, tài khoản
-js/photo.js      nén ảnh, trình xem ảnh
-js/check.js      danh sách ca, hồ sơ ca, form phát hiện
-js/manage.js     phân công, quản trị người dùng/dữ liệu/nhật ký
-js/reports.js    phát hiện, tra cứu, tổng quan, CSV
-apps-script/     Code.gs + appsscript.json (máy chủ)
+js/config.js   API_URL của Apps Script
+js/db.js       IndexedDB (phiếu, kết quả, ảnh chờ gửi)
+js/core.js     API, đăng nhập, điều hướng P1/P2/P3, đồng bộ, tài khoản
+js/photo.js    nén ảnh, trình xem ảnh
+js/push.js     thông báo đẩy
+js/info.js     Thông tin chung + chi tiết phiếu
+js/deploy.js   Triển khai (check list)
+js/assign.js   Phân công theo tuần
+js/reports.js  Tra cứu, Thống kê, CSV
+js/admin.js    Quản trị
+apps-script/   Code.gs + appsscript.json (máy chủ)
 ```
 
-Repo này **không chứa danh sách nhân sự hay mật khẩu**. Dữ liệu nằm trong Google Sheet riêng của chủ sở hữu.
+Repo này **không chứa danh sách nhân sự, ID Google Sheet hay mật khẩu**: `Code.gs` để trống ID (`__CONFIG_SPREADSHEET_ID__`, `__ROSTER_D5_ID__`), ID thật chỉ điền trên máy chủ Apps Script.
 
 ## Triển khai
 
-Xem [TRIEN_KHAI.md](TRIEN_KHAI.md).
+Xem [TRIEN_KHAI.md](TRIEN_KHAI.md). Nâng cấp từ v1: dán Code.gs mới, chạy hàm `nangCapV2` (giữ bảng người dùng cũ ở tab `USERS_CU_v1`), triển khai phiên bản mới giữ nguyên URL.

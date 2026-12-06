@@ -1,0 +1,150 @@
+/* THÔNG TIN CHUNG: bảng 4 ngày (-3, -2, -1, hôm nay) theo đội + thẻ phiếu dùng chung + chi tiết phiếu */
+'use strict';
+
+const INFO = { date: null, team: null, data: null };
+
+RENDER.info = async function () {
+  INFO.date = INFO.date || ymd();
+  INFO.team = INFO.team || (isP1() ? 'ALL' : S.user.team);
+  const v = $('#view-info');
+  v.innerHTML = `
+    <div class="page-head"><div><h1>Thông tin chung</h1><p class="muted small">Tình hình kiểm tra SAG & ATVSLĐ 4 ngày gần nhất</p></div>
+      <button class="btn outline small" id="infoReload" type="button">Làm mới</button></div>
+    <div id="pushBanner"></div>
+    <div class="card filters">
+      <label class="field"><span>Ngày</span><input class="input" type="date" id="infoDate" value="${INFO.date}" max="${addDays(ymd(), 30)}"></label>
+      <label class="field"><span>Đội</span>${teamSelect('infoTeam', INFO.team)}</label>
+      <div class="legend small"><span class="lg st-good">All good</span><span class="lg st-finding">Finding</span><span class="lg st-doing">Đang làm</span><span class="lg st-todo">Chưa làm</span></div>
+    </div>
+    <div id="infoBoard" class="board"><p class="muted">Đang tải…</p></div>`;
+  $('#infoDate').addEventListener('change', (e) => { INFO.date = e.target.value || ymd(); loadBoard(); });
+  if (isP1()) $('#infoTeam').addEventListener('change', (e) => { INFO.team = e.target.value; loadBoard(); });
+  $('#infoReload').addEventListener('click', loadBoard);
+  renderPushBanner();
+  loadBoard();
+};
+
+async function loadBoard() {
+  const box = $('#infoBoard');
+  if (!box) return;
+  const key = 'board_' + INFO.team + '_' + INFO.date;
+  let j = null;
+  try {
+    j = await api('board', { date: INFO.date, days: 4, team: INFO.team });
+    DB.put('cache', { key, data: j, t: Date.now() }).catch(() => {});
+  } catch (e) {
+    const c = await DB.get('cache', key);
+    if (c) { j = c.data; j.offline_at = c.t; } else { box.innerHTML = `<div class="empty"><b>${e.kind === 'OFFLINE' ? 'Đang offline' : 'Không tải được'}</b><p class="muted small">${esc(e.message)}</p></div>`; return; }
+  }
+  INFO.data = j;
+  const today = ymd();
+  box.innerHTML = (j.offline_at ? `<p class="small warn-text">Đang offline – hiển thị dữ liệu lúc ${fmtTime(new Date(j.offline_at).toISOString())}</p>` : '')
+    + `<div class="board-cols">${j.days.map((d) => {
+      const fin = d.cards.filter((c) => c.state === 'finding').length;
+      const good = d.cards.filter((c) => c.state === 'good').length;
+      return `<section class="bcol ${d.date === today ? 'today' : ''}">
+        <header><b>${d.date === today ? 'Hôm nay' : DOW_S[d.dow]}</b><span>${fmtDM(d.date)}</span>
+          ${d.zone ? `<span class="zone-mini">SAG ${esc(zoneLabel(d.zone))}</span>` : ''}</header>
+        <div class="bcol-sum small">${d.cards.length ? `${d.cards.length} phiếu · <span class="ok-text">${good} good</span>${fin ? ` · <span class="bad">${fin} finding</span>` : ''}` : 'Chưa phân công'}</div>
+        <div class="bcol-list">${d.cards.map(boardCard).join('')}</div></section>`;
+    }).join('')}</div>`;
+  const bc = $('.board-cols', box);
+  if (bc) bc.scrollLeft = bc.scrollWidth; // điện thoại: mở sẵn cột Hôm nay
+  bindBoardCards(box);
+}
+
+/** Thẻ 1 phiếu (người được phân công) */
+function boardCard(a) {
+  const st = STATE[a.state] || STATE.todo;
+  const showTeam = isP1() && (INFO.team === 'ALL' || (typeof DP !== 'undefined' && DP.mon.team === 'ALL'));
+  const time = a.state === 'finding' && a.first_finding_at ? fmtHM(a.first_finding_at) : a.submitted_at ? fmtHM(a.submitted_at) : '';
+  return `<button class="pcard ${st.cls}" data-asg="${esc(a.asg_id)}" type="button">
+    <div class="pc-top"><span class="tag ${a.branch === 'SAG' ? 'sag' : 'atv'}">${BR[a.branch]}</span>
+      ${a.zone ? `<span class="small">${esc(zoneLabel(a.zone))}</span>` : a.to ? `<span class="small">Tổ ${esc(a.to)}</span>` : ''}
+      ${showTeam ? `<span class="small muted">${esc(teamName(a.team))}</span>` : ''}
+      ${time ? `<span class="pc-time">${time}</span>` : ''}</div>
+    <div class="pc-name">${esc(a.full_name)}</div>
+    <div class="pc-state">${esc(stateText(a))}</div></button>`;
+}
+function bindBoardCards(root) {
+  $$('[data-asg]', root).forEach((b) => b.addEventListener('click', () => openPhieuSheet(b.dataset.asg)));
+}
+
+/** Chi tiết 1 phiếu: kết quả từng mục, finding + ảnh, khắc phục, mở lại phiếu */
+async function openPhieuSheet(pid) {
+  openSheet({ title: 'Phiếu kiểm tra', meta: 'Đang tải…', body: '<p class="muted">Đang tải…</p>', wide: true });
+  let j;
+  try { j = await api('phieuDetail', { phieu_id: pid }); } catch (e) { $('#sheetBody').innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const a = j.assignment;
+  const items = itemsOf(a.branch, a.team);
+  const sess = a.branch === 'SAG' ? ['S', 'C'] : ['X'];
+  const R = {};
+  (j.records || []).forEach((r) => { R[r.item_id + '_' + (r.buoi || 'X')] = r; });
+  const F = {};
+  (j.findings || []).forEach((f) => { F[f.record_id] = f; });
+  const extraIds = uniq((j.records || []).map((r) => r.item_id)).filter((id) => !items.some((i) => i.item_id === id));
+  const allItems = items.concat(extraIds.map((id) => { const r = j.records.find((x) => x.item_id === id); return { item_id: id, stt: '', group: r.item_group, content: '', section: 'daily' }; }));
+  const isMine = S.user.vaeco_id === a.vaeco_id;
+  const canMgr = isP1() || (S.user.role === 'P2' && S.user.team === a.team);
+  const cell = (it, b) => {
+    const r = R[it.item_id + '_' + b];
+    const s = r ? r.status : '';
+    return `<td class="${s === 'FINDING' ? 'c-f' : s === 'NIL' ? 'c-n' : 'c-e'}">${s === 'FINDING' ? 'FINDING' : s === 'NIL' ? 'NIL' : '–'}</td>`;
+  };
+  const finHtml = (j.findings || []).map((f) => {
+    const can = canMgr || f.reported_by === S.user.vaeco_id;
+    const photos = [1, 2].filter((n) => f['photo' + n + '_id']).map((n) => ({ slot: n, file_id: f['photo' + n + '_id'], info: parseInfo(f['photo' + n + '_info']) }));
+    return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}" data-fid="${esc(f.finding_id)}">
+      <div class="fc-h"><b>${esc(f.item_group || f.item_id)}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${f.buoi === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
+        <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span>
+        <span class="muted small">${fmtTime(f.reported_at)}</span></div>
+      <p>${esc(f.note || '(không mô tả)')}</p>
+      ${photos.length ? `<div class="thumbs">${photos.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh finding">`).join('')}</div>` : ''}
+      ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)} · ${esc(userName(f.closed_by))}` : ''}</p>` : ''}
+      ${can ? `<div class="row-btns">${f.fix_status === 'CLOSED' ? '<button class="btn ghost small" data-fx="OPEN" type="button">Mở lại finding</button>'
+        : '<input class="input fx-note" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)"><button class="btn primary small" data-fx="CLOSED" type="button">Đã khắc phục</button>'}</div>` : ''}
+    </div>`;
+  }).join('');
+  $('#sheetTitle').textContent = `${BR[a.branch]} · ${a.full_name}`;
+  $('#sheetMeta').textContent = `${DOW[isoDow(a.shift_date)]} ${fmtDate(a.shift_date)} · ${teamName(a.team)}${a.zone ? ' · ' + zoneLabel(a.zone) : a.to ? ' · Tổ ' + a.to : ''}`;
+  $('#sheetBody').innerHTML = `
+    <div class="kv">
+      <div><span>Trạng thái</span><b class="${a.state === 'finding' ? 'bad' : a.state === 'good' ? 'ok-text' : ''}">${esc(stateText(a))}</b></div>
+      <div><span>Tiến độ</span><b>${a.done}/${a.total || '?'}</b></div>
+      <div><span>Nộp lúc</span><b>${a.submitted_at ? fmtTime(a.submitted_at) : '—'}</b></div>
+      <div><span>Ca làm</span><b>${esc(a.work_code || '—')}</b></div>
+    </div>
+    ${a.co && a.co.length ? `<p class="small">Cùng kiểm tra: ${a.co.map((x) => esc(x.full_name)).join(', ')}</p>` : ''}
+    ${finHtml ? `<h3>Finding</h3>${finHtml}` : ''}
+    <h3>Kết quả từng mục</h3>
+    <div class="tbl-wrap"><table class="tbl res-tbl"><thead><tr><th>#</th><th>Hạng mục</th>${sess.map((b) => `<th>${b === 'S' ? 'Sáng' : b === 'C' ? 'Chiều' : 'Kết quả'}</th>`).join('')}</tr></thead>
+      <tbody>${allItems.map((it) => `<tr><td>${it.stt || ''}</td><td>${esc(it.group)}${it.section === 'extra' ? ' <span class="muted small">(phát sinh)</span>' : ''}</td>${sess.map((b) => cell(it, b)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  $('#sheetFoot').innerHTML = [
+    isMine ? '<button class="btn primary" id="psOpen" type="button">Mở checklist</button>' : '',
+    canMgr && a.status === 'submitted' ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu cho sửa</button>' : '',
+    '<button class="btn ghost" data-close-s="1" type="button">Đóng</button>',
+  ].join('');
+  $('#sheetFoot').classList.remove('hidden');
+  hydrateThumbs($('#sheetBody'));
+  $$('#sheetBody img[data-ph]').forEach((img) => img.addEventListener('click', () => openViewer(JSON.parse(img.dataset.ph))));
+  $('#sheetFoot [data-close-s]').addEventListener('click', closeSheet);
+  const op = $('#psOpen');
+  if (op) op.addEventListener('click', () => { closeSheet(); openDeployDate(a.shift_date, a.branch); });
+  const ro = $('#psReopen');
+  if (ro) ro.addEventListener('click', async () => {
+    try { await api('reopenPhieu', { phieu_id: pid }); toast('Đã mở lại – người kiểm tra sửa được phiếu', 'ok'); openPhieuSheet(pid); refreshAfterChange(); } catch (e) { toast(e.message, 'err'); }
+  });
+  $$('#sheetBody [data-fx]').forEach((b) => b.addEventListener('click', async () => {
+    const fid = b.closest('[data-fid]').dataset.fid;
+    const ni = b.parentElement.querySelector('.fx-note');
+    const note = ni ? ni.value.trim() : undefined;
+    b.disabled = true;
+    try { await api('updateFinding', { finding_id: fid, fix_status: b.dataset.fx, fix_note: note }); toast(b.dataset.fx === 'CLOSED' ? 'Đã đóng finding' : 'Đã mở lại finding', 'ok'); openPhieuSheet(pid); refreshAfterChange(); }
+    catch (e) { b.disabled = false; toast(e.message, 'err'); }
+  }));
+}
+function refreshAfterChange() {
+  if (S.view === 'info') loadBoard();
+  else if (S.view === 'deploy' && !S.dep.date && typeof renderMonitor === 'function') renderMonitor();
+  else if (S.view === 'lookup' && typeof runLookup === 'function') runLookup();
+}

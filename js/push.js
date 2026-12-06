@@ -92,7 +92,7 @@ async function renderPushCard(box) {
   });
 }
 
-/** Dải nhắc bật thông báo trên màn Kiểm tra (ẩn khi đã bật hoặc đã đóng). */
+/** Dải nhắc bật thông báo trên màn Thông tin chung / Triển khai (ẩn khi đã bật hoặc đã đóng). */
 async function renderPushBanner() {
   const el = $('#pushBanner');
   if (!el) return;
@@ -113,8 +113,8 @@ async function renderPushBanner() {
 /** Mở app từ thông báo: ?date=YYYY-MM-DD → xem ca ngày đó. */
 function openDateFromPush(d) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return;
-  if (typeof C !== 'undefined') { C.homeDate = d; S.hoso = null; DB.kvSet('open_hoso', null).catch(() => {}); }
-  if (S.token) go('check');
+  S.dep.date = d; S.dep.auto = false;
+  if (S.token && S.user) go('deploy');
 }
 
 /** Mở app (sau đăng nhập): hỏi bật thông báo ngay. Nút trong hộp là thao tác của người dùng nên trình duyệt (kể cả iPhone) cho phép hiện hộp xin quyền.

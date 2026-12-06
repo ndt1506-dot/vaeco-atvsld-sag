@@ -1,13 +1,12 @@
 /* IndexedDB – dữ liệu trên máy (chạy được khi mất mạng)
- *  kv       : phiên đăng nhập, danh mục (master), cài đặt máy
- *  hosos    : hồ sơ ca đang làm trên máy
- *  records  : kết quả từng mục (Pass/Fail/NIL)
- *  findings : phát hiện + ảnh đã nén chờ gửi
- *  cache    : ảnh tải từ máy chủ để xem lại
+ *  kv      : phiên đăng nhập, danh mục, cài đặt máy, bản đệm màn hình
+ *  phieus  : phiếu checklist của mình (theo phân công)
+ *  records : kết quả từng mục / từng buổi (NIL / FINDING) + ảnh finding đã nén chờ gửi
+ *  cache   : ảnh tải từ máy chủ để xem lại
  */
 (function () {
   'use strict';
-  const NAME = 'vaeco_atvsld_sag';
+  const NAME = 'vaeco_sag_atvsld_v2';
   const VER = 1;
   let dbp = null;
 
@@ -18,14 +17,10 @@
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'key' });
-        if (!db.objectStoreNames.contains('hosos')) db.createObjectStore('hosos', { keyPath: 'hoso_id' });
+        if (!db.objectStoreNames.contains('phieus')) db.createObjectStore('phieus', { keyPath: 'phieu_id' });
         if (!db.objectStoreNames.contains('records')) {
           const s = db.createObjectStore('records', { keyPath: 'record_id' });
-          s.createIndex('hoso', 'hoso_id');
-        }
-        if (!db.objectStoreNames.contains('findings')) {
-          const s = db.createObjectStore('findings', { keyPath: 'finding_id' });
-          s.createIndex('hoso', 'hoso_id');
+          s.createIndex('phieu', 'phieu_id');
         }
         if (!db.objectStoreNames.contains('cache')) db.createObjectStore('cache', { keyPath: 'key' });
       };

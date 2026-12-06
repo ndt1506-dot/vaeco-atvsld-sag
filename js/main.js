@@ -6,14 +6,7 @@ async function enterApp(fresh) {
   renderNet();
   renderNav();
   await refreshCounts();
-  if (!S.hoso) {
-    const open = await DB.kvGet('open_hoso');
-    if (open) {
-      const h = await DB.get('hosos', open);
-      if (h) { S.hoso = h; await loadHosoData(); const ps = partsOf(h); S.part = ps.find((p) => ownsPart(h, p)) || ps[0]; }
-    }
-  }
-  go(S.view && S.view !== 'account' ? S.view : 'check');
+  go(S.dep.date && !S.dep.auto ? 'deploy' : defaultView());
   if (navigator.onLine) {
     await pullMaster(false);
     syncNow(false);

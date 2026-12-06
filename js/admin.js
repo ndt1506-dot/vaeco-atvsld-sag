@@ -1,17 +1,17 @@
-/* QUẢN TRỊ (P1/P2): Người dùng · Hạng mục · Lịch làm việc · Nhật ký (P1) */
+/* QUẢN TRỊ (P1/P2): Người dùng · Hạng mục */
 'use strict';
 
 const AD = { tab: 'users', users: null, q: '', role: '', team: '', br: 'SAG', month: null };
 
 RENDER.admin = function () {
-  const tabs = [['users', 'Người dùng'], ['items', 'Hạng mục'], ['roster', 'Lịch làm việc']].concat(isP1() ? [['log', 'Nhật ký']] : []);
+  const tabs = [['users', 'Người dùng'], ['items', 'Hạng mục']];
   if (!tabs.some((t) => t[0] === AD.tab)) AD.tab = 'users';
   $('#view-admin').innerHTML = `
     <div class="page-head"><div><h1>Quản trị</h1><p class="muted small">${isP1() ? 'P1 – quản trị toàn trung tâm' : 'P2 – quản trị ' + esc(teamName(S.user.team))}</p></div></div>
     <div class="seg big" role="tablist">${tabs.map(([k, l]) => `<button class="${AD.tab === k ? 'on' : ''}" data-tab="${k}" role="tab" type="button">${l}</button>`).join('')}</div>
     <div id="adBody"></div>`;
   $$('#view-admin [data-tab]').forEach((b) => b.addEventListener('click', () => { AD.tab = b.dataset.tab; RENDER.admin(); }));
-  ({ users: adUsers, items: adItems, roster: adRoster, log: adLog })[AD.tab]();
+  ({ users: adUsers, items: adItems })[AD.tab]();
 };
 
 /* ================= NGƯỜI DÙNG ================= */
@@ -201,50 +201,4 @@ function itemForm(it) {
   if (sv) sv.addEventListener('click', () => send(true));
   const off = $('#ifOff');
   if (off) off.addEventListener('click', async () => { if (await confirmBox('Ẩn hạng mục này khỏi checklist? Kết quả cũ vẫn giữ.', 'Ẩn', true)) send(false); });
-}
-
-/* ================= LỊCH LÀM VIỆC ================= */
-async function adRoster() {
-  const box = $('#adBody');
-  box.innerHTML = '<p class="muted">Đang tải…</p>';
-  let rows;
-  try { rows = (await api('listRosters')).rosters; } catch (e) { box.innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; return; }
-  const next = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1); return ymd(d).slice(0, 7); })();
-  box.innerHTML = `
-    <div class="card">
-      <h3>Nguồn bảng chấm công theo tháng</h3>
-      <p class="small muted">App đọc trực tiếp Google Sheet bảng chấm công (dòng tiêu đề "Mã VAECO", cột tổ, cột ngày 01–31) để biết ai đi làm từng ngày. Tài khoản Google chạy máy chủ cần có quyền xem file.</p>
-      ${tbl(['Đội', 'Tháng', 'Tab', 'Cập nhật', ''], rows.map((r) => [esc(teamName(r.team)), `${r.month.slice(5)}/${r.month.slice(0, 4)}`, esc(r.sheet_name), r.updated_at ? fmtTime(r.updated_at) : '—', `<a href="${esc(r.url)}" target="_blank" rel="noopener">Mở sheet</a>`]))}
-    </div>
-    <form class="card" id="roForm">
-      <h3>Thêm / thay lịch tháng</h3>
-      <div class="grid2">
-        ${isP1() ? `<label class="field"><span>Đội</span><select class="input" id="roTeam">${(S.master.teams || []).filter((t) => t.sag || t.atvsld).map((t) => `<option value="${esc(t.code)}" ${t.code === (S.user.team === t.code ? t.code : 'Đội 5') ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
-        <label class="field"><span>Tháng</span><input class="input" type="month" id="roMonth" value="${next}"></label>
-        <label class="field span2"><span>Link Google Sheet</span><input class="input" id="roLink" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
-        <label class="field"><span>Tên tab</span><input class="input" id="roTab" value="Bảng chấm công"></label>
-      </div>
-      <button class="btn primary" type="submit">Lưu & đọc thử</button>
-      <div id="roRes"></div>
-    </form>`;
-  $('#roForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const b = $('#roForm button[type=submit]'); b.disabled = true;
-    try {
-      const j = await api('saveRoster', { team: isP1() ? $('#roTeam').value : S.user.team, month: $('#roMonth').value, link: $('#roLink').value.trim(), sheet_name: $('#roTab').value.trim() });
-      if (j.test.ok) { toast(`Đọc được ${j.test.people} người, ${j.test.days} ngày`, 'ok'); adRoster(); }
-      else { $('#roRes').innerHTML = `<p class="bad">Đã lưu nhưng chưa đọc được: ${esc(j.test.error)}</p>`; b.disabled = false; }
-    } catch (err) { toast(err.message, 'err'); b.disabled = false; }
-  });
-}
-
-/* ================= NHẬT KÝ (P1) ================= */
-async function adLog() {
-  const box = $('#adBody');
-  box.innerHTML = '<p class="muted">Đang tải…</p>';
-  try {
-    const j = await api('auditLog');
-    box.innerHTML = `<div class="card"><h3>300 thao tác gần nhất</h3>${tbl(['Thời gian', 'Người', 'Thao tác', 'Đối tượng', 'Chi tiết'],
-      j.rows.map((r) => [fmtTime(r.time), `${esc(r.actor)} <small class="muted">${esc(r.role)}</small>`, esc(r.action), esc(r.target), `<small>${esc(String(r.detail || '').slice(0, 200))}</small>`]))}</div>`;
-  } catch (e) { box.innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; }
 }

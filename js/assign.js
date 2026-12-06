@@ -88,7 +88,7 @@ function renderWeekInfo() {
     <span><b>${esc(t.name || w.team)}</b> · Tuần ${fmtDM(w.monday)} – ${fmtDM(addDays(w.monday, 6))}</span>
     ${t.sag ? `<span>Lịch trực SAG: ${(S.master.zones || []).map((z) => `${esc(zoneLabel(z.to))} (${z.days.map((d) => DOW_S[d]).join(', ')})`).join(' · ')}</span>` : ''}
     ${rs.filter(([, r]) => r.ok).map(([m, r]) => `<span class="ok-text">✓ Lịch làm việc ${m.slice(5)}/${m.slice(0, 4)}: ${r.people} người</span>`).join('')}
-    ${bad.map(([m, r]) => `<span class="warn-text">⚠ Chưa có lịch làm việc ${m.slice(5)}/${m.slice(0, 4)} – chọn từ toàn bộ nhân sự của đội. ${esc(r.error || '')}</span>`).join('')}
+    ${bad.map(([m]) => `<span class="warn-text">⚠ Chưa có lịch làm việc ${m.slice(5)}/${m.slice(0, 4)} – chọn từ toàn bộ nhân sự của đội</span>`).join('')}
   </div>`;
 }
 

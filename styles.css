@@ -672,3 +672,7 @@ em.hl { font-style: normal; color: var(--fail); font-weight: 700; }
 .qc-photo img { max-width: 100%; max-height: 46vh; object-fit: contain; display: block; }
 select.input.err { border-color: var(--fail); box-shadow: 0 0 0 3px rgba(200, 55, 45, .15); }
 @media print { .cam-fab { display: none !important; } }
+.qf-list { display: grid; gap: 8px; }
+.qf-row { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid #E4ECF1; border-left: 5px solid var(--fail); border-radius: 12px; padding: 10px 12px; }
+.qf-row .thumb { width: 64px; height: 64px; flex: none; }
+.qf-row > div { display: grid; gap: 2px; }

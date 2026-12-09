@@ -1,18 +1,19 @@
 {
-  "name": "VAECO | Kiểm tra ATVSLĐ & SAG",
-  "short_name": "ATVSLĐ SAG",
-  "description": "Kiểm tra ATVSLĐ và SAG trong ca bảo dưỡng – chạy offline, đồng bộ Google Sheets.",
+  "name": "VAECO | Check list SAG & ATVSLĐ",
+  "short_name": "SAG ATVSLĐ",
+  "description": "Check list SAG & ATVSLĐ hằng ngày – VAECO HAN. Chạy offline, đồng bộ Google Sheets.",
   "lang": "vi",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#00566E",
-  "theme_color": "#00566E",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
   ]
 }

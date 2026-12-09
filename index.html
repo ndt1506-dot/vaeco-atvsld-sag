@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="Check list SAG &amp; ATVSLĐ hằng ngày – VAECO HAN. Phân công, triển khai, tra cứu, thống kê. Chạy offline.">
-<meta name="theme-color" content="#00566E">
+<meta name="theme-color" content="#FFFFFF">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="ATVSLĐ SAG">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="SAG ATVSLĐ">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+<link rel="alternate icon" type="image/png" href="icons/favicon-48.png">
 <link rel="stylesheet" href="styles.css">
-<title>VAECO | Kiểm tra ATVSLĐ &amp; SAG</title>
+<title>VAECO | SAG &amp; ATVSLĐ</title>
 </head>
 <body>
 
@@ -22,9 +23,8 @@
 <section id="loginScreen" class="auth hidden" aria-label="Đăng nhập">
   <div class="auth-card">
     <div class="auth-brand">
-      <div class="wordmark"><span class="wm-shield" aria-hidden="true"></span>VAECO</div>
-      <div class="auth-kicker">Kiểm tra ATVSLĐ &amp; SAG</div>
-      <h1>An toàn bảo dưỡng</h1>
+      <img class="logo-full" src="img/logo.svg" alt="VAECO – SAG &amp; ATVSLD" width="300" height="131">
+      <div class="auth-kicker">Check list hằng ngày</div>
       <p id="loginOrg" class="auth-org">Trung tâm Bảo dưỡng Nội trường Hà Nội</p>
     </div>
     <form id="loginForm" class="auth-form" novalidate>
@@ -46,7 +46,7 @@
 <section id="pwScreen" class="auth hidden" aria-label="Đổi mật khẩu">
   <div class="auth-card">
     <div class="auth-brand">
-      <div class="wordmark"><span class="wm-shield" aria-hidden="true"></span>VAECO</div>
+      <img class="logo-full" src="img/logo.svg" alt="VAECO – SAG &amp; ATVSLD" width="300" height="131">
       <h1>Đặt mật khẩu mới</h1>
       <p class="auth-org" id="pwWho"></p>
     </div>
@@ -66,8 +66,10 @@
 <div id="app" class="hidden">
   <header class="topbar">
     <div class="tb-brand">
-      <div class="wordmark small"><span class="wm-shield" aria-hidden="true"></span>VAECO</div>
-      <div class="tb-title"><span class="tb-kicker">Kiểm tra ATVSLĐ &amp; SAG</span><span class="tb-name" id="tbTeam">An toàn bảo dưỡng</span></div>
+      <img class="tb-logo" src="img/logo.svg" alt="VAECO – SAG &amp; ATVSLD" width="110" height="48">
+      <img class="tb-mark" src="img/logo-mark.svg" alt="VAECO" width="43" height="36">
+      <span class="tb-sep" aria-hidden="true"></span>
+      <div class="tb-title"><span class="tb-kicker">Check list SAG &amp; ATVSLĐ</span><span class="tb-name" id="tbTeam"></span></div>
     </div>
     <div class="tb-actions">
       <span id="netBadge" class="net"></span>

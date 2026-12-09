@@ -62,7 +62,7 @@ function lookupList() {
   const byDate = {};
   rows.forEach((r) => { (byDate[r.shift_date] = byDate[r.shift_date] || []).push(r); });
   return `<p class="small muted">${RP.lTotal} phiếu${RP.lTotal > rows.length ? ` (hiển thị ${rows.length})` : ''} · bấm vào phiếu để xem chi tiết</p>`
-    + Object.keys(byDate).sort().reverse().map((d) => `<h3 class="sec-title">${DOW[isoDow(d)]} ${fmtDate(d)}</h3><div class="mon-grid">${byDate[d].map(boardCard).join('')}</div>`).join('');
+    + Object.keys(byDate).sort().reverse().map((d) => `<h3 class="sec-title">${DOW[isoDow(d)]} ${fmtDate(d)}</h3><div class="mon-grid">${byDate[d].map((c) => boardCard(c, 'full')).join('')}</div>`).join('');
 }
 
 /* ================= THỐNG KÊ ================= */

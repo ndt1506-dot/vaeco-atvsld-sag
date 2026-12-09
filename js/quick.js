@@ -208,7 +208,7 @@ function openQuickFinding(f) {
   }));
 }
 function quickCard(f) {
-  const showTeam = isP1() && INFO.team === 'ALL';
+  const showTeam = false;
   return `<button class="pcard st-finding qcard" data-fq="${esc(f.finding_id)}" type="button">
     <div class="pc-top"><span class="tag ${f.branch === 'SAG' ? 'sag' : 'atv'}">${BR[f.branch] || f.branch}</span><span class="pill bad">Báo nhanh</span>
       ${showTeam ? `<span class="small muted">${esc(teamName(f.team))}</span>` : ''}<span class="pc-time">${fmtHM(f.reported_at)}</span></div>

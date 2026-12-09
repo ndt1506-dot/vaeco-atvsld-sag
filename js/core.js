@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '3.0.0-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -26,19 +26,26 @@ const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.get
 const isoDow = (s) => { const d = new Date(s + 'T12:00:00').getDay(); return d === 0 ? 7 : d; };
 const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const truthy = (v) => v === true || /^(true|1|x|yes|có|co)$/i.test(String(v ?? '').trim());
-const fmtDate = (s) => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return d ? `${d}/${m}/${y}` : s; };
+/** dd/mm/yy */
+const fmtDate = (s) => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return d ? `${d}/${m}/${y.slice(2)}` : s; };
 const fmtDM = (s) => { if (!s) return ''; const [, m, d] = String(s).slice(0, 10).split('-'); return `${d}/${m}`; };
-const fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return String(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
+const fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return String(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)}`; };
 const fmtHM = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const pct = (v) => (v === null || v === undefined || isNaN(v) ? '—' : `${Math.round(v * 1000) / 10}%`);
 const nowIso = () => new Date().toISOString();
 const uniq = (a) => [...new Set(a.filter((x) => x !== undefined && x !== null && x !== ''))];
 const isP1 = () => S.user && S.user.role === 'P1';
 const isMgr = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2');
-const zoneLabel = (to) => (to ? `Zone ${to}` : '');
-const zoneDays = (to) => { const z = (S.master.zones || []).find((x) => x.to === to); return z ? z.days.map((d) => DOW[d]).join(' & ') : ''; };
+/** Nhãn trực: máy chủ v3 trả sẵn 'Zone 128' / 'Tổ 2' */
+const zoneLabel = (to) => (!to ? '' : /^(Zone|Tổ)\s/.test(to) ? to : `Zone ${to}`);
+const zoneKey = (z) => String(z || '').replace(/^(Zone|Tổ)\s+/, '');
+const zoneDays = (to) => { const k = zoneKey(to); if (/^Tổ/.test(to || '')) return ''; const z = (S.master.zones || []).find((x) => x.to === k); return z ? z.days.map((d) => DOW[d]).join(' & ') : ''; };
+const TO_LIST = { zone: ['128', '34', '567', 'AVI'], to2: ['1', '2'], to7: ['1', '2', '3', '4', '5', '6', '7'], all: [] };
+/** Tổ trực theo quy tắc: Đội 5 theo zone; Đội khác tổ 1 (T2, T7, CN) / tổ 2 (T3–T6); SCCT tổ n (CN = tổ 1, T2 = tổ 2 …); PVBD không chia tổ */
+function dutyOf(rule, date) { const d = isoDow(date); if (rule === 'zone') return dutyZone(date); if (rule === 'to2') return d === 1 || d === 6 || d === 7 ? '1' : '2'; if (rule === 'to7') return d === 7 ? '1' : String(d + 1); return ''; }
+const dutyText = (rule, date) => { const k = dutyOf(rule, date); return !k ? '' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k; };
 const dutyZone = (date) => { const d = isoDow(date); const z = (S.master.zones || []).find((x) => x.days.includes(d)); return z ? z.to : ''; };
-const teamInfo = (code) => (S.master.teams || []).find((t) => t.code === code) || { code, name: code, sag: false, atvsld: false, to_list: [] };
+const teamInfo = (code) => (S.master.teams || []).find((t) => t.code === code) || { code, name: code, sag: false, atvsld: false, to_rule: 'all', to_list: [] };
 const teamName = (code) => teamInfo(code).name || code;
 const firstName = (n) => String(n || '?').trim().split(/\s+/).pop();
 
@@ -143,6 +150,7 @@ async function pullMaster(manual) {
     const j = await api('master', {});
     ['teams', 'zones', 'items', 'users', 'settings', 'my'].forEach((k) => { S.master[k] = j[k] || (k === 'settings' ? {} : []); });
     S.master.zones.sort((a, b) => Math.min(...a.days) - Math.min(...b.days));
+    S.master.teams.forEach((t) => { t.to_list = TO_LIST[t.to_rule] || []; });
     S.master.pulled_at = nowIso();
     S.pulledOnce = true;
     await DB.kvSet('master', S.master);

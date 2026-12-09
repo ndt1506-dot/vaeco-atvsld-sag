@@ -34,7 +34,7 @@ async function adUsers(reload) {
       </div>
       <div class="row-btns">
         <button class="btn primary" id="auAdd" type="button">＋ Thêm người dùng</button>
-        <button class="btn outline" id="auSync" type="button">Cập nhật từ lịch làm việc</button>
+        <button class="btn outline" id="auSync" type="button">Đọc lại bảng chấm công</button>
         <span class="small muted">${AD.users.length} tài khoản · P1 ${cnt('P1')} · P2 ${cnt('P2')} · P3 ${cnt('P3')}</span>
       </div>
       <p class="small muted">Quyền: P1 đổi được P2/P3 thành P2 hoặc P1 (không tự đổi mình). P2 nâng được P3 lên P2 trong đội. Mật khẩu mặc định khi tạo / đặt lại: <b>123456</b>.</p>
@@ -114,29 +114,24 @@ function userForm(u) {
 }
 
 async function syncFromRoster() {
-  const team = isP1() ? (AD.team || S.user.team) : S.user.team;
-  const month = ymd().slice(0, 7);
   openSheet({
-    title: 'Cập nhật từ lịch làm việc', meta: 'Thêm người mới, cập nhật tổ. Không xóa ai.',
-    body: `<div class="grid2">
-      ${isP1() ? `<label class="field"><span>Đội</span><select class="input" id="srTeam">${(S.master.teams || []).filter((t) => t.sag || t.atvsld).map((t) => `<option value="${esc(t.code)}" ${t.code === team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
-      <label class="field"><span>Tháng</span><input class="input" type="month" id="srMonth" value="${month}"></label></div>
-      <div id="srRes"></div>`,
-    foot: '<button class="btn ghost" data-sr="0" type="button">Đóng</button><button class="btn primary" id="srGo" type="button">Cập nhật</button>',
+    title: 'Đọc lại bảng chấm công', meta: 'Đọc "Bảng chấm công" của mọi đội (file tháng lẻ / tháng chẵn theo LINKBCC), dựng lại danh sách nhân viên tháng. Không xóa ai.',
+    body: `<label class="field"><span>Tháng</span><input class="input" type="month" id="srMonth" value="${ymd().slice(0, 7)}"></label><div id="srRes"></div>`,
+    foot: '<button class="btn ghost" data-sr="0" type="button">Đóng</button><button class="btn primary" id="srGo" type="button">Đọc lại</button>',
   });
   $('#sheetFoot [data-sr]').addEventListener('click', closeSheet);
   $('#srGo').addEventListener('click', async () => {
-    const b = $('#srGo'); b.disabled = true;
+    const b = $('#srGo'); b.disabled = true; b.textContent = 'Đang đọc…';
     try {
-      const j = await api('syncRosterUsers', { team: isP1() ? $('#srTeam').value : S.user.team, month: $('#srMonth').value });
-      $('#srRes').innerHTML = `<div class="kv"><div><span>Trong lịch</span><b>${j.people}</b></div><div><span>Thêm mới</span><b>${j.added}</b></div><div><span>Chuyển đội</span><b>${j.moved}</b></div><div><span>Cập nhật tổ</span><b>${j.updated}</b></div></div>
-        ${j.other_team.length ? `<p class="small warn-text">Đang thuộc đội khác (nhờ P1 chuyển): ${j.other_team.map(esc).join(', ')}</p>` : ''}
-        ${j.not_in_roster.length ? `<p class="small muted">Có tài khoản nhưng không có trong lịch tháng này: ${j.not_in_roster.map(esc).join(', ')}</p>` : ''}`;
-      toast('Đã cập nhật người dùng từ lịch làm việc', 'ok');
+      const j = await api('refreshRoster', { month: $('#srMonth').value });
+      $('#srRes').innerHTML = `<p><b>${j.people}</b> nhân viên (mỗi mã VAECO một dòng).</p>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Đội</th><th>File</th><th>B1/B2</th><th>Người</th><th>Trạng thái</th></tr></thead><tbody>
+        ${(j.sources || []).map((s) => `<tr><td>${esc(s.team)}</td><td>${esc(s.parity)}</td><td>${esc(s.sheet_month ? s.sheet_month + '/' + s.sheet_year : '—')}</td><td>${s.people || ''}</td><td class="${s.status === 'OK' ? 'ok-text' : 'warn-text'}">${esc(s.status)}</td></tr>`).join('')}</tbody></table></div>`;
+      toast('Đã đọc lại bảng chấm công', 'ok');
       AD.users = null;
       pullMaster(false);
     } catch (e) { toast(e.message, 'err'); }
-    b.disabled = false;
+    b.disabled = false; b.textContent = 'Đọc lại';
   });
 }
 

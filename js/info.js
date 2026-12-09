@@ -1,4 +1,4 @@
-/* THÔNG TIN CHUNG: bảng 4 ngày (-3, -2, -1, hôm nay) theo đội + thẻ phiếu dùng chung + chi tiết phiếu */
+/* THÔNG TIN CHUNG: ma trận đội × 7 ngày (Thứ 2 → Chủ nhật) – thẻ phiếu và finding báo nhanh */
 'use strict';
 
 const INFO = { date: null, team: null, data: null };
@@ -8,16 +8,28 @@ RENDER.info = async function () {
   INFO.team = INFO.team || (isP1() ? 'ALL' : S.user.team);
   const v = $('#view-info');
   v.innerHTML = `
-    <div class="page-head"><div><h1>Thông tin chung</h1><p class="muted small">Tình hình kiểm tra SAG & ATVSLĐ 4 ngày gần nhất</p></div>
-      <button class="btn outline small" id="infoReload" type="button">Làm mới</button></div>
     <div id="pushBanner"></div>
-    <div class="card filters">
-      <label class="field"><span>Ngày</span><input class="input" type="date" id="infoDate" value="${INFO.date}" max="${addDays(ymd(), 30)}"></label>
-      <label class="field"><span>Đội</span>${teamSelect('infoTeam', INFO.team)}</label>
-      <div class="legend small"><span class="lg st-good">All good</span><span class="lg st-finding">Finding</span><span class="lg st-doing">Đang làm</span><span class="lg st-todo">Chưa làm</span></div>
+    <div class="mx-bar">
+      <div class="mx-nav">
+        <button class="btn ghost small" id="mxPrev" type="button" aria-label="Tuần trước">‹</button>
+        <button class="btn ghost small" id="mxNow" type="button">Tuần này</button>
+        <button class="btn ghost small" id="mxNext" type="button" aria-label="Tuần sau">›</button>
+        <input class="input mx-date" type="date" id="infoDate" value="${INFO.date}" aria-label="Chọn ngày">
+        <span class="mx-range" id="mxRange"></span>
+      </div>
+      <div class="mx-nav">
+        ${isP1() ? `<div class="mx-team">${teamSelect('infoTeam', INFO.team)}</div>` : ''}
+        <button class="btn outline small" id="infoReload" type="button">Làm mới</button>
+      </div>
     </div>
-    <div id="infoBoard" class="board"><p class="muted">Đang tải…</p></div>`;
-  $('#infoDate').addEventListener('change', (e) => { INFO.date = e.target.value || ymd(); loadBoard(); });
+    <div class="legend small mx-legend"><span class="lg st-good">All good</span><span class="lg st-finding">Finding</span><span class="lg st-doing">Đang làm</span><span class="lg st-todo">Chưa làm</span>
+      <span class="tag sag">SAG</span><span class="tag atv">ATVSLĐ</span></div>
+    <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
+  const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
+  $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
+  $('#mxPrev').addEventListener('click', () => setDate(addDays(INFO.date, -7)));
+  $('#mxNext').addEventListener('click', () => setDate(addDays(INFO.date, 7)));
+  $('#mxNow').addEventListener('click', () => setDate(ymd()));
   if (isP1()) $('#infoTeam').addEventListener('change', (e) => { INFO.team = e.target.value; loadBoard(); });
   $('#infoReload').addEventListener('click', loadBoard);
   renderPushBanner();
@@ -27,10 +39,10 @@ RENDER.info = async function () {
 async function loadBoard() {
   const box = $('#infoBoard');
   if (!box) return;
-  const key = 'board_' + INFO.team + '_' + INFO.date;
+  const key = 'board3_' + INFO.team + '_' + INFO.date;
   let j = null;
   try {
-    j = await api('board', { date: INFO.date, days: 4, team: INFO.team });
+    j = await api('board', { date: INFO.date, team: INFO.team });
     DB.put('cache', { key, data: j, t: Date.now() }).catch(() => {});
   } catch (e) {
     const c = await DB.get('cache', key);
@@ -38,38 +50,34 @@ async function loadBoard() {
   }
   INFO.data = j;
   const today = ymd();
-  box.innerHTML = (j.offline_at ? `<p class="small warn-text">Đang offline – hiển thị dữ liệu lúc ${fmtTime(new Date(j.offline_at).toISOString())}</p>` : '')
-    + `<div class="board-cols">${j.days.map((d) => {
-      const qk = d.quick || [];
-      const fin = d.cards.filter((c) => c.state === 'finding').length + qk.length;
-      const good = d.cards.filter((c) => c.state === 'good').length;
-      return `<section class="bcol ${d.date === today ? 'today' : ''}">
-        <header><b>${d.date === today ? 'Hôm nay' : DOW_S[d.dow]}</b><span>${fmtDM(d.date)}</span>
-          ${d.zone ? `<span class="zone-mini">SAG ${esc(zoneLabel(d.zone))}</span>` : ''}</header>
-        <div class="bcol-sum small">${d.cards.length ? `${d.cards.length} phiếu · <span class="ok-text">${good} good</span>` : 'Chưa phân công'}${fin ? ` · <span class="bad">${fin} finding</span>` : ''}</div>
-        <div class="bcol-list">${d.cards.map(boardCard).join('')}${qk.map(quickCard).join('')}</div></section>`;
-    }).join('')}</div>`;
-  const bc = $('.board-cols', box);
-  if (bc) bc.scrollLeft = bc.scrollWidth; // điện thoại: mở sẵn cột Hôm nay
-  bindBoardCards(box);
+  const rng = $('#mxRange');
+  if (rng) rng.textContent = `${fmtDate(j.monday)} – ${fmtDate(addDays(j.monday, 6))}`;
+  const head = j.days.map((d) => `<th class="${d.date === today ? 'today' : ''} ${d.dow >= 6 ? 'wkend' : ''}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span></th>`).join('');
+  const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row">${esc(t.name)}</th>${j.days.map((d) => {
+    const cards = j.cells[t.code + '|' + d.date] || [];
+    const duty = d.duty[t.code];
+    return `<td class="${d.date === today ? 'today' : ''}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.map((c) => (c.quick ? quickCard(c) : boardCard(c))).join('')}</td>`;
+  }).join('')}</tr>`).join('');
+  box.innerHTML = (j.offline_at ? `<p class="small warn-text">Đang offline – dữ liệu lúc ${fmtTime(new Date(j.offline_at).toISOString())}</p>` : '')
+    + `<div class="mx-wrap"><table class="mx"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const tcol = $('.mx th.today', box);
+  if (tcol && window.innerWidth < 900) { const w = $('.mx-wrap', box); const c = $('.mx-corner', box); w.scrollLeft = Math.max(0, tcol.offsetLeft - (c ? c.offsetWidth : 80)); }
+  bindBoardCards(box, Object.values(j.cells).flat().filter((c) => c.quick));
 }
 
 /** Thẻ 1 phiếu (người được phân công) */
-function boardCard(a) {
+function boardCard(a, opt) {
+  const full = opt === 'full';
   const st = STATE[a.state] || STATE.todo;
-  const showTeam = isP1() && (INFO.team === 'ALL' || (typeof DP !== 'undefined' && DP.mon.team === 'ALL'));
   const time = a.state === 'finding' && a.first_finding_at ? fmtHM(a.first_finding_at) : a.submitted_at ? fmtHM(a.submitted_at) : '';
-  return `<button class="pcard ${st.cls}" data-asg="${esc(a.asg_id)}" type="button">
-    <div class="pc-top"><span class="tag ${a.branch === 'SAG' ? 'sag' : 'atv'}">${BR[a.branch]}</span>
-      ${a.zone ? `<span class="small">${esc(zoneLabel(a.zone))}</span>` : a.to ? `<span class="small">Tổ ${esc(a.to)}</span>` : ''}
-      ${showTeam ? `<span class="small muted">${esc(teamName(a.team))}</span>` : ''}
-      ${time ? `<span class="pc-time">${time}</span>` : ''}</div>
+  return `<button class="pcard ${st.cls}" data-asg="${esc(a.asg_id)}" type="button" title="${esc(a.full_name + ' · ' + BR[a.branch] + ' · ' + stateText(a))}">
+    <div class="pc-top"><span class="tag ${a.branch === 'SAG' ? 'sag' : 'atv'}">${BR[a.branch]}</span>${full && a.zone ? `<span class="small">${esc(zoneLabel(a.zone))}</span>` : ''}${full && isP1() ? `<span class="small muted">${esc(teamName(a.team))}</span>` : ''}${time ? `<span class="pc-time">${time}</span>` : ''}</div>
     <div class="pc-name">${esc(a.full_name)}</div>
     <div class="pc-state">${esc(stateText(a))}</div></button>`;
 }
 function bindBoardCards(root, quickList) {
   $$('[data-asg]', root).forEach((b) => b.addEventListener('click', () => openPhieuSheet(b.dataset.asg)));
-  const ql = quickList || (INFO.data ? INFO.data.days.flatMap((d) => d.quick || []) : []);
+  const ql = quickList || [];
   $$('[data-fq]', root).forEach((b) => b.addEventListener('click', () => { const f = ql.find((x) => x.finding_id === b.dataset.fq); if (f) openQuickFinding(f); }));
 }
 

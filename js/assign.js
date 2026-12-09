@@ -1,207 +1,193 @@
-/* PHÂN CÔNG (P1/P2): chọn ngày → tuần T2–CN; mỗi ngày 2 khối SAG / ATVSLĐ; "+" chỉ hiện người đi làm hôm đó; Lưu theo ngày */
+/* PHÂN CÔNG (P1/P2): lưới giống bảng chấm công – người × ngày trong tháng.
+   Bấm nút SAG (xanh lá) hoặc ATVSLĐ (xám) để chọn "bút", bấm vào ô để giao / bỏ giao, rồi Lưu. */
 'use strict';
 
-const AS = { date: null, team: null, week: null, edit: {}, names: {} };
+const AS = { month: null, team: null, g: null, brush: null, ops: {}, q: '', dutyOnly: false };
+const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 
 function defaultAssignTeam() {
   if (!isP1()) return S.user.team;
   const ts = (S.master.teams || []).filter((t) => t.sag || t.atvsld);
-  const own = ts.find((t) => t.code === S.user.team);
-  return (own || ts.find((t) => t.code === 'Đội 5') || ts[0] || {}).code || S.user.team;
+  return (ts.find((t) => t.code === S.user.team) || ts.find((t) => t.code === 'Đội 5') || ts[0] || {}).code || S.user.team;
 }
+const workCode = (code) => String(code || '').toUpperCase().split('+')
+  .some((t) => /^(HC|HL|DL|LT|C\d_\d+|CS_\d+|CC_\d+|TC12H|TCHC|TC12L|OCC|OCS)(_?TC)?$/.test(t.trim()));
+function toKeyOf(rule, to) {
+  const s = String(to || '').trim().toUpperCase();
+  if (rule === 'zone') return ['128', '34', '567', 'AVI'].includes(s) ? s : '';
+  if (rule === 'to2' || rule === 'to7') return /^\d+$/.test(s) ? String(Number(s)) : '';
+  return '';
+}
+const opKey = (date, br, id) => `${date}|${br}|${id}`;
+const pendingCount = () => Object.keys(AS.ops).length;
 
 RENDER.assign = async function () {
-  AS.date = AS.date || ymd();
+  AS.month = AS.month || ymd().slice(0, 7);
   AS.team = AS.team || defaultAssignTeam();
   const v = $('#view-assign');
   const teamPick = isP1()
     ? `<select class="input" id="asTeam">${(S.master.teams || []).filter((t) => t.sag || t.atvsld).map((t) => `<option value="${esc(t.code)}" ${t.code === AS.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>`
     : `<div class="input ro-input">${esc(teamName(S.user.team))}</div>`;
   v.innerHTML = `
-    <div class="page-head"><div><h1>Phân công</h1><p class="muted small">Chọn ngày để xem cả tuần (Thứ 2 → Chủ nhật). Bấm <b>+</b> để thêm người đi làm hôm đó, rồi <b>Lưu</b> từng ngày.</p></div></div>
-    <div class="card filters">
-      <label class="field"><span>Ngày</span><input class="input" type="date" id="asDate" value="${AS.date}"></label>
-      <label class="field"><span>Đội</span>${teamPick}</label>
-      <div class="row-btns">
-        <button class="btn ghost small" id="asPrev" type="button" aria-label="Tuần trước">‹ Tuần trước</button>
-        <button class="btn ghost small" id="asToday" type="button">Tuần này</button>
-        <button class="btn ghost small" id="asNext" type="button" aria-label="Tuần sau">Tuần sau ›</button>
-        <button class="btn outline small" id="asRefresh" type="button">Đọc lại lịch làm việc</button>
+    <div class="ag-bar">
+      <div class="ag-left">
+        <label class="field"><span>Tháng</span><input class="input" type="month" id="asMonth" value="${AS.month}"></label>
+        <label class="field"><span>Đội</span>${teamPick}</label>
+        <label class="field ag-q"><span>Tìm</span><input class="input" type="search" id="asQ" placeholder="Tên / mã VAE" value="${esc(AS.q)}"></label>
+      </div>
+      <div class="ag-right">
+        <div class="brushes" role="group" aria-label="Chọn loại phân công">
+          <button class="brush sag ${AS.brush === 'SAG' ? 'on' : ''}" data-brush="SAG" type="button" aria-pressed="${AS.brush === 'SAG'}">SAG</button>
+          <button class="brush atv ${AS.brush === 'ATVSLD' ? 'on' : ''}" data-brush="ATVSLD" type="button" aria-pressed="${AS.brush === 'ATVSLD'}">ATVSLĐ</button>
+        </div>
+        <button class="btn primary" id="asSave" type="button" disabled>Lưu</button>
       </div>
     </div>
-    <div id="asInfo"></div>
-    <div id="asWeek" class="week"><p class="muted">Đang tải…</p></div>`;
-  $('#asDate').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.date; return; } AS.date = e.target.value || ymd(); loadWeek(); });
-  if (isP1()) $('#asTeam').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.team; return; } AS.team = e.target.value; loadWeek(); });
-  const shift = (n) => { if (!leaveOk()) return; AS.date = addDays(AS.date, n); $('#asDate').value = AS.date; loadWeek(); };
-  $('#asPrev').addEventListener('click', () => shift(-7));
-  $('#asNext').addEventListener('click', () => shift(7));
-  $('#asToday').addEventListener('click', () => { if (!leaveOk()) return; AS.date = ymd(); $('#asDate').value = AS.date; loadWeek(); });
-  $('#asRefresh').addEventListener('click', () => loadWeek(true));
-  loadWeek();
+    <div id="asInfo" class="ag-info small"></div>
+    <div id="asGrid" class="ag-wrap"><p class="muted pad">Đang tải…</p></div>`;
+  $('#asMonth').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.month; return; } AS.month = e.target.value || ymd().slice(0, 7); loadGrid(); });
+  if (isP1()) $('#asTeam').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.team; return; } AS.team = e.target.value; loadGrid(); });
+  $('#asQ').addEventListener('input', (e) => { AS.q = e.target.value; drawGrid(); });
+  $$('[data-brush]').forEach((b) => b.addEventListener('click', () => {
+    AS.brush = AS.brush === b.dataset.brush ? null : b.dataset.brush;
+    $$('[data-brush]').forEach((x) => { x.classList.toggle('on', x.dataset.brush === AS.brush); x.setAttribute('aria-pressed', x.dataset.brush === AS.brush); });
+    $('#asGrid').dataset.brush = AS.brush || '';
+  }));
+  $('#asSave').addEventListener('click', saveGrid);
+  loadGrid();
 };
 
-const dirtyDays = () => Object.keys(AS.edit).filter((d) => isDirty(d));
 function leaveOk() {
-  const n = dirtyDays().length;
-  if (!n) return true;
-  return window.confirm(`Còn ${n} ngày chưa lưu phân công. Bỏ thay đổi?`);
-}
-function isDirty(d) {
-  const day = (AS.week && AS.week.days || []).find((x) => x.date === d);
-  const e = AS.edit[d];
-  if (!day || !e) return false;
-  return ['SAG', 'ATVSLD'].some((br) => {
-    const cur = (day[br] || []).map((a) => a.vaeco_id).sort().join(',');
-    return cur !== (e[br] || []).slice().sort().join(',');
-  });
+  const n = pendingCount();
+  return !n || window.confirm(`Còn ${n} thay đổi phân công chưa lưu. Bỏ thay đổi?`);
 }
 
-async function loadWeek(refresh) {
-  const box = $('#asWeek');
+async function loadGrid() {
+  const box = $('#asGrid');
   if (!box) return;
-  box.innerHTML = '<p class="muted">Đang tải…</p>';
-  try {
-    AS.week = await api('week', { team: AS.team, date: AS.date, refresh: !!refresh });
-  } catch (e) {
+  box.innerHTML = '<p class="muted pad">Đang tải…</p>';
+  AS.ops = {};
+  AS.scrolled = false;
+  updateSaveBtn();
+  try { AS.g = await api('grid', { team: AS.team, month: AS.month }); } catch (e) {
     box.innerHTML = `<div class="empty"><b>${e.kind === 'OFFLINE' ? 'Cần có mạng để phân công' : 'Không tải được'}</b><p class="muted small">${esc(e.message)}</p></div>`;
+    $('#asInfo').innerHTML = '';
     return;
   }
-  AS.edit = {};
-  AS.names = {};
-  AS.week.days.forEach((d) => {
-    AS.edit[d.date] = { SAG: (d.SAG || []).map((a) => a.vaeco_id), ATVSLD: (d.ATVSLD || []).map((a) => a.vaeco_id) };
-    (d.working || []).forEach((p) => { AS.names[p.id] = p; });
-    ['SAG', 'ATVSLD'].forEach((br) => (d[br] || []).forEach((a) => { AS.names[a.vaeco_id] = AS.names[a.vaeco_id] || { id: a.vaeco_id, name: a.full_name, to: a.to }; }));
+  drawInfo();
+  drawGrid();
+}
+
+function drawInfo() {
+  const g = AS.g, t = g.team_info || {}, src = g.source;
+  const rule = { zone: 'Trực SAG theo zone: ' + (S.master.zones || []).map((z) => `${z.to} (${z.days.map((d) => DOW_S[d]).join(', ')})`).join(' · '),
+    to2: 'Tổ 1 (128 + AVI) trực T2, T7, CN · Tổ 2 (34 + 567) trực T3 → T6', to7: 'Tổ 1 trực CN, tổ 2 trực T2 … tổ 7 trực T7', all: 'Không chia tổ – mọi người đều chọn được' }[t.to_rule] || '';
+  $('#asInfo').innerHTML = `
+    <span><b>${esc(t.name || g.team)}</b> · tháng ${g.month.slice(5)}/${g.month.slice(0, 4)} · ${g.people.length} người</span>
+    ${src ? `<span class="${src.status === 'OK' ? 'ok-text' : 'warn-text'}">${src.status === 'OK' ? '✓' : '⚠'} Bảng chấm công ${esc(src.parity || '')}: ${esc(src.status)}${src.read_at ? ' · đọc lúc ' + esc(fmtTime(src.read_at)) : ''}</span>` : '<span class="warn-text">⚠ Chưa đọc bảng chấm công tháng này</span>'}
+    <span>${esc(rule)}</span>
+    <span class="ag-legend"><i class="lgc sag"></i>SAG <i class="lgc atv"></i>ATVSLĐ <i class="lgc both"></i>Cả hai <i class="lgc off"></i>Không chọn được</span>
+    <button class="btn ghost small" id="asReload" type="button">Đọc lại bảng chấm công</button>`;
+  $('#asReload').addEventListener('click', async (e) => {
+    if (!leaveOk()) return;
+    e.target.disabled = true; e.target.textContent = 'Đang đọc…';
+    try { const j = await api('refreshRoster', { month: AS.month }); toast(`Đã đọc lại: ${j.people} người`, 'ok'); loadGrid(); }
+    catch (err) { toast(err.message, 'err'); e.target.disabled = false; e.target.textContent = 'Đọc lại bảng chấm công'; }
   });
-  if (refresh) toast('Đã đọc lại lịch làm việc', 'ok');
-  renderWeekInfo();
-  renderWeek();
 }
 
-function renderWeekInfo() {
-  const w = AS.week;
-  const t = w.team_info || {};
-  const rs = Object.entries(w.rosters || {});
-  const bad = rs.filter(([, r]) => !r.ok);
-  $('#asInfo').innerHTML = `<div class="info-strip small">
-    <span><b>${esc(t.name || w.team)}</b> · Tuần ${fmtDM(w.monday)} – ${fmtDM(addDays(w.monday, 6))}</span>
-    ${t.sag ? `<span>Lịch trực SAG: ${(S.master.zones || []).map((z) => `${esc(zoneLabel(z.to))} (${z.days.map((d) => DOW_S[d]).join(', ')})`).join(' · ')}</span>` : ''}
-    ${rs.filter(([, r]) => r.ok).map(([m, r]) => `<span class="ok-text">✓ Lịch làm việc ${m.slice(5)}/${m.slice(0, 4)}: ${r.people} người</span>`).join('')}
-    ${bad.map(([m]) => `<span class="warn-text">⚠ Chưa có lịch làm việc ${m.slice(5)}/${m.slice(0, 4)} – chọn từ toàn bộ nhân sự của đội</span>`).join('')}
-  </div>`;
+/** Trạng thái 1 ô: phân công hiện có (+ thay đổi chưa lưu) và lý do không chọn được */
+function cellState(p, d, i) {
+  const g = AS.g;
+  const code = p.codes[i] || '';
+  const has = {}, locked = {};
+  ['SAG', 'ATVSLD'].forEach((br) => {
+    const a = g.asg[`${d.date}|${br}|${p.id}`];
+    const k = opKey(d.date, br, p.id);
+    has[br] = k in AS.ops ? AS.ops[k] : !!a;
+    locked[br] = !!(a && a.state !== 'todo');
+  });
+  let why = '';
+  if (d.date < g.today) why = 'Ngày đã qua';
+  else if (!p.user) why = 'Chưa có tài khoản';
+  else if (!workCode(code)) why = `Không đi làm (${code || 'trống'})`;
+  else { const k = toKeyOf(g.team_info.to_rule, p.to); if (d.duty && k && k !== d.duty) why = `Không phải ${d.duty_label} trực`; }
+  return { code, has, locked, why };
 }
 
-function renderWeek() {
-  const w = AS.week;
-  const today = ymd();
-  const minDate = addDays(today, -31);
-  $('#asWeek').innerHTML = w.days.map((d) => {
-    const e = AS.edit[d.date];
-    const dirty = isDirty(d.date);
-    const locked = d.date < minDate;
-    const nWork = d.working ? d.working.length : null;
-    const block = (br) => {
-      if (d[br] === null) return '';
-      const st = {};
-      (d[br] || []).forEach((a) => { st[a.vaeco_id] = a; });
-      const ids = e[br] || [];
-      return `<div class="as-block ${br === 'SAG' ? 'sag' : 'atv'}">
-        <div class="asb-h"><span class="tag ${br === 'SAG' ? 'sag' : 'atv'}">${BR[br]}</span>
-          ${br === 'SAG' && d.zone ? `<span class="small">Trực <b>${esc(zoneLabel(d.zone))}</b></span>` : ''}
-          <span class="small muted">${ids.length} người</span></div>
-        <div class="asb-list">${ids.map((id) => {
-          const a = st[id];
-          const p = AS.names[id] || { name: userName(id), to: '' };
-          const started = a && a.state !== 'todo';
-          const isNew = !a;
-          return `<span class="as-chip ${a ? (STATE[a.state] || {}).cls || '' : 'new'}" title="${esc(a ? stateText(a) : 'Chưa lưu')}">
-            <span><b>${esc(p.name || id)}</b><small>${esc(id)}${p.to ? ' · Tổ ' + esc(p.to) : ''}${a ? ' · ' + esc(stateText(a)) : ' · chưa lưu'}</small></span>
-            ${!locked && !started ? `<button class="chip-x" data-rm="${d.date}|${br}|${id}" type="button" aria-label="Bỏ ${esc(p.name || id)}">✕</button>` : ''}
-            ${isNew ? '' : ''}</span>`;
-        }).join('')}
-        ${locked ? '' : `<button class="as-add" data-add="${d.date}|${br}" type="button" aria-label="Thêm người kiểm tra ${BR[br]} ${fmtDate(d.date)}">+</button>`}</div>
-      </div>`;
-    };
-    return `<section class="as-day ${d.date === today ? 'today' : ''} ${dirty ? 'dirty' : ''}" id="asd-${d.date}">
-      <header><div><b>${DOW[d.dow]}</b> <span>${fmtDate(d.date)}</span></div>
-        <span class="small muted">${nWork === null ? 'Chưa có lịch' : `${nWork} người đi làm`}</span></header>
-      ${block('SAG')}${block('ATVSLD')}
-      ${locked ? '<p class="small muted">Quá 31 ngày – chỉ xem.</p>' : `<div class="as-foot">${dirty ? '<span class="small warn-text">Chưa lưu</span>' : ''}
-        <button class="btn ${dirty ? 'primary' : 'ghost'} small" data-save="${d.date}" type="button" ${dirty ? '' : 'disabled'}>Lưu ${fmtDM(d.date)}</button></div>`}
-    </section>`;
+function drawGrid() {
+  const g = AS.g, box = $('#asGrid');
+  if (!g || !box) return;
+  const q = fold(AS.q);
+  const people = g.people.filter((p) => !q || fold(p.name + ' ' + p.id).includes(q));
+  const today = g.today;
+  const head1 = g.days.map((d) => `<th class="d ${d.dow >= 6 ? 'wkend' : ''} ${d.date === today ? 'today' : ''}" title="${DOW[d.dow]} ${fmtDate(d.date)}"><b>${DOW_S[d.dow]}</b><span>${d.date.slice(8)}</span></th>`).join('');
+  const head2 = g.days.map((d) => `<th class="duty ${d.date === today ? 'today' : ''}">${esc(d.duty ? (g.team_info.to_rule === 'zone' ? d.duty : 'Tổ ' + d.duty) : '')}</th>`).join('');
+  let lastTo = null;
+  const body = people.map((p, n) => {
+    const grp = p.to !== lastTo ? (lastTo = p.to, ' grp') : '';
+    const cells = g.days.map((d, i) => {
+      const c = cellState(p, d, i);
+      const cls = c.has.SAG && c.has.ATVSLD ? 'both' : c.has.SAG ? 'sag' : c.has.ATVSLD ? 'atv' : '';
+      const dirty = ['SAG', 'ATVSLD'].some((br) => opKey(d.date, br, p.id) in AS.ops);
+      const tip = `${p.name} · ${DOW[d.dow]} ${fmtDate(d.date)} · ${c.code || 'trống'}${c.has.SAG ? ' · SAG' : ''}${c.has.ATVSLD ? ' · ATVSLĐ' : ''}${c.why ? ' · ' + c.why : ''}`;
+      return `<td class="c ${cls} ${c.why ? 'off' : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" title="${esc(tip)}">${esc(c.code)}</td>`;
+    }).join('');
+    return `<tr class="${grp}" data-id="${esc(p.id)}"><td class="s n">${n + 1}</td><td class="s id">${esc(p.id)}</td><td class="s nm">${esc(p.name)}${p.role && p.role !== 'P3' ? ` <small class="role-mini">${esc(p.role)}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
+      <td class="s num">${p.total === '' ? '' : esc(p.total)}</td><td class="s num ${Number(p.lack) > 0 ? 'bad' : ''}">${p.lack === '' ? '' : esc(p.lack)}</td>${cells}</tr>`;
   }).join('');
-  $$('#asWeek [data-rm]').forEach((b) => b.addEventListener('click', () => {
-    const [d, br, id] = b.dataset.rm.split('|');
-    AS.edit[d][br] = AS.edit[d][br].filter((x) => x !== id);
-    renderWeek();
-  }));
-  $$('#asWeek [data-add]').forEach((b) => b.addEventListener('click', () => { const [d, br] = b.dataset.add.split('|'); openPicker(d, br); }));
-  $$('#asWeek [data-save]').forEach((b) => b.addEventListener('click', () => saveDay(b.dataset.save, b)));
+  box.dataset.brush = AS.brush || '';
+  box.innerHTML = people.length ? `<table class="ag">
+    <thead><tr><th class="s n" rowspan="2">#</th><th class="s id" rowspan="2">Mã VAECO</th><th class="s nm" rowspan="2">Họ và Tên</th><th class="s to" rowspan="2">Tổ</th>
+      <th class="s num" rowspan="2" title="Tổng công ước tính">Công</th><th class="s num" rowspan="2" title="Số công còn thiếu (ước tính)">Thiếu</th>${head1}</tr><tr>${head2}</tr></thead>
+    <tbody>${body}</tbody></table>` : `<div class="empty"><b>Không có ai</b><p class="muted small">${AS.q ? 'Không khớp tìm kiếm.' : 'Đội chưa có người trong bảng chấm công tháng này.'}</p></div>`;
+  const tc = $('th.today', box);
+  if (tc && !AS.scrolled) { AS.scrolled = true; const st = $('thead .s.to', box); box.scrollLeft = Math.max(0, tc.offsetLeft - (st ? st.offsetLeft + st.offsetWidth : 300) - 2 * tc.offsetWidth); }
+  $('tbody', box) && $('tbody', box).addEventListener('click', onCellClick);
 }
 
-/** Danh sách chọn: người đi làm ngày đó (theo lịch); chưa có lịch → toàn bộ nhân sự của đội */
-function openPicker(date, br) {
-  const d = AS.week.days.find((x) => x.date === date);
-  const chosen = new Set(AS.edit[date][br]);
-  const other = br === 'SAG' ? 'ATVSLD' : 'SAG';
-  const otherSet = new Set(AS.edit[date][other] || []);
-  let pool;
-  if (d.working) pool = d.working.map((p) => ({ id: p.id, name: p.name, to: p.to, code: p.code, user: p.user }));
-  else pool = (S.master.users || []).filter((u) => u.team === AS.team).map((u) => ({ id: u.vaeco_id, name: u.full_name, to: u.to, code: '', user: true }));
-  pool = pool.filter((p) => !chosen.has(p.id));
-  const tos = uniq(pool.map((p) => p.to || '—')).sort((a, b) => (a === d.zone ? -1 : b === d.zone ? 1 : a.localeCompare(b, 'vi', { numeric: true })));
-  let to = br === 'SAG' && d.zone && tos.includes(d.zone) ? d.zone : 'ALL';
-  let q = '';
-  const sel = new Set();
-  const draw = () => {
-    const list = pool.filter((p) => (to === 'ALL' || (p.to || '—') === to) && (!q || fold(p.name + ' ' + p.id).includes(fold(q))));
-    $('#pkList').innerHTML = list.length ? list.map((p) => `<label class="pk-row ${p.user ? '' : 'dis'}">
-      <input type="checkbox" value="${esc(p.id)}" ${sel.has(p.id) ? 'checked' : ''} ${p.user ? '' : 'disabled'}>
-      <span><b>${esc(p.name)}</b><small>${esc(p.id)}${p.to ? ' · Tổ ' + esc(p.to) : ''}${p.code ? ' · Ca ' + esc(p.code) : ''}${otherSet.has(p.id) ? ` · đã có ${BR[other]}` : ''}${p.user ? '' : ' · chưa có tài khoản'}</small></span></label>`).join('')
-      : '<p class="muted">Không còn ai phù hợp.</p>';
-    $$('#pkList input').forEach((c) => c.addEventListener('change', () => { if (c.checked) sel.add(c.value); else sel.delete(c.value); $('#pkOk').textContent = `Thêm ${sel.size} người`; }));
-    $$('#pkTos [data-to]').forEach((b) => b.classList.toggle('on', b.dataset.to === to));
-  };
-  openSheet({
-    title: `Thêm người kiểm tra ${BR[br]}`,
-    meta: `${DOW[d.dow]} ${fmtDate(date)}${br === 'SAG' && d.zone ? ' · trực ' + zoneLabel(d.zone) : ''} · ${d.working ? 'người đi làm theo lịch' : 'chưa có lịch – toàn bộ nhân sự đội'}`,
-    body: `<input class="input" id="pkQ" type="search" placeholder="Tìm tên hoặc mã VAE…" autocomplete="off">
-      <div class="seg" id="pkTos"><button data-to="ALL" type="button">Tất cả</button>${tos.map((t) => `<button data-to="${esc(t)}" type="button">${t === '—' ? 'Khác' : 'Tổ ' + esc(t)}${br === 'SAG' && t === d.zone ? ' ★' : ''}</button>`).join('')}</div>
-      <div id="pkList" class="pk-list"></div>`,
-    foot: '<button class="btn ghost" data-pk="0" type="button">Hủy</button><button class="btn primary" id="pkOk" type="button">Thêm 0 người</button>',
-  });
-  $('#pkQ').addEventListener('input', (e) => { q = e.target.value; draw(); });
-  $$('#pkTos [data-to]').forEach((b) => b.addEventListener('click', () => { to = b.dataset.to; draw(); }));
-  $('#sheetFoot [data-pk]').addEventListener('click', closeSheet);
-  $('#pkOk').addEventListener('click', () => {
-    if (!sel.size) { toast('Chọn ít nhất 1 người', 'warn'); return; }
-    sel.forEach((id) => {
-      AS.edit[date][br].push(id);
-      const p = pool.find((x) => x.id === id);
-      if (p) AS.names[id] = AS.names[id] || p;
-    });
-    closeSheet();
-    renderWeek();
-  });
-  draw();
+function onCellClick(e) {
+  const td = e.target.closest('td.c');
+  if (!td) return;
+  const id = td.parentElement.dataset.id;
+  const i = Number(td.dataset.i);
+  const p = AS.g.people.find((x) => x.id === id), d = AS.g.days[i];
+  if (!AS.brush) { toast('Bấm SAG hoặc ATVSLĐ trước để chọn loại phân công', 'warn'); return; }
+  const c = cellState(p, d, i);
+  const br = AS.brush;
+  const k = opKey(d.date, br, id);
+  const orig = !!AS.g.asg[`${d.date}|${br}|${id}`];
+  const next = !c.has[br];
+  if (next && c.why) { toast(`${p.name}: ${c.why}`, 'warn'); return; }
+  if (!next && c.locked[br]) { toast(`${p.name} đã bắt đầu chấm ${BRUSH[br]} ngày ${fmtDate(d.date)} – không bỏ được`, 'warn'); return; }
+  if (!next && d.date < AS.g.today) { toast('Ngày đã qua – không sửa được', 'warn'); return; }
+  if (next === orig) delete AS.ops[k]; else AS.ops[k] = next;
+  const nc = cellState(p, d, i);
+  td.classList.remove('sag', 'atv', 'both');
+  const cls = nc.has.SAG && nc.has.ATVSLD ? 'both' : nc.has.SAG ? 'sag' : nc.has.ATVSLD ? 'atv' : '';
+  if (cls) td.classList.add(cls);
+  td.classList.toggle('dirty', ['SAG', 'ATVSLD'].some((b) => opKey(d.date, b, id) in AS.ops));
+  updateSaveBtn();
+}
+function updateSaveBtn() {
+  const b = $('#asSave');
+  if (!b) return;
+  const n = pendingCount();
+  b.disabled = !n;
+  b.textContent = n ? `Lưu (${n})` : 'Lưu';
 }
 
-async function saveDay(date, btn) {
-  btn.disabled = true; btn.textContent = 'Đang lưu…';
+async function saveGrid() {
+  const ops = Object.entries(AS.ops).map(([k, on]) => { const [date, branch, id] = k.split('|'); return { date, branch, id, on }; });
+  if (!ops.length) return;
+  const b = $('#asSave');
+  b.disabled = true; b.textContent = 'Đang lưu…';
   try {
-    const e = AS.edit[date];
-    const j = await api('saveDay', { team: AS.team, date, SAG: e.SAG, ATVSLD: e.ATVSLD });
-    const i = AS.week.days.findIndex((x) => x.date === date);
-    const nd = j.day;
-    if (!nd.working && AS.week.days[i].working) nd.working = AS.week.days[i].working;
-    AS.week.days[i] = nd;
-    AS.edit[date] = { SAG: (nd.SAG || []).map((a) => a.vaeco_id), ATVSLD: (nd.ATVSLD || []).map((a) => a.vaeco_id) };
-    toast(j.changed ? `Đã lưu ${fmtDate(date)}${j.push && j.push.sent ? ` · đã gửi ${j.push.sent} thông báo` : ''}` : 'Không có thay đổi', 'ok');
-    renderWeek();
+    const j = await api('saveAssign', { team: AS.team, ops });
+    const errs = j.errors || [];
+    toast(`Đã lưu ${j.changed} thay đổi${j.push && j.push.sent ? ` · gửi ${j.push.sent} thông báo` : ''}${errs.length ? ` · ${errs.length} không lưu được: ${errs[0]}` : ''}`, errs.length ? 'warn' : 'ok');
+    await loadGrid();
     if (j.changed) pullMaster(false);
-  } catch (err) {
-    toast(err.message, 'err');
-    btn.disabled = false; btn.textContent = 'Lưu ' + fmtDM(date);
-  }
+  } catch (e) { toast(e.message, 'err'); updateSaveBtn(); }
 }
+window.addEventListener('beforeunload', (e) => { if (S.view === 'assign' && pendingCount()) { e.preventDefault(); e.returnValue = ''; } });

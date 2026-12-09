@@ -85,9 +85,9 @@ async function renderMonitor() {
   $('#monDate').addEventListener('change', (e) => { DP.mon.date = e.target.value || ymd(); renderMonitor(); });
   if (isP1()) $('#monTeam').addEventListener('change', (e) => { DP.mon.team = e.target.value; renderMonitor(); });
   try {
-    const j = await api('board', { date: DP.mon.date, days: 1, team: DP.mon.team });
-    const cards = j.days[0].cards;
-    $('#monList').innerHTML = cards.length ? `<div class="mon-grid">${cards.map(boardCard).join('')}</div>`
+    const j = await api('board', { date: DP.mon.date, team: DP.mon.team });
+    const cards = Object.keys(j.cells).filter((k) => k.endsWith('|' + DP.mon.date)).flatMap((k) => j.cells[k]).filter((c) => !c.quick);
+    $('#monList').innerHTML = cards.length ? `<div class="mon-grid">${cards.map((c) => boardCard(c, 'full')).join('')}</div>`
       : `<p class="muted">Chưa có phân công ngày ${fmtDate(DP.mon.date)}.${S.user.role !== 'P3' ? ' Vào mục Phân công để giao việc.' : ''}</p>`;
     bindBoardCards($('#monList'));
   } catch (e) { $('#monList').innerHTML = `<p class="muted">${e.kind === 'OFFLINE' ? 'Cần có mạng để xem tiến độ.' : esc(e.message)}</p>`; }
@@ -123,10 +123,10 @@ async function renderChecklist(ps) {
       </div>
       <div class="card ck-info">
         ${a.branch === 'SAG' ? `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🛡</span><div>
-          <div class="cki-l">Zone trực SAG hôm nay</div>
-          <div><span class="zone-badge">${esc(zoneLabel(a.zone) || '—')}</span> <span class="muted small">(${esc(zoneDays(a.zone))})</span></div>
-          ${a.to && a.zone && a.to !== a.zone ? `<div class="small warn-text">Bạn thuộc tổ ${esc(a.to)} – được phân công hỗ trợ zone trực</div>` : '<div class="small ok-text">✓ Đã khớp lịch phân công trực SAG</div>'}
-        </div></div>` : `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🦺</span><div><div class="cki-l">Khu vực</div><b>${esc(teamName(a.team))}${a.to ? ' · Tổ ' + esc(a.to) : ''}</b></div></div>`}
+          <div class="cki-l">${/^Tổ/.test(a.zone || '') ? 'Tổ trực SAG hôm nay' : 'Zone trực SAG hôm nay'}</div>
+          <div><span class="zone-badge">${esc(zoneLabel(a.zone) || 'Cả đội')}</span>${zoneDays(a.zone) ? ` <span class="muted small">(${esc(zoneDays(a.zone))})</span>` : ''}</div>
+          ${a.to && a.zone && /^\d+$|^(128|34|567|AVI)$/i.test(a.to) && String(a.to).toUpperCase() !== zoneKey(a.zone).toUpperCase() ? `<div class="small warn-text">Bạn thuộc tổ ${esc(a.to)} – được phân công hỗ trợ ${esc(zoneLabel(a.zone))}</div>` : '<div class="small ok-text">✓ Đã khớp lịch trực SAG</div>'}
+        </div></div>` : `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🦺</span><div><div class="cki-l">Khu vực</div><b>${esc(teamName(a.team))}${a.zone ? ' · ' + esc(zoneLabel(a.zone)) : a.to ? ' · Tổ ' + esc(a.to) : ''}</b></div></div>`}
         <div class="cki-people"><div class="cki-l">Người kiểm tra ${esc(BR[a.branch])} được phân công <span class="pill info">${people.length} nhân sự</span></div>
           <div class="chips">${people.map((x) => `<span class="pchip ${x.me ? 'me' : ''}">👤 ${esc(x.full_name)} – ${esc(x.vaeco_id)}</span>`).join('')}</div></div>
       </div>

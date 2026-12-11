@@ -1625,6 +1625,145 @@ function adminResetPassword() {
   if (!f.u) throw new Error('Sửa mã VAECO trong hàm trước khi chạy');
   setPassword_(f.u, DEFAULT_PASSWORD); save_(f.t); dropUserCache_(f.u.vaeco_id);
 }
+
+/* ============================ DỮ LIỆU VÍ DỤ (chạy tay từ trình soạn thảo) ============================ */
+/* taoViDuTuan(): tạo 28 phân công mẫu cho tuần hiện tại (T2 → CN), mỗi ngày 4 phiếu, đủ các trạng thái
+   (All good, Finding đang mở / đã khắc phục, Đang làm, Chưa làm) để xem Thông tin chung, Tra cứu, Thống kê.
+   Mọi dòng mẫu ghi created_by = VI_DU. xoaViDu(): xóa sạch dữ liệu mẫu. */
+
+const VI_DU = 'VI_DU';
+const VD_NOTES = {
+  SAG: ['Chưa đặt rào chắn tại cửa khoang hàng đang mở – đã nhắc tổ bổ sung', 'Còn 2 ốc vít thừa trên sàn khu vực bánh mũi sau khi xong task',
+    'Thiếu thẻ DO NOT OPERATE tại CB hệ thống thủy lực đang bảo dưỡng', 'Can hóa chất trên xe đẩy không có nhãn nhận diện'],
+  ATVSLD: ['NLĐ không đeo dây an toàn khi làm việc trên dock tầng 2', 'Bình chữa cháy khu vực tổ bị xe dụng cụ che khuất',
+    'Dây điện thi công vắt ngang lối đi ẩm ướt', 'Một NLĐ không đi giày bảo hộ khi vào khu vực hangar'],
+};
+
+function taoViDuTuan() {
+  const today = ymd_();
+  const monday = addDays_(today, 1 - isoDow_(today));
+  const items = cfg_('HANG_MUC').rows.filter((r) => r.item_id && (r.active === '' || truthy_(r.active)) && (r.section || 'daily') !== 'extra' && (!r.team || r.team === '*'))
+    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0));
+  const IT = { SAG: items.filter((i) => i.branch === 'SAG'), ATVSLD: items.filter((i) => i.branch === 'ATVSLD') };
+  const users = {};
+  cfg_('USERS').rows.forEach((u) => { if (u.vaeco_id && truthy_(u.active)) users[normId_(u.vaeco_id)] = u; });
+  const others = ['Đội 1', 'Đội 2', 'Đội 3', 'Đội 4', 'Đội 6', 'SCCT', 'PVBD'];
+  const out = {};   // ym → {PHAN_CONG:[], PHIEU:[], KET_QUA:[], PHAT_HIEN:[]}
+  const log = [];
+  let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const date = addDays_(monday, i);
+    const ym = ymOf_(date);
+    if (!monthBook_(ym, false)) { log.push(date + ': chưa có sổ tháng ' + ym); continue; }
+    const st = staff_(ym);
+    const exist = {};
+    mrows_(ym, 'PHAN_CONG').forEach((a) => { exist[a.asg_id] = 1; });
+    const O = out[ym] = out[ym] || { PHAN_CONG: [], PHIEU: [], KET_QUA: [], PHAT_HIEN: [] };
+    const slots = [['Đội 5', 'SAG'], ['Đội 5', 'ATVSLD'], [others[i % 7], 'SAG'], [others[(i + 3) % 7], 'ATVSLD']];
+    const used = {};
+    slots.forEach((s, k) => {
+      let team = s[0];
+      const br = s[1];
+      let t = teamInfo_(team);
+      const pick = (tm) => {
+        const ti = teamInfo_(tm);
+        const pool = Object.keys(st).map((id) => st[id]).filter((p) => p.team === tm && users[p.id] && !used[p.id]);
+        const d = Number(date.slice(8, 10));
+        const good = pool.filter((p) => isWorking_(p.codes[d - 1]) && onDuty_(ti.to_rule, p.to, date));
+        const list = good.length ? good : pool.filter((p) => isWorking_(p.codes[d - 1]));
+        return list.length ? list[(i * 7 + k * 3) % list.length] : null;
+      };
+      let p = pick(team);
+      if (!p) { team = 'Đội 5'; t = teamInfo_(team); p = pick(team); }
+      if (!p) { log.push(date + ' ' + s.join(' ') + ': không có người phù hợp'); return; }
+      used[p.id] = 1;
+      const aid = asgId_(date, team, br, p.id);
+      if (exist[aid]) { log.push(aid + ': đã có, bỏ qua'); return; }
+      const d = Number(date.slice(8, 10));
+      const zone = dutyLabel_(t.to_rule, dutyTo_(t.to_rule, date));
+      const base = { shift_date: date, team: team, branch: br, vaeco_id: p.id, full_name: p.name, to: p.to, zone: zone };
+      O.PHAN_CONG.push(Object.assign({ asg_id: aid, work_code: p.codes[d - 1] || '', active: true, created_by: VI_DU, created_at: monday + 'T08:00:00+07:00',
+        updated_by: VI_DU, updated_at: monday + 'T08:00:00+07:00' }, base));
+      // trạng thái mẫu
+      let state;
+      if (date > today) state = 'todo';
+      else if (date === today) state = ['doing', 'finding', 'good', 'todo'][k];
+      else state = [['good', 'finding', 'good', 'todo'], ['finding_closed', 'good', 'doing_missed', 'good'], ['good', 'good', 'finding', 'finding_closed']][i % 3][k];
+      if (state === 'todo') { n++; return; }
+      const its = IT[br];
+      const ses = br === 'SAG' ? ['S', 'C'] : ['X'];
+      const cells = [];
+      its.forEach((it) => ses.forEach((b) => cells.push({ it: it, b: b })));
+      const doneN = state === 'doing' || state === 'doing_missed' ? Math.ceil(cells.length / 2) : cells.length;
+      const finIdx = state.indexOf('finding') === 0 ? (i + k) % cells.length : -1;
+      const tm = (h, m) => date + 'T' + ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2) + ':00+07:00';
+      let nil = 0, fin = 0, openF = 0, firstF = '';
+      cells.slice(0, doneN).forEach((c, j) => {
+        const rid = aid + '_' + c.it.item_id + '_' + c.b;
+        const isF = j === finIdx;
+        const at = tm(c.b === 'C' ? 14 : 8, 10 + (j % 40));
+        O.KET_QUA.push(Object.assign({ record_id: rid, phieu_id: aid, item_id: c.it.item_id, item_group: c.it.group, buoi: c.b,
+          status: isF ? 'FINDING' : 'NIL', note: isF ? VD_NOTES[br][(i + k) % 4] : '', finding_id: isF ? 'FD_' + rid : '',
+          created_at: at, updated_at: at, synced_at: at }, base));
+        if (isF) {
+          fin++;
+          const closed = state === 'finding_closed';
+          if (!closed) openF++;
+          firstF = firstF || at;
+          O.PHAT_HIEN.push(Object.assign({ finding_id: 'FD_' + rid, record_id: rid, phieu_id: aid, buoi: c.b, item_id: c.it.item_id, item_group: c.it.group,
+            item_content: String(c.it.content || '').replace(/\[\[|\]\]/g, '').slice(0, 500), note: VD_NOTES[br][(i + k) % 4],
+            fix_status: closed ? 'CLOSED' : 'OPEN', fix_note: closed ? 'Đã khắc phục ngay tại chỗ, tổ trưởng xác nhận' : '',
+            closed_at: closed ? tm(15, 20) : '', closed_by: closed ? p.id : '', reported_by: p.id, reported_name: p.name, reported_at: at,
+            updated_by: VI_DU, updated_at: at, source: 'Check list (ví dụ)' }, base));
+        } else nil++;
+      });
+      const submitted = state === 'good' || state.indexOf('finding') === 0;
+      O.PHIEU.push(Object.assign({ phieu_id: aid, status: submitted ? 'submitted' : 'draft', total: cells.length, done: doneN, nil: nil, finding: fin,
+        open_findings: openF, first_finding_at: firstF, started_at: tm(8, 5), submitted_at: submitted ? tm(16, 30 + k * 5) : '',
+        updated_by: VI_DU, updated_at: submitted ? tm(16, 30 + k * 5) : tm(10, 0) }, base));
+      n++;
+    });
+  }
+  Object.keys(out).forEach((ym) => Object.keys(out[ym]).forEach((tab) => {
+    const rows = out[ym][tab];
+    if (!rows.length) return;
+    const sh = monthSheet_(ym, tab, true);
+    const head = ensureHeaders_(sh, MON[tab]);
+    sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, rows.length, head.length)
+      .setValues(rows.map((o) => head.map((h) => (h && o[h] !== undefined ? sanitize_(o[h]) : ''))));
+  }));
+  audit_(SYS, 'taoViDuTuan', monday, n + ' phân công mẫu');
+  Logger.log('Đã tạo ' + n + ' phân công mẫu tuần ' + monday + '\n' + log.join('\n'));
+  return n;
+}
+
+/** Xóa toàn bộ dữ liệu mẫu (created_by = VI_DU) trong sổ tháng hiện tại và tháng liền kề. */
+function xoaViDu() {
+  const cur = ymOf_(ymd_());
+  let total = 0;
+  [addMonths_(cur, -1), cur, addMonths_(cur, 1)].forEach((ym) => {
+    if (!monthBook_(ym, false)) return;
+    const ids = {};
+    mrows_(ym, 'PHAN_CONG').forEach((a) => { if (a.created_by === VI_DU) ids[a.asg_id] = 1; });
+    if (!Object.keys(ids).length) return;
+    [['PHAN_CONG', 'asg_id'], ['PHIEU', 'phieu_id'], ['KET_QUA', 'phieu_id'], ['PHAT_HIEN', 'phieu_id']].forEach((x) => {
+      const sh = monthSheet_(ym, x[0], false);
+      if (!sh || sh.getLastRow() < 2) return;
+      const head = ensureHeaders_(sh, MON[x[0]]);
+      const col = head.indexOf(x[1]);
+      const vals = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues();
+      const keep = vals.filter((r) => !ids[String(r[col])]);
+      const removed = vals.length - keep.length;
+      if (!removed) return;
+      sh.getRange(2, 1, vals.length, head.length).clearContent();
+      if (keep.length) sh.getRange(2, 1, keep.length, head.length).setValues(keep);
+      total += removed;
+    });
+  });
+  audit_(SYS, 'xoaViDu', cur, total + ' dòng');
+  Logger.log('Đã xóa ' + total + ' dòng dữ liệu mẫu');
+  return total;
+}
 /* ============================ THÔNG BÁO ĐẨY (Web Push · RFC 8291 + VAPID RFC 8292) ============================ */
 /* Máy chủ tự mã hóa và ký thông báo bằng JavaScript thuần (không cần dịch vụ ngoài).
  * Khóa VAPID tạo 1 lần, cất trong Script Properties (không nằm trong mã nguồn). */

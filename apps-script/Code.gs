@@ -238,9 +238,12 @@ function styleHead_(sh, n) {
   sh.getRange(1, 1, 1, n).setFontWeight('bold').setBackground('#1B6A87').setFontColor('#ffffff');
   sh.setFrozenRows(1);
 }
+/* Bộ nhớ tạm trong 1 lần chạy – tránh mở lại sổ / đọc lại bảng cấu hình nhiều lần */
+const MEMO = {};
 function configSS_() {
+  if (MEMO.cfgSS) return MEMO.cfgSS;
   const id = props_().getProperty(P + 'CONFIG_ID');
-  if (id) return SpreadsheetApp.openById(id);
+  if (id) return (MEMO.cfgSS = SpreadsheetApp.openById(id));
   const ss = SpreadsheetApp.create('VAECO_SAG_ATVSLD_HE_THONG');
   DriveApp.getFileById(ss.getId()).moveTo(rootFolder_());
   props_().setProperty(P + 'CONFIG_ID', ss.getId());
@@ -254,7 +257,8 @@ function configSS_() {
 function cfgSheet_(name) { const ss = configSS_(); return ss.getSheetByName(name) || ss.insertSheet(name); }
 function cfg_(name) { return table_(cfgSheet_(name), CFG[name]); }
 function setting_(key) {
-  const r = cfg_('SETTINGS').rows.find((x) => x.key === key);
+  if (!MEMO.settings) MEMO.settings = cfg_('SETTINGS').rows;
+  const r = MEMO.settings.find((x) => x.key === key);
   return r ? String(r.value) : '';
 }
 function setSetting_(key, value, note) {
@@ -263,13 +267,16 @@ function setSetting_(key, value, note) {
   if (!r) { r = { key: key }; t.rows.push(r); }
   r.value = value; if (note !== undefined) r.note = note; r._dirty = true;
   save_(t);
+  MEMO.settings = null;
 }
 
 /** Sổ tháng. create = tạo nếu chưa có. */
 function monthBook_(ym, create) {
   const key = P + 'MONTH_' + ym;
+  MEMO.books = MEMO.books || {};
+  if (MEMO.books[ym]) return MEMO.books[ym];
   const id = props_().getProperty(key);
-  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) { /* bị xóa → tạo lại */ } }
+  if (id) { try { return (MEMO.books[ym] = SpreadsheetApp.openById(id)); } catch (e) { /* bị xóa → tạo lại */ } }
   if (!create) return null;
   const ss = SpreadsheetApp.create('VAECO_SAG_ATVSLD_' + ym.slice(5, 7) + '-' + ym.slice(0, 4));
   DriveApp.getFileById(ss.getId()).moveTo(child_(child_(rootFolder_(), 'Thang'), ym.slice(0, 4)));
@@ -411,10 +418,13 @@ function changePassword_(b, me) {
 /* ============================ ĐỘI, TỔ TRỰC ============================ */
 
 function teamsCfg_() {
+  if (MEMO.teams) return MEMO.teams;
   const rows = cfg_('TEAMS').rows.filter((t) => t.code && (t.active === '' || truthy_(t.active)));
   const list = rows.length ? rows : DEFAULT_TEAMS.map((d) => ({ code: d[0], name: d[1], sag: d[2], atvsld: d[3], to_rule: d[4], sort: d[5] }));
-  return list.map((t) => ({ code: String(t.code), name: String(t.name || t.code), sag: truthy_(t.sag), atvsld: truthy_(t.atvsld),
+  const out = list.map((t) => ({ code: String(t.code), name: String(t.name || t.code), sag: truthy_(t.sag), atvsld: truthy_(t.atvsld),
     to_rule: String(t.to_rule || 'all'), sort: Number(t.sort) || 99 })).sort((a, b) => a.sort - b.sort);
+  if (rows.length) MEMO.teams = out;
+  return out;
 }
 function teamInfo_(code) { return teamsCfg_().find((t) => t.code === code) || null; }
 function zoneDays_() {
@@ -605,8 +615,8 @@ function syncUsers_(ym, rows) {
   rows.forEach((p) => {
     let u = map[p.id];
     if (!u) {
-      u = { vaeco_id: p.id, full_name: p.name, team: p.team, to: p.to, phone: p.phone, role: 'P3', active: true, manual: false, month_seen: ym, updated_by: 'HE_THONG', updated_at: now_() };
-      setPassword_(u, DEFAULT_PASSWORD); t.rows.push(u); map[p.id] = u; added++; return;
+      u = { vaeco_id: p.id, full_name: p.name, team: p.team, to: p.to, phone: p.phone, role: 'P3', active: true, manual: false, month_seen: ym, updated_by: 'HE_THONG', updated_at: now_(), _dirty: true };
+      t.rows.push(u); map[p.id] = u; added++; return;
     }
     if (!cur && String(u.month_seen || '') > ym) return; // không ghi đè bằng tháng cũ
     const changedTeam = u.team !== p.team && !truthy_(u.manual);

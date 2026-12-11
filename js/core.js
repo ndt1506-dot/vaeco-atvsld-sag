@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '3.1.1-preview';
+const APP_VERSION = '3.1.2-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {

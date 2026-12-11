@@ -1,7 +1,7 @@
 /* QUẢN TRỊ (P1/P2): Người dùng · Hạng mục */
 'use strict';
 
-const AD = { tab: 'users', users: null, q: '', role: '', team: '', br: 'SAG', month: null };
+const AD = { tab: 'users', users: null, q: '', role: '', team: '', br: 'SAG', month: null, multi: false, sel: new Set() };
 
 RENDER.admin = function () {
   const tabs = [['users', 'Người dùng'], ['items', 'Hạng mục']];
@@ -35,11 +35,14 @@ async function adUsers(reload) {
       <div class="row-btns">
         <button class="btn primary" id="auAdd" type="button">＋ Thêm người dùng</button>
         <button class="btn outline" id="auSync" type="button">Đọc lại bảng chấm công</button>
+        <button class="btn ${AD.multi ? 'gold' : 'outline'}" id="auMulti" type="button" aria-pressed="${AD.multi}">${AD.multi ? '✓ Đang chọn nhiều' : '☑ Chọn nhiều để đổi quyền'}</button>
         <span class="small muted">${AD.users.length} tài khoản · P1 ${cnt('P1')} · P2 ${cnt('P2')} · P3 ${cnt('P3')}</span>
       </div>
       <p class="small muted">Quyền: P1 đổi được P2/P3 thành P2 hoặc P1 (không tự đổi mình). P2 nâng được P3 lên P2 trong đội. Mật khẩu mặc định khi tạo / đặt lại: <b>123456</b>.</p>
     </div>
-    <div class="u-list">${list.map((u) => `<button class="u-row ${u.active ? '' : 'off'}" data-u="${esc(u.vaeco_id)}" type="button">
+    ${AD.multi ? bulkBar(list) : ''}
+    <div class="u-list ${AD.multi ? 'multi' : ''}">${list.map((u) => `<button class="u-row ${u.active ? '' : 'off'} ${AD.sel.has(u.vaeco_id) ? 'sel' : ''}" data-u="${esc(u.vaeco_id)}" type="button" ${AD.multi && !selectable(u) ? 'disabled' : ''}>
+      ${AD.multi ? `<span class="u-check" aria-hidden="true">${AD.sel.has(u.vaeco_id) ? '✓' : ''}</span>` : ''}
       <span class="avatar">${esc(firstName(u.full_name).charAt(0))}</span>
       <span class="u-main"><b>${esc(u.full_name)}</b><small>${esc(u.vaeco_id)} · ${esc(teamName(u.team))}${u.to ? ' · Tổ ' + esc(u.to) : ''}${u.job_title ? ' · ' + esc(u.job_title) : ''}</small></span>
       <span class="role-pill r-${esc(u.role)}">${esc(u.role)}</span>
@@ -50,7 +53,65 @@ async function adUsers(reload) {
   if (isP1()) $('#auTeam').addEventListener('change', (e) => { AD.team = e.target.value; adUsers(); });
   $('#auAdd').addEventListener('click', () => userForm(null));
   $('#auSync').addEventListener('click', syncFromRoster);
-  $$('#adBody [data-u]').forEach((b) => b.addEventListener('click', () => userForm(AD.users.find((u) => u.vaeco_id === b.dataset.u))));
+  $('#auMulti').addEventListener('click', () => { AD.multi = !AD.multi; AD.sel.clear(); adUsers(); });
+  $$('#adBody [data-u]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.u;
+    if (!AD.multi) { userForm(AD.users.find((u) => u.vaeco_id === id)); return; }
+    if (AD.sel.has(id)) AD.sel.delete(id); else AD.sel.add(id);
+    b.classList.toggle('sel', AD.sel.has(id));
+    b.querySelector('.u-check').textContent = AD.sel.has(id) ? '✓' : '';
+    updateBulk();
+  }));
+  if (AD.multi) bindBulk(list);
+}
+
+/* ---------- chọn nhiều người → đổi quyền một lần ---------- */
+/** P1: đổi mọi người trừ chính mình. P2: chỉ P3 trong đội mình (nâng lên P2). */
+function selectable(u) {
+  if (u.vaeco_id === S.user.vaeco_id) return false;
+  if (isP1()) return true;
+  return u.team === S.user.team && u.role === 'P3';
+}
+const bulkRoles = () => (isP1() ? ['P1', 'P2', 'P3'] : ['P2']);
+function bulkBar(list) {
+  const n = list.filter(selectable).length;
+  return `<div class="bulk-bar card" id="bulkBar">
+    <div class="bb-l"><b id="bbCnt">${AD.sel.size}</b> người đã chọn
+      <button class="link" id="bbAll" type="button">Chọn tất cả ${n} người đang lọc</button>
+      <button class="link danger" id="bbNone" type="button">Bỏ chọn</button></div>
+    <div class="bb-r"><span class="small muted">Đổi quyền thành</span>
+      ${bulkRoles().map((r) => `<button class="btn small role-btn r-${r}" data-bulk="${r}" type="button" ${AD.sel.size ? '' : 'disabled'}>${r}</button>`).join('')}</div>
+    <p class="small muted bb-note">${isP1() ? 'Bấm vào từng người để chọn. Người được đổi quyền sẽ phải đăng nhập lại để nhận quyền mới.' : 'P2 chỉ nâng được P3 trong đội mình lên P2.'}</p>
+  </div>`;
+}
+function updateBulk() {
+  const c = $('#bbCnt'); if (c) c.textContent = AD.sel.size;
+  $$('[data-bulk]').forEach((b) => { b.disabled = !AD.sel.size; });
+}
+function bindBulk(list) {
+  $('#bbAll').addEventListener('click', () => { list.filter(selectable).forEach((u) => AD.sel.add(u.vaeco_id)); adUsers(); });
+  $('#bbNone').addEventListener('click', () => { AD.sel.clear(); adUsers(); });
+  $$('[data-bulk]').forEach((b) => b.addEventListener('click', () => bulkSetRole(b.dataset.bulk)));
+}
+async function bulkSetRole(role) {
+  const ids = [...AD.sel];
+  if (!ids.length) return;
+  const names = ids.slice(0, 6).map((id) => (AD.users.find((u) => u.vaeco_id === id) || {}).full_name || id).join(', ') + (ids.length > 6 ? ` và ${ids.length - 6} người khác` : '');
+  if (!(await confirmBox(`Đổi quyền ${ids.length} người thành ${role}: ${names}?`, `Đổi thành ${role}`, role === 'P1'))) return;
+  try {
+    const j = await api('setRoles', { ids, role });
+    const skip = j.skipped || [];
+    toast(`Đã đổi ${j.changed.length} người thành ${role}${skip.length ? ` · ${skip.length} người không đổi` : ''}`, skip.length ? 'warn' : 'ok');
+    if (skip.length) {
+      openSheet({ title: 'Không đổi được', meta: `${skip.length} người`,
+        body: `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mã</th><th>Họ tên</th><th>Lý do</th></tr></thead><tbody>${skip.map((x) => `<tr><td>${esc(x.id)}</td><td>${esc((AD.users.find((u) => u.vaeco_id === x.id) || {}).full_name || '')}</td><td>${esc(x.error)}</td></tr>`).join('')}</tbody></table></div>`,
+        foot: '<button class="btn primary" data-ok type="button">Đóng</button>' });
+      $('#sheetFoot [data-ok]').addEventListener('click', closeSheet);
+    }
+    AD.sel.clear();
+    await adUsers(true);
+    pullMaster(false);
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 function roleChoices(u) {

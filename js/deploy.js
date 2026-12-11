@@ -1,4 +1,5 @@
-/* TRIỂN KHAI: việc của tôi + checklist SAG / ATVSLĐ (chạy offline) + theo dõi triển khai (P1/P2) */
+/* TRIỂN KHAI: việc của tôi + checklist SAG / ATVSLĐ (chạy offline) + theo dõi triển khai (P1/P2)
+ * (từ v2.0.5) bảng theo mẫu CHECK LIST (cột NIL/FINDING tách riêng + cột Finding – Note), ký tên xác nhận (chữ ký tay), báo cáo Zalo theo mẫu mới */
 'use strict';
 
 const DP = { phieus: [], recs: {}, mon: { date: null, team: null } };
@@ -136,19 +137,25 @@ async function renderChecklist(ps) {
       ${ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${date === today ? ' Cần sửa: nhờ P1/P2 mở lại phiếu (trong hôm nay).' : ''}</span></div>` : ''}
       ${ph.sync === 'error' ? `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>` : ''}
       <div class="ck-table ${a.branch === 'SAG' ? 'is-sag' : 'is-atv'} ${ro ? 'ro' : ''}">
-        <div class="ckt-head" aria-hidden="true"><div>STT</div><div>Nhóm hạng mục</div><div>Hạng mục kiểm tra chi tiết${a.branch === 'ATVSLD' ? ' (tối đa 30 phút/ngày)' : ' (dành cho NVKT / SAG PIC)'}</div>
-          ${a.branch === 'ATVSLD' ? '<div>Thời lượng dự kiến</div>' : ''}<div>Phương pháp thực hiện</div>
-          ${a.branch === 'SAG' ? '<div class="ckt-b am">Buổi sáng<small>NIL · FINDING</small></div><div class="ckt-b pm">Buổi chiều<small>NIL · FINDING</small></div>' : '<div class="ckt-b">Check box<small>NIL · FINDING</small></div>'}</div>
+        <div class="ckt-head" aria-hidden="true">
+          <div class="h2r">STT</div><div class="h2r">Nhóm hạng mục</div><div class="h2r">Hạng mục kiểm tra chi tiết${a.branch === 'ATVSLD' ? ' (tối đa 30 phút/ngày)' : ' (dành cho NVKT / SAG PIC)'}</div>
+          ${a.branch === 'ATVSLD' ? '<div class="h2r">Thời lượng dự kiến</div>' : ''}<div class="h2r">Phương pháp thực hiện</div>
+          ${a.branch === 'SAG' ? '<div class="hgrp am">Buổi sáng</div><div class="hgrp pm">Buổi chiều</div>' : '<div class="hgrp">Check box</div>'}
+          <div class="h2r">Finding – Note</div>
+          ${(a.branch === 'SAG' ? ['am', 'am', 'pm', 'pm'] : ['', '']).map((c, k) => `<div class="hsub ${c} ${k % 2 ? 'f' : 'n'}">${k % 2 ? 'FINDING' : 'NIL FINDING'}</div>`).join('')}
+        </div>
         ${items.map((it, i) => (it.section === 'extra' && (i === 0 || items[i - 1].section !== 'extra') ? '<div class="ckt-sec">Nhiệm vụ phát sinh / định kỳ (chỉ tick khi có phát sinh hoặc đến kỳ)</div>' : '') + rowHtml(it, R, ro)).join('')}
       </div>
       <div class="ck-foot">
         <div class="small"><b>Lưu ý thực hiện:</b><ul><li>Tick <b>NIL FINDING</b> khi đạt yêu cầu; tick <b>FINDING</b> khi phát hiện điểm bất thường/sai lệch.</li>
           <li>Khi tick <b>FINDING</b>, nhập mô tả cụ thể và đính kèm ảnh chụp hiện trường để xử lý và báo cáo.</li></ul></div>
+        ${signHtml(ph)}
         <div class="small muted right">Biểu mẫu điện tử SAG & ATVSLĐ – ${esc(teamName(a.team))} (VAECO)<br>${esc(BR[a.branch])} | ${fmtDate(date)} (${DOW[isoDow(date)]})${a.zone ? ' | ' + esc(zoneLabel(a.zone)) : ''} | ${esc(a.full_name)} – ${esc(a.vaeco_id)}</div>
       </div>
-      <div class="action-bar no-print">
-        <button class="btn white" id="ckZalo" type="button">Copy Zalo</button>
-        <button class="btn white" id="ckPrintBtn" type="button">In / PDF</button>
+      <div class="action-bar no-print ${ro ? 'n3' : ''}">
+        <button class="btn white" id="ckZalo" type="button"><span class="wide-only">Copy</span>Zalo</button>
+        <button class="btn white" id="ckPrintBtn" type="button">In<span class="wide-only">/ PDF</span></button>
+        ${dayLock === 'future' ? '' : `<button class="btn white" id="ckSign" type="button">✍️ ${ph.sign ? 'Ký lại' : 'Ký<span class="wide-only">tên</span>'}</button>`}
         ${ro ? '' : `<button class="btn primary" id="ckSubmit" type="button">Nộp phiếu (${cnt.done}/${cnt.total})</button>`}
       </div>
     </div>`;
@@ -184,8 +191,8 @@ function rowHtml(it, R, ro) {
     const r = R[it.item_id + '_' + b] || {};
     return `<div class="tick ${b === 'S' ? 'am' : b === 'C' ? 'pm' : ''}" data-tick="${b}">
       ${b !== 'X' ? `<span class="tick-l">${b === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
-      <button class="tb nil ${r.status === 'NIL' ? 'on' : ''}" data-it="${esc(it.item_id)}" data-b="${b}" data-st="NIL" type="button" ${ro ? 'disabled' : ''} aria-pressed="${r.status === 'NIL'}" aria-label="${esc(it.group)} ${b !== 'X' ? BUOI[b] : ''}: NIL FINDING">NIL</button>
-      <button class="tb fin ${r.status === 'FINDING' ? 'on' : ''}" data-it="${esc(it.item_id)}" data-b="${b}" data-st="FINDING" type="button" ${ro ? 'disabled' : ''} aria-pressed="${r.status === 'FINDING'}" aria-label="${esc(it.group)} ${b !== 'X' ? BUOI[b] : ''}: FINDING">${r.status === 'FINDING' ? '!' : 'FINDING'}</button></div>`;
+      <button class="tb nil ${r.status === 'NIL' ? 'on' : ''}" data-it="${esc(it.item_id)}" data-b="${b}" data-st="NIL" type="button" ${ro ? 'disabled' : ''} aria-pressed="${r.status === 'NIL'}" aria-label="${esc(it.group)} ${b !== 'X' ? BUOI[b] : ''}: NIL FINDING"><span class="lbl">NIL</span><span class="ico">✓</span></button>
+      <button class="tb fin ${r.status === 'FINDING' ? 'on' : ''}" data-it="${esc(it.item_id)}" data-b="${b}" data-st="FINDING" type="button" ${ro ? 'disabled' : ''} aria-pressed="${r.status === 'FINDING'}" aria-label="${esc(it.group)} ${b !== 'X' ? BUOI[b] : ''}: FINDING"><span class="lbl">FINDING</span><span class="ico">!</span></button></div>`;
   };
   return `<div class="ckt-row ${anyF ? 'has-f' : ''}" id="row-${esc(it.item_id)}">
     <div class="c-stt">${it.stt || ''}</div>
@@ -194,7 +201,7 @@ function rowHtml(it, R, ro) {
     ${it.branch === 'ATVSLD' ? `<div class="c-dur">${esc(it.duration || '')}</div>` : ''}
     <div class="c-mth">${rich(it.method)}</div>
     ${ses.map(btns).join('')}
-    ${ses.filter((b) => (R[it.item_id + '_' + b] || {}).status === 'FINDING').map((b) => findingBox(it, b, R[it.item_id + '_' + b], ro)).join('')}
+    <div class="c-fn">${ses.filter((b) => (R[it.item_id + '_' + b] || {}).status === 'FINDING').map((b) => findingBox(it, b, R[it.item_id + '_' + b], ro)).join('')}</div>
   </div>`;
 }
 function findingBox(it, b, r, ro) {
@@ -214,6 +221,7 @@ function bindChecklist(ro) {
   $$('.big-tabs [data-br]', v).forEach((b) => b.addEventListener('click', () => { S.dep.branch = b.dataset.br; RENDER.deploy(); }));
   $('#ckZalo').addEventListener('click', copyZalo);
   $('#ckPrintBtn').addEventListener('click', () => window.print());
+  const sb = $('#ckSign'); if (sb) sb.addEventListener('click', openSignSheet);
   $$('img[data-view]', v).forEach((img) => img.addEventListener('click', () => {
     const [it, b, slot] = img.dataset.view.split('|');
     const r = DP.recs[it + '_' + b];
@@ -397,20 +405,111 @@ function zaloText() {
   const ph = DP.ph, a = ph.asg;
   const daily = DP.items.filter((i) => i.section !== 'extra');
   const R = DP.recs;
-  const L = [`[CHECK LIST ${BR[a.branch]} – ${teamName(a.team).toUpperCase()}] ${DOW[isoDow(a.shift_date)]} ${fmtDate(a.shift_date)}`];
-  L.push(`${a.zone ? zoneLabel(a.zone) + ' · ' : ''}Người kiểm tra: ${a.full_name} (${a.vaeco_id})`);
-  const line = (b, label) => {
+  const people = [{ vaeco_id: a.vaeco_id, full_name: a.full_name }, ...(a.co || [])];
+  const signer = ph.sign && ph.sign.name ? ph.sign.name : `${a.full_name} (${a.vaeco_id})`;
+  const SEP = '--------------------------------';
+  const L = [
+    `📋 BÁO CÁO CHECK LIST ${BR[a.branch]} HẰNG NGÀY – ${teamName(a.team).toUpperCase()}`,
+    `📅 Ngày: ${fmtDate(a.shift_date)} (${DOW[isoDow(a.shift_date)]})`,
+    a.branch === 'SAG' ? `🛡️ Trực SAG: ${zoneLabel(a.zone) || 'Cả đội'}` : `🦺 Khu vực: ${teamName(a.team)}${a.to ? ' · Tổ ' + a.to : ''}`,
+    `👷 Nhân sự phân công: ${people.map((x) => `${x.full_name} (${x.vaeco_id})`).join(', ')}`,
+    `✍️ Người kiểm tra: ${signer}`,
+    SEP,
+  ];
+  const cnt = (b) => {
     const st = daily.map((it) => (R[it.item_id + '_' + b] || {}).status || '');
-    return `${label}NIL ${st.filter((x) => x === 'NIL').length}/${daily.length} · FINDING ${st.filter((x) => x === 'FINDING').length}`;
+    return `${st.filter((x) => x === 'NIL').length}/${daily.length} NIL FINDING | ${st.filter((x) => x === 'FINDING').length} FINDING`;
   };
-  if (a.branch === 'SAG') { L.push(line('S', 'Sáng: ')); L.push(line('C', 'Chiều: ')); } else L.push(line('X', ''));
+  if (a.branch === 'SAG') { L.push(`☀️ Buổi sáng: ${cnt('S')}`); L.push(`🌙 Buổi chiều: ${cnt('C')}`); }
+  else L.push(`✅ ${cnt('X')}`);
+  L.push(SEP);
   const fs = DP.items.flatMap((it) => sessionsOf(it).map((b) => ({ it, b, r: R[it.item_id + '_' + b] }))).filter((x) => x.r && x.r.status === 'FINDING');
   if (fs.length) {
-    L.push('FINDING:');
-    fs.forEach((x, i) => L.push(`${i + 1}. ${x.b !== 'X' ? '(' + (x.b === 'S' ? 'Sáng' : 'Chiều') + ') ' : ''}${x.it.stt}. ${x.it.group}: ${x.r.note || '(chưa mô tả)'}${(x.r.photos || []).length ? ` [${x.r.photos.length} ảnh]` : ''}`));
-  } else L.push('✅ All good – không có FINDING');
-  L.push(ph.status === 'submitted' ? `Đã nộp ${fmtTime(ph.submitted_at)}` : 'Chưa nộp');
+    L.push(`⚠️ CHI TIẾT FINDING (${fs.length}):`);
+    fs.forEach((x) => {
+      const n = (x.r.photos || []).length;
+      L.push(`- Mục ${x.it.stt}${x.b !== 'X' ? ' (' + (x.b === 'S' ? 'Sáng' : 'Chiều') + ')' : ''} – ${x.it.group}: ${String(x.r.note || '').trim() || '(chưa mô tả)'}${n ? ` [Có ${n} ảnh]` : ''}`);
+    });
+  } else L.push('✅ KẾT QUẢ: NIL FINDING (không có FINDING).');
+  L.push(ph.status === 'submitted' ? `📨 Đã nộp lúc ${fmtTime(ph.submitted_at)}` : '📝 Phiếu chưa nộp');
   return L.join('\n');
+}
+
+/* ---------- Ký tên xác nhận (chữ ký tay, lưu trên máy, hiện khi in / PDF) ---------- */
+function signHtml(ph) {
+  const sg = ph.sign;
+  return `<div class="ck-sign">
+    <div class="cks-l">Người kiểm tra xác nhận</div>
+    ${sg && sg.img ? `<img class="cks-img" src="${sg.img}" alt="Chữ ký">` : `<div class="cks-blank">${sg ? '' : 'Chưa ký'}</div>`}
+    <div class="cks-name">${sg ? esc(sg.name) : '&nbsp;'}</div>
+    ${sg ? `<div class="cks-time">Ký lúc ${fmtTime(sg.at)}</div>` : ''}
+  </div>`;
+}
+
+function openSignSheet() {
+  const ph = DP.ph, a = ph.asg;
+  const cur = ph.sign || {};
+  openSheet({
+    title: 'Ký tên xác nhận', meta: `${BR[a.branch]} · ${fmtDate(a.shift_date)}`,
+    body: `<label class="field"><span>Họ tên & mã nhân viên VAECO</span>
+        <input class="input" id="sgName" value="${esc(cur.name || `${S.user.full_name} - ${S.user.vaeco_id}`)}" autocomplete="off"></label>
+      <div class="field"><span class="sg-row">Chữ ký tay (ngón tay hoặc chuột) <button class="link danger" id="sgClear" type="button">Xóa nét vẽ</button></span>
+        <div class="sg-pad"><canvas id="sgCanvas"></canvas><div class="sg-hint" id="sgHint">Ký vào đây</div></div>
+        <small class="muted">Chữ ký áp dụng cho cả phiếu ${esc(BR[a.branch])} này và hiện ở chân phiếu khi In / PDF. Chữ ký lưu trên máy này.</small></div>
+      ${ph.sign ? '<button class="link danger" id="sgRemove" type="button">Gỡ chữ ký đã lưu</button>' : ''}`,
+    foot: '<button class="btn ghost" data-close type="button">Hủy</button><button class="btn primary" id="sgSave" type="button">Áp dụng chữ ký</button>',
+  });
+  $$('#sheetFoot [data-close]').forEach((b) => b.addEventListener('click', closeSheet, { once: true }));
+  const cv = $('#sgCanvas');
+  const ctx = cv.getContext('2d');
+  let drawn = false, drawing = false, last = null;
+  const fit = () => {
+    const r = cv.getBoundingClientRect();
+    if (!r.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0B3D52';
+    drawn = false; $('#sgHint').classList.remove('hidden');
+  };
+  setTimeout(fit, 280); // chờ khung trượt lên xong mới đo kích thước
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  cv.addEventListener('pointerdown', (e) => { drawing = true; last = pos(e); cv.setPointerCapture(e.pointerId); if (!drawn) { drawn = true; $('#sgHint').classList.add('hidden'); } ctx.beginPath(); ctx.arc(last.x, last.y, 1.1, 0, Math.PI * 2); ctx.fillStyle = '#0B3D52'; ctx.fill(); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const p = pos(e);
+    ctx.beginPath(); ctx.moveTo(last.x, last.y);
+    ctx.quadraticCurveTo(last.x, last.y, (last.x + p.x) / 2, (last.y + p.y) / 2); ctx.lineTo(p.x, p.y); ctx.stroke();
+    last = p;
+  });
+  const stop = () => { drawing = false; };
+  cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
+  $('#sgClear').addEventListener('click', () => { ctx.clearRect(0, 0, cv.width, cv.height); drawn = false; $('#sgHint').classList.remove('hidden'); });
+  const rm = $('#sgRemove');
+  if (rm) rm.addEventListener('click', async () => { delete ph.sign; await DB.put('phieus', ph); closeSheet(); toast('Đã gỡ chữ ký', 'ok'); RENDER.deploy(); });
+  $('#sgSave').addEventListener('click', async () => {
+    const name = $('#sgName').value.trim();
+    if (!name && !drawn) { toast('Nhập họ tên/mã NV hoặc ký tay', 'warn'); return; }
+    ph.sign = { name, img: drawn ? trimSignature(cv) : (cur.img && name === cur.name ? cur.img : ''), at: nowIso(), by: S.user.vaeco_id };
+    await DB.put('phieus', ph);
+    closeSheet();
+    toast(`Đã áp dụng chữ ký cho phiếu ${BR[ph.asg.branch]}`, 'ok');
+    RENDER.deploy();
+  });
+}
+/** Cắt khoảng trắng quanh chữ ký cho gọn ảnh */
+function trimSignature(cv) {
+  const ctx = cv.getContext('2d');
+  const { width: w, height: h } = cv;
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return cv.toDataURL('image/png');
+  const m = 8; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w, x1 + m); y1 = Math.min(h, y1 + m);
+  const o = document.createElement('canvas');
+  o.width = x1 - x0; o.height = y1 - y0;
+  o.getContext('2d').drawImage(cv, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL('image/png');
 }
 async function copyZalo() {
   const t = zaloText();

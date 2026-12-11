@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '3.0.0-preview';
+const APP_VERSION = '3.0.1-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -34,6 +34,8 @@ const fmtHM = (iso) => { if (!iso) return ''; const d = new Date(iso); return is
 const pct = (v) => (v === null || v === undefined || isNaN(v) ? '—' : `${Math.round(v * 1000) / 10}%`);
 const nowIso = () => new Date().toISOString();
 const uniq = (a) => [...new Set(a.filter((x) => x !== undefined && x !== null && x !== ''))];
+/** Mã nhân viên: chỉ cần nhập số, bỏ qua VAE và số 0 ở đầu → 'VAE' + 5 chữ số */
+const vaeId = (v) => { const s = String(v || '').replace(/\s+/g, '').toUpperCase(); const m = s.match(/^(?:VAE)?0*(\d+)$/); return m ? 'VAE' + m[1].padStart(5, '0') : s; };
 const isP1 = () => S.user && S.user.role === 'P1';
 const isMgr = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2');
 /** Nhãn trực: máy chủ v3 trả sẵn 'Zone 128' / 'Tổ 2' */
@@ -195,7 +197,7 @@ function showLogin(msg) {
   $('#apiField').classList.toggle('hidden', !!window.APP_CONFIG.API_URL);
   $('#loginApi').value = S.meta.api_url || '';
   $('#loginOrg').textContent = window.APP_CONFIG.ORG || '';
-  if (S.user && S.user.vaeco_id) $('#loginId').value = S.user.vaeco_id;
+  if (S.user && S.user.vaeco_id) $('#loginId').value = String(S.user.vaeco_id).replace(/^VAE/i, '');
   setTimeout(() => ($('#loginId').value ? $('#loginPw') : $('#loginId')).focus(), 50);
 }
 function onAuthLost(msg) {
@@ -205,7 +207,7 @@ function onAuthLost(msg) {
 }
 async function doLogin(e) {
   e.preventDefault();
-  const id = $('#loginId').value.trim().toUpperCase();
+  const id = vaeId($('#loginId').value);
   const pw = $('#loginPw').value;
   if (!window.APP_CONFIG.API_URL) {
     const u = $('#loginApi').value.trim();
@@ -213,7 +215,7 @@ async function doLogin(e) {
     S.meta.api_url = u;
     await DB.kvSet('meta', S.meta);
   }
-  if (!id || !pw) { showLoginMsg('Nhập VAECO ID và mật khẩu'); return; }
+  if (!/^VAE\d+$/.test(id) || !pw) { showLoginMsg('Nhập số mã nhân viên và mật khẩu'); return; }
   const btn = $('#loginBtn');
   btn.disabled = true; btn.textContent = 'Đang đăng nhập…';
   try {

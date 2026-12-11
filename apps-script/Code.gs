@@ -350,9 +350,19 @@ function userLite_(u) {
 }
 function cacheUser_(u) { CacheService.getScriptCache().put('u3:' + u.vaeco_id, JSON.stringify(userLite_(u)), 180); }
 function dropUserCache_(id) { CacheService.getScriptCache().remove('u3:' + normId_(id)); }
+/** Mã VAECO dạng chuẩn: 'VAE' + 5 chữ số. Nhận '1234', 'vae1234', 'VAE01234' → 'VAE01234'. */
+function vaeId_(v) {
+  const s = normId_(v);
+  const m = s.match(/^(?:VAE)?0*(\d{1,})$/);
+  if (!m) return s;
+  return 'VAE' + (m[1].length < 5 ? ('00000' + m[1]).slice(-5) : m[1]);
+}
 function findUser_(id) {
   const t = cfg_('USERS');
-  return { t: t, u: t.rows.find((r) => normId_(r.vaeco_id) === normId_(id)) };
+  const want = vaeId_(id);
+  const num = (x) => { const m = normId_(x).match(/^VAE0*(\d+)$/); return m ? m[1] : null; };
+  const n = num(want);
+  return { t: t, u: t.rows.find((r) => normId_(r.vaeco_id) === want) || (n ? t.rows.find((r) => num(r.vaeco_id) === n) : undefined) };
 }
 function auth_(body) {
   const m = String(body.token || '').split('.');
@@ -371,7 +381,7 @@ function auth_(body) {
   return u;
 }
 function login_(b) {
-  const id = normId_(b.vaeco_id);
+  const id = vaeId_(b.vaeco_id);
   const pw = String(b.password || '');
   if (!id || !pw) return { ok: false, error: 'Nhập VAECO ID và mật khẩu' };
   const lock = LockService.getScriptLock();

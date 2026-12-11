@@ -2,7 +2,11 @@
    Bấm nút SAG (xanh lá) hoặc ATVSLĐ (xám) để chọn "bút", bấm vào ô để giao / bỏ giao, rồi Lưu. */
 'use strict';
 
-const AS = { month: null, team: null, g: null, brush: null, ops: {}, q: '', dutyOnly: false };
+const AS = { month: null, team: null, g: null, brush: null, ops: {}, q: '', to: '' };
+const ROLE_RANK = { P1: 0, P2: 1, P3: 2 };
+/** Thứ tự tổ: Đội 5 theo zone 128 → 34 → 567 → AVI; đội khác tổ 1 → tổ 2 …; tổ khác (CB, FM-PPC …) xếp sau */
+function toRank(rule, to) { const k = toKeyOf(rule, to); if (!k) return 1000; return rule === 'zone' ? ['128', '34', '567', 'AVI'].indexOf(k) : Number(k); }
+const toText = (rule, k) => (k === '_' ? 'Khác' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k);
 const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 
 function defaultAssignTeam() {
@@ -33,6 +37,7 @@ RENDER.assign = async function () {
       <div class="ag-left">
         <label class="field"><span>Tháng</span><input class="input" type="month" id="asMonth" value="${AS.month}"></label>
         <label class="field"><span>Đội</span>${teamPick}</label>
+        <label class="field ag-to" id="asToWrap"><span>Zone/Tổ</span><select class="input" id="asTo"></select></label>
         <label class="field ag-q"><span>Tìm</span><input class="input" type="search" id="asQ" placeholder="Tên / mã VAE" value="${esc(AS.q)}"></label>
       </div>
       <div class="ag-right">
@@ -48,6 +53,7 @@ RENDER.assign = async function () {
   $('#asMonth').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.month; return; } AS.month = e.target.value || ymd().slice(0, 7); loadGrid(); });
   if (isP1()) $('#asTeam').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.team; return; } AS.team = e.target.value; loadGrid(); });
   $('#asQ').addEventListener('input', (e) => { AS.q = e.target.value; drawGrid(); });
+  $('#asTo').addEventListener('change', (e) => { AS.to = e.target.value; drawGrid(); });
   $$('[data-brush]').forEach((b) => b.addEventListener('click', () => {
     AS.brush = AS.brush === b.dataset.brush ? null : b.dataset.brush;
     $$('[data-brush]').forEach((x) => { x.classList.toggle('on', x.dataset.brush === AS.brush); x.setAttribute('aria-pressed', x.dataset.brush === AS.brush); });
@@ -80,6 +86,11 @@ async function loadGrid() {
 
 function drawInfo() {
   const g = AS.g, t = g.team_info || {}, src = g.source;
+  const keys = TO_LIST[t.to_rule] || [];
+  const hasOther = g.people.some((p) => !toKeyOf(t.to_rule, p.to));
+  if (!keys.includes(AS.to) && AS.to !== '_') AS.to = '';
+  $('#asToWrap').classList.toggle('hidden', !keys.length);
+  $('#asTo').innerHTML = `<option value="">Tất cả</option>${keys.map((k) => `<option value="${k}" ${AS.to === k ? 'selected' : ''}>${toText(t.to_rule, k)}</option>`).join('')}${hasOther ? `<option value="_" ${AS.to === '_' ? 'selected' : ''}>Khác (CB, FM…)</option>` : ''}`;
   const rule = { zone: 'Trực SAG theo zone: ' + (S.master.zones || []).map((z) => `${z.to} (${z.days.map((d) => DOW_S[d]).join(', ')})`).join(' · '),
     to2: 'Tổ 1 (128 + AVI) trực T2, T7, CN · Tổ 2 (34 + 567) trực T3 → T6', to7: 'Tổ 1 trực CN, tổ 2 trực T2 … tổ 7 trực T7', all: 'Không chia tổ – mọi người đều chọn được' }[t.to_rule] || '';
   $('#asInfo').innerHTML = `
@@ -119,13 +130,18 @@ function drawGrid() {
   const g = AS.g, box = $('#asGrid');
   if (!g || !box) return;
   const q = fold(AS.q);
-  const people = g.people.filter((p) => !q || fold(p.name + ' ' + p.id).includes(q));
+  const rule = g.team_info.to_rule;
+  const people = g.people.filter((p) => (!q || fold(p.name + ' ' + p.id).includes(q))
+      && (!AS.to || (AS.to === '_' ? !toKeyOf(rule, p.to) : toKeyOf(rule, p.to) === AS.to)))
+    .sort((a, b) => (ROLE_RANK[a.role] ?? 2) - (ROLE_RANK[b.role] ?? 2) || toRank(rule, a.to) - toRank(rule, b.to)
+      || String(a.to).localeCompare(String(b.to), 'vi', { numeric: true }) || a.name.localeCompare(b.name, 'vi'));
   const today = g.today;
   const head1 = g.days.map((d) => `<th class="d ${d.dow >= 6 ? 'wkend' : ''} ${d.date === today ? 'today' : ''}" title="${DOW[d.dow]} ${fmtDate(d.date)}"><b>${DOW_S[d.dow]}</b><span>${d.date.slice(8)}</span></th>`).join('');
   const head2 = g.days.map((d) => `<th class="duty ${d.date === today ? 'today' : ''}">${esc(d.duty ? (g.team_info.to_rule === 'zone' ? d.duty : 'Tổ ' + d.duty) : '')}</th>`).join('');
-  let lastTo = null;
+  let lastG = null;
   const body = people.map((p, n) => {
-    const grp = p.to !== lastTo ? (lastTo = p.to, ' grp') : '';
+    const gk = (p.role || 'P3') + '|' + p.to;
+    const grp = gk !== lastG ? (lastG = gk, ' grp') : '';
     const cells = g.days.map((d, i) => {
       const c = cellState(p, d, i);
       const cls = c.has.SAG && c.has.ATVSLD ? 'both' : c.has.SAG ? 'sag' : c.has.ATVSLD ? 'atv' : '';

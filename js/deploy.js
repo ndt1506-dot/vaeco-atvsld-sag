@@ -73,7 +73,7 @@ function phieuPill(p) {
 }
 
 /* ---------- Theo dõi triển khai (P1/P2) ---------- */
-async function renderMonitor() {
+async function renderMonitor(fresh) {
   const box = $('#dpMon');
   if (!box) return;
   DP.mon.date = DP.mon.date || ymd();
@@ -86,12 +86,14 @@ async function renderMonitor() {
   $('#monDate').addEventListener('change', (e) => { DP.mon.date = e.target.value || ymd(); renderMonitor(); });
   if (isP1()) $('#monTeam').addEventListener('change', (e) => { DP.mon.team = e.target.value; renderMonitor(); });
   try {
-    const j = await api('board', { date: DP.mon.date, team: DP.mon.team });
+    await cached('board', { date: DP.mon.date, team: DP.mon.team }, (j) => {
+    if (!$('#monList')) return;
     const cards = Object.keys(j.cells).filter((k) => k.endsWith('|' + DP.mon.date)).flatMap((k) => j.cells[k]).filter((c) => !c.quick);
     $('#monList').innerHTML = cards.length ? `<div class="mon-grid">${cards.map((c) => boardCard(c, 'full')).join('')}</div>`
       : `<p class="muted">Chưa có phân công ngày ${fmtDate(DP.mon.date)}.${S.user.role !== 'P3' ? ' Vào mục Phân công để giao việc.' : ''}</p>`;
     bindBoardCards($('#monList'));
-  } catch (e) { $('#monList').innerHTML = `<p class="muted">${e.kind === 'OFFLINE' ? 'Cần có mạng để xem tiến độ.' : esc(e.message)}</p>`; }
+    }, { slot: 'monList', box: '#monList', fresh: fresh === true });
+  } catch (e) { if ($('#monList')) $('#monList').innerHTML = `<p class="muted">${e.kind === 'OFFLINE' ? 'Cần có mạng để xem tiến độ.' : esc(e.message)}</p>`; }
 }
 
 /* ---------- Checklist ---------- */

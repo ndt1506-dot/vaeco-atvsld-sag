@@ -68,20 +68,28 @@ function leaveOk() {
   return !n || window.confirm(`Còn ${n} thay đổi phân công chưa lưu. Bỏ thay đổi?`);
 }
 
-async function loadGrid() {
+async function loadGrid(fresh) {
   const box = $('#asGrid');
   if (!box) return;
   box.innerHTML = '<p class="muted pad">Đang tải…</p>';
   AS.ops = {};
   AS.scrolled = false;
   updateSaveBtn();
-  try { AS.g = await api('grid', { team: AS.team, month: AS.month }); } catch (e) {
+  const want = AS.team + '|' + AS.month;
+  try {
+    await cached('grid', { team: AS.team, month: AS.month }, (g) => {
+      if (!$('#asGrid') || AS.team + '|' + AS.month !== want) return;
+      AS.g = g;
+      for (const k of Object.keys(AS.ops)) if (!!g.asg[k] === AS.ops[k]) delete AS.ops[k]; // bản mới đã có đúng như đang sửa
+      updateSaveBtn();
+      drawInfo();
+      drawGrid();
+    }, { slot: 'grid', box: '#asGrid', fresh: !!fresh });
+  } catch (e) {
+    if (!$('#asGrid')) return;
     box.innerHTML = `<div class="empty"><b>${e.kind === 'OFFLINE' ? 'Cần có mạng để phân công' : 'Không tải được'}</b><p class="muted small">${esc(e.message)}</p></div>`;
     $('#asInfo').innerHTML = '';
-    return;
   }
-  drawInfo();
-  drawGrid();
 }
 
 function drawInfo() {
@@ -102,7 +110,7 @@ function drawInfo() {
   $('#asReload').addEventListener('click', async (e) => {
     if (!leaveOk()) return;
     e.target.disabled = true; e.target.textContent = 'Đang đọc…';
-    try { const j = await api('refreshRoster', { month: AS.month }); toast(`Đã đọc lại: ${j.people} người`, 'ok'); loadGrid(); }
+    try { const j = await api('refreshRoster', { month: AS.month }); toast(`Đã đọc lại: ${j.people} người`, 'ok'); loadGrid(true); }
     catch (err) { toast(err.message, 'err'); e.target.disabled = false; e.target.textContent = 'Đọc lại bảng chấm công'; }
   });
 }
@@ -202,7 +210,7 @@ async function saveGrid() {
     const j = await api('saveAssign', { team: AS.team, ops });
     const errs = j.errors || [];
     toast(`Đã lưu ${j.changed} thay đổi${j.push && j.push.sent ? ` · gửi ${j.push.sent} thông báo` : ''}${errs.length ? ` · ${errs.length} không lưu được: ${errs[0]}` : ''}`, errs.length ? 'warn' : 'ok');
-    await loadGrid();
+    await loadGrid(true);
     if (j.changed) pullMaster(false);
   } catch (e) { toast(e.message, 'err'); updateSaveBtn(); }
 }

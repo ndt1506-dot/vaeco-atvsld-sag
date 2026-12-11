@@ -107,8 +107,11 @@ function readStatsForm() {
 async function runStats() {
   const box = $('#stRes');
   box.innerHTML = '<p class="muted">Đang tải…</p>';
-  let j;
-  try { j = await api('stats', RP.s); } catch (e) { box.innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; return; }
+  try { await cached('stats', Object.assign({}, RP.s), drawStats, { slot: 'stats', box: '#stRes' }); } catch (e) { if ($('#stRes')) $('#stRes').innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; }
+}
+function drawStats(j) {
+  const box = $('#stRes');
+  if (!box) return;
   RP.sData = j;
   const k = j.kpi;
   const maxDay = Math.max(1, ...j.days.map((d) => d.phieu));

@@ -18,8 +18,17 @@ RENDER.admin = function () {
 async function adUsers(reload) {
   const box = $('#adBody');
   if (!AD.users || reload) {
-    box.innerHTML = '<p class="muted">Đang tải…</p>';
-    try { AD.users = (await api('listUsers')).users; } catch (e) { box.innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; return; }
+    if (!AD.users) box.innerHTML = '<p class="muted">Đang tải…</p>';
+    try {
+      await cached('listUsers', {}, (j) => {
+        AD.users = j.users;
+        if (AD.tab !== 'users' || !$('#adBody')) return;
+        const f = document.activeElement && document.activeElement.id === 'auQ';
+        adUsers();
+        if (f) { const q = $('#auQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+      }, { slot: 'listUsers', box: '#adBody', fresh: !!reload });
+    } catch (e) { if ($('#adBody')) $('#adBody').innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; }
+    return;
   }
   const list = AD.users.filter((u) => (!AD.role || u.role === AD.role) && (!AD.team || u.team === AD.team)
     && (!AD.q || fold(u.vaeco_id + ' ' + u.full_name + ' ' + (u.to || '')).includes(fold(AD.q))))
@@ -51,7 +60,7 @@ async function adUsers(reload) {
   $('#auQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { AD.q = e.target.value; adUsers(); const q = $('#auQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); });
   $('#auRole').addEventListener('change', (e) => { AD.role = e.target.value; adUsers(); });
   if (isP1()) $('#auTeam').addEventListener('change', (e) => { AD.team = e.target.value; adUsers(); });
-  $('#auAdd').addEventListener('click', () => userForm(null));
+  $('#auAdd').addEventListener('click', () => addPicker());
   $('#auSync').addEventListener('click', syncFromRoster);
   $('#auMulti').addEventListener('click', () => { AD.multi = !AD.multi; AD.sel.clear(); adUsers(); });
   $$('#adBody [data-u]').forEach((b) => b.addEventListener('click', () => {
@@ -112,6 +121,146 @@ async function bulkSetRole(role) {
     await adUsers(true);
     pullMaster(false);
   } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ---------- thêm nhiều người: tick từ bảng chấm công hoặc dán danh sách ---------- */
+const ADD = { src: 'roster', rows: [], sel: new Set(), team: '', role: 'P3', paste: '', cand: null };
+const ADD_ST = { new: ['Chưa có tài khoản', 'info'], off: ['Đang ngưng – dùng lại', 'warn'], has: ['Đã có tài khoản', 'gray'], bad: ['Mã không hợp lệ', 'bad'] };
+function accountOf(id) { return (AD.users || []).find((u) => u.vaeco_id === id); }
+function statusOf(id) { if (!/^VAE\d{3,}$/.test(id)) return 'bad'; const u = accountOf(id); return !u ? 'new' : u.active ? 'has' : 'off'; }
+const addable = (r) => r.status === 'new' || r.status === 'off';
+
+/** Đọc danh sách dán từ Excel / Zalo: mỗi dòng 1 người. Chấp nhận "1234 Nguyễn Văn A", "VAE01234 – Nguyễn Văn A", "Nguyễn Văn A 1234", cột Excel (mã · tên · tổ · SĐT). */
+function parsePaste(text) {
+  const out = [], seen = new Set();
+  const idRe = /^(?:VAE)?\s*0*\d{3,6}$/i;
+  String(text || '').split(/\r?\n/).forEach((line) => {
+    const l = line.trim().replace(/^(?:\d{1,3}[.)]|[-•*])\s+/, '');
+    if (!l) return;
+    let id = '', name = '', to = '', phone = '';
+    const cols = l.split(/\t|;|\|/).map((c) => c.trim()).filter(Boolean);
+    if (cols.length > 1) {
+      const rest = [];
+      cols.forEach((c) => { if (!id && idRe.test(c.replace(/\s+/g, ''))) id = c; else if (!phone && /^\+?\d[\d .]{8,13}$/.test(c)) phone = c.replace(/[ .]/g, ''); else rest.push(c); });
+      const ni = rest.findIndex((c) => /\p{L}{2,}/u.test(c) && c.length > 3);
+      if (ni >= 0) { name = rest[ni]; to = (rest.slice(ni + 1).find((c) => c.length <= 8) || ''); }
+    } else {
+      let m = l.match(/^((?:VAE)?\s*\d{3,6})(?!\d)\s*[-–—:,.)]?\s*(\p{L}.*)$/iu);
+      if (m) { id = m[1]; name = m[2]; } else if ((m = l.match(/^(\p{L}.*?)\s*[-–—:,(]?\s*((?:VAE)?\s*\d{3,6})\)?$/iu))) { name = m[1]; id = m[2]; } else if (idRe.test(l.replace(/\s+/g, ''))) id = l;
+    }
+    if (!id) return;
+    id = vaeId(id);
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, name: name.replace(/^[\d.)\s-]+(?=\p{L})/u, '').trim(), to, phone, team: '', status: statusOf(id) });
+  });
+  return out;
+}
+
+async function addPicker() {
+  ADD.sel.clear(); ADD.rows = []; ADD.cand = null;
+  ADD.team = isP1() ? (AD.team || S.user.team) : S.user.team;
+  ADD.role = 'P3';
+  openSheet({ title: 'Thêm người dùng', meta: 'Tick chọn nhiều người rồi bấm Thêm. Mật khẩu ban đầu 123456.', wide: true, body: '<div id="apBody"></div>',
+    foot: `<button class="btn ghost" id="apOne" type="button">Nhập 1 người</button><button class="btn ghost" data-ap="0" type="button">Đóng</button>
+      <button class="btn primary" id="apGo" type="button" disabled>Thêm</button>` });
+  $('#sheetFoot [data-ap]').addEventListener('click', closeSheet);
+  $('#apOne').addEventListener('click', () => userForm(null));
+  $('#apGo').addEventListener('click', doAddUsers);
+  drawPicker();
+  if (ADD.src === 'roster') loadCandidates();
+}
+async function loadCandidates() {
+  try {
+    const j = await api('userCandidates', {});
+    ADD.cand = j;
+    if (ADD.src === 'roster') { ADD.rows = j.people.map((p) => Object.assign({ from_roster: true }, p)); drawPicker(); }
+  } catch (e) { const l = $('#apList'); if (l) l.innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; }
+}
+function drawPicker() {
+  const box = $('#apBody');
+  if (!box) return;
+  const roles = isP1() ? ['P3', 'P2', 'P1'] : ['P3'];
+  const can = ADD.rows.filter(addable);
+  box.innerHTML = `
+    <div class="seg" role="tablist">
+      <button class="${ADD.src === 'roster' ? 'on' : ''}" data-src="roster" type="button">Từ bảng chấm công</button>
+      <button class="${ADD.src === 'paste' ? 'on' : ''}" data-src="paste" type="button">Dán danh sách</button></div>
+    ${ADD.src === 'paste' ? `<label class="field"><span>Mỗi dòng một người – mã nhân viên và họ tên (dán được từ Excel / Zalo)</span>
+        <textarea class="input ap-paste" id="apText" rows="5" placeholder="1234 Nguyễn Văn A&#10;VAE05678	Trần Thị B	128&#10;Lê Văn C - 9012">${esc(ADD.paste)}</textarea></label>
+      <div class="row-btns"><button class="btn outline" id="apParse" type="button">Đọc danh sách</button></div>` : ''}
+    <div class="ap-opts">
+      ${ADD.src === 'paste' ? `<label class="field"><span>Đội / phòng</span>${isP1() ? `<select class="input" id="apTeam">${(S.master.teams || []).map((t) => `<option value="${esc(t.code)}" ${ADD.team === t.code ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="input ro-input">${esc(teamName(S.user.team))}</div>`}</label>` : ''}
+      <label class="field"><span>Quyền</span><select class="input" id="apRole" ${roles.length < 2 ? 'disabled' : ''}>${roles.map((r) => `<option value="${r}" ${ADD.role === r ? 'selected' : ''}>${esc(ROLE_LABEL[r])}</option>`).join('')}</select></label>
+    </div>
+    ${ADD.rows.length ? `<div class="ap-bar"><span><b id="apCnt">${ADD.sel.size}</b> / ${can.length} người được chọn</span>
+      <button class="link" id="apAll" type="button">Chọn tất cả</button><button class="link danger" id="apNone" type="button">Bỏ chọn</button></div>` : ''}
+    <div class="u-list multi ap-list" id="apList">${ADD.src === 'roster' && !ADD.cand ? '<p class="muted">Đang đọc bảng chấm công…</p>'
+      : ADD.rows.length ? ADD.rows.map((r, i) => `<label class="u-row ap-row ${addable(r) ? '' : 'dis'} ${ADD.sel.has(r.id) ? 'sel' : ''}">
+          <input type="checkbox" class="ap-cb" data-i="${i}" ${ADD.sel.has(r.id) ? 'checked' : ''} ${addable(r) ? '' : 'disabled'}>
+          <span class="u-check" aria-hidden="true">${ADD.sel.has(r.id) ? '✓' : ''}</span>
+          <span class="u-main"><b>${esc(r.name || '(chưa có tên)')}</b><small>${esc(r.id)}${r.team ? ' · ' + esc(teamName(r.team)) : ''}${r.to ? ' · Tổ ' + esc(r.to) : ''}</small></span>
+          <span class="pill ${ADD_ST[r.status][1]}">${ADD_ST[r.status][0]}</span></label>`).join('')
+      : ADD.src === 'roster' ? `<div class="empty"><b>Không còn ai để thêm</b><p class="muted small">Mọi người trong bảng chấm công tháng này${isP1() ? '' : ' của đội'} đã có tài khoản. Người ngoài bảng chấm công: chọn "Dán danh sách".</p></div>`
+      : '<p class="muted small">Dán danh sách rồi bấm "Đọc danh sách" – mỗi người hiện thành một dòng để tick.</p>'}</div>`;
+  $$('#apBody [data-src]').forEach((b) => b.addEventListener('click', () => {
+    if (ADD.src === b.dataset.src) return;
+    ADD.src = b.dataset.src; ADD.sel.clear();
+    ADD.rows = ADD.src === 'roster' ? (ADD.cand ? ADD.cand.people.map((p) => Object.assign({ from_roster: true }, p)) : []) : parsePaste(ADD.paste);
+    drawPicker();
+    if (ADD.src === 'roster' && !ADD.cand) loadCandidates();
+  }));
+  const tx = $('#apText');
+  if (tx) tx.addEventListener('input', () => { ADD.paste = tx.value; });
+  const ps = $('#apParse');
+  if (ps) ps.addEventListener('click', () => {
+    ADD.rows = parsePaste(ADD.paste); ADD.sel.clear();
+    ADD.rows.filter((r) => addable(r) && (r.name || r.status === 'off')).forEach((r) => ADD.sel.add(r.id));
+    drawPicker();
+    if (!ADD.rows.length) toast('Không đọc được dòng nào – mỗi dòng cần mã nhân viên và họ tên', 'warn');
+  });
+  const tm = $('#apTeam');
+  if (tm) tm.addEventListener('change', () => { ADD.team = tm.value; });
+  $('#apRole').addEventListener('change', (e) => { ADD.role = e.target.value; });
+  $$('#apBody .ap-cb').forEach((c) => c.addEventListener('change', () => {
+    const r = ADD.rows[Number(c.dataset.i)];
+    if (c.checked) ADD.sel.add(r.id); else ADD.sel.delete(r.id);
+    const row = c.closest('.ap-row');
+    row.classList.toggle('sel', c.checked);
+    row.querySelector('.u-check').textContent = c.checked ? '✓' : '';
+    updateAddBtn();
+  }));
+  const all = $('#apAll'), none = $('#apNone');
+  if (all) all.addEventListener('click', () => { can.forEach((r) => ADD.sel.add(r.id)); drawPicker(); });
+  if (none) none.addEventListener('click', () => { ADD.sel.clear(); drawPicker(); });
+  updateAddBtn();
+}
+function updateAddBtn() {
+  const n = ADD.sel.size;
+  const c = $('#apCnt'); if (c) c.textContent = n;
+  const b = $('#apGo'); if (b) { b.disabled = !n; b.textContent = n ? `Thêm ${n} người` : 'Thêm'; }
+}
+async function doAddUsers() {
+  const pick = ADD.rows.filter((r) => ADD.sel.has(r.id));
+  const noName = pick.filter((r) => r.status === 'new' && !r.name);
+  if (noName.length) { toast(`${noName.length} người chưa có họ tên (${noName[0].id}) – sửa danh sách rồi đọc lại`, 'warn'); return; }
+  const b = $('#apGo');
+  b.disabled = true; b.textContent = 'Đang thêm…';
+  try {
+    const j = await api('addUsers', { role: ADD.role, users: pick.map((r) => ({ vaeco_id: r.id, full_name: r.name, team: r.team || ADD.team, to: r.to, phone: r.phone, from_roster: !!r.from_roster })) });
+    const skip = j.skipped || [];
+    const msg = `Đã thêm ${j.added.length} người${j.reactivated.length ? ` · dùng lại ${j.reactivated.length} tài khoản` : ''}${skip.length ? ` · ${skip.length} người không thêm` : ''} – mật khẩu ${j.default_password || '123456'}`;
+    toast(msg, skip.length ? 'warn' : 'ok');
+    AD.users = null; ADD.cand = null;
+    if (skip.length) {
+      openSheet({ title: 'Không thêm được', meta: `${skip.length} người`,
+        body: `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mã</th><th>Họ tên</th><th>Lý do</th></tr></thead><tbody>${skip.map((x) => `<tr><td>${esc(x.id)}</td><td>${esc((ADD.rows.find((r) => r.id === x.id) || {}).name || '')}</td><td>${esc(x.error)}</td></tr>`).join('')}</tbody></table></div>`,
+        foot: '<button class="btn primary" data-ok type="button">Đóng</button>' });
+      $('#sheetFoot [data-ok]').addEventListener('click', closeSheet);
+    } else closeSheet();
+    adUsers(true);
+    pullMaster(false);
+  } catch (e) { toast(e.message, 'err'); updateAddBtn(); }
 }
 
 function roleChoices(u) {

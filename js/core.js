@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '3.1.2-preview';
+const APP_VERSION = '3.1.3-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -86,6 +86,45 @@ async function api(action, payload = {}) {
   return j;
 }
 
+/* ---------- dữ liệu lưu trên máy: hiện ngay bản đã lưu, cập nhật ngầm từ máy chủ ----------
+ * draw(data, {stale}) được gọi 1–2 lần: ngay với bản lưu trên máy (nếu có), rồi với bản mới nếu khác.
+ * Mất mạng / máy chủ lỗi mà có bản lưu → giữ bản lưu, ghi chú giờ lưu. Lệnh mới hơn cùng "slot" làm lệnh cũ bỏ qua. */
+const SWR = { seq: {} };
+function staleMark(box, on, t, err) {
+  if (!box) return;
+  box.classList.toggle('is-stale', !!on && !err);
+  let n = box.querySelector(':scope > .stale-note');
+  if (err && t) {
+    if (!n) { n = document.createElement('p'); n.className = 'stale-note small warn-text'; box.prepend(n); }
+    n.textContent = `${err.kind === 'OFFLINE' ? 'Đang offline' : 'Chưa cập nhật được'} – dữ liệu lưu trên máy lúc ${fmtTime(new Date(t).toISOString())}`;
+  } else if (n) n.remove();
+}
+async function cached(action, payload, draw, opt = {}) {
+  const slot = opt.slot || action;
+  const seq = (SWR.seq[slot] = (SWR.seq[slot] || 0) + 1);
+  const live = () => SWR.seq[slot] === seq;
+  const key = 'api:' + ((S.user && S.user.vaeco_id) || '') + ':' + action + ':' + JSON.stringify(payload);
+  const box = () => (typeof opt.box === 'function' ? opt.box() : opt.box ? $(opt.box) : null);
+  let c = null;
+  if (!opt.fresh) { try { c = await DB.get('cache', key); } catch (e) { /* bỏ qua */ } }
+  if (c && live()) { draw(c.data, { stale: true, t: c.t }); staleMark(box(), true); }
+  try {
+    const j = await api(action, payload);
+    if (!live()) return j;
+    const same = c && JSON.stringify(c.data) === JSON.stringify(j);
+    DB.put('cache', { key, data: j, t: Date.now(), api: 1 }).catch(() => {});
+    if (!same) draw(j, { stale: false });
+    staleMark(box(), false);
+    return j;
+  } catch (e) {
+    if (!live()) return null;
+    if (!c && !opt.fresh) throw e;
+    if (!c) { try { c = await DB.get('cache', key); } catch (x) { /* bỏ qua */ } if (!c) throw e; draw(c.data, { stale: true, t: c.t }); }
+    staleMark(box(), true, c.t, e);
+    return c.data;
+  }
+}
+
 /* ---------- toast / sheet ---------- */
 let toastT;
 function toast(msg, kind = '') {
@@ -97,7 +136,9 @@ function toast(msg, kind = '') {
 }
 
 let sheetOnClose = null;
+let sheetN = 0; // tăng mỗi lần mở bảng – dữ liệu về muộn chỉ vẽ vào đúng bảng đã yêu cầu
 function openSheet({ title, meta = '', body = '', foot = '', wide = false, onClose = null }) {
+  sheetN++;
   $('#sheetTitle').textContent = title;
   $('#sheetMeta').textContent = meta;
   $('#sheetBody').innerHTML = body;
@@ -108,6 +149,7 @@ function openSheet({ title, meta = '', body = '', foot = '', wide = false, onClo
   $('#backdrop').classList.add('open');
   document.body.classList.add('locked');
   $('#sheetBody').scrollTop = 0;
+  $('#sheetBody').classList.remove('is-stale');
   sheetOnClose = onClose;
 }
 function closeSheet() {

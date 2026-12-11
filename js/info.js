@@ -31,23 +31,21 @@ RENDER.info = async function () {
   $('#mxNext').addEventListener('click', () => setDate(addDays(INFO.date, 7)));
   $('#mxNow').addEventListener('click', () => setDate(ymd()));
   if (isP1()) $('#infoTeam').addEventListener('change', (e) => { INFO.team = e.target.value; loadBoard(); });
-  $('#infoReload').addEventListener('click', loadBoard);
+  $('#infoReload').addEventListener('click', () => loadBoard(true));
   renderPushBanner();
   loadBoard();
 };
 
-async function loadBoard() {
+async function loadBoard(fresh) {
   const box = $('#infoBoard');
   if (!box) return;
-  const key = 'board3_' + INFO.team + '_' + INFO.date;
-  let j = null;
-  try {
-    j = await api('board', { date: INFO.date, team: INFO.team });
-    DB.put('cache', { key, data: j, t: Date.now() }).catch(() => {});
-  } catch (e) {
-    const c = await DB.get('cache', key);
-    if (c) { j = c.data; j.offline_at = c.t; } else { box.innerHTML = `<div class="empty"><b>${e.kind === 'OFFLINE' ? 'Đang offline' : 'Không tải được'}</b><p class="muted small">${esc(e.message)}</p></div>`; return; }
+  try { await cached('board', { date: INFO.date, team: INFO.team }, drawBoard, { slot: 'infoBoard', box: '#infoBoard', fresh: fresh === true }); } catch (e) {
+    if ($('#infoBoard')) $('#infoBoard').innerHTML = `<div class="empty"><b>${e.kind === 'OFFLINE' ? 'Đang offline' : 'Không tải được'}</b><p class="muted small">${esc(e.message)}</p></div>`;
   }
+}
+function drawBoard(j) {
+  const box = $('#infoBoard');
+  if (!box) return;
   INFO.data = j;
   const today = ymd();
   const rng = $('#mxRange');
@@ -58,8 +56,7 @@ async function loadBoard() {
     const duty = d.duty[t.code];
     return `<td class="${d.date === today ? 'today' : ''}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.map((c) => (c.quick ? quickCard(c) : boardCard(c))).join('')}</td>`;
   }).join('')}</tr>`).join('');
-  box.innerHTML = (j.offline_at ? `<p class="small warn-text">Đang offline – dữ liệu lúc ${fmtTime(new Date(j.offline_at).toISOString())}</p>` : '')
-    + `<div class="mx-wrap"><table class="mx"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  box.innerHTML = `<div class="mx-wrap"><table class="mx"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const tcol = $('.mx th.today', box);
   if (tcol && window.innerWidth < 900) { const w = $('.mx-wrap', box); const c = $('.mx-corner', box); w.scrollLeft = Math.max(0, tcol.offsetLeft - (c ? c.offsetWidth : 80)); }
   bindBoardCards(box, Object.values(j.cells).flat().filter((c) => c.quick));
@@ -82,10 +79,13 @@ function bindBoardCards(root, quickList) {
 }
 
 /** Chi tiết 1 phiếu: kết quả từng mục, finding + ảnh, khắc phục, mở lại phiếu */
-async function openPhieuSheet(pid) {
+async function openPhieuSheet(pid, fresh) {
   openSheet({ title: 'Phiếu kiểm tra', meta: 'Đang tải…', body: '<p class="muted">Đang tải…</p>', wide: true });
-  let j;
-  try { j = await api('phieuDetail', { phieu_id: pid }); } catch (e) { $('#sheetBody').innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  const n = sheetN;
+  try { await cached('phieuDetail', { phieu_id: pid }, (j) => { if (sheetN === n) drawPhieuSheet(pid, j); }, { slot: 'phieuSheet', box: '#sheetBody', fresh: !!fresh }); } catch (e) { if (sheetN === n) $('#sheetBody').innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
+}
+function drawPhieuSheet(pid, j) {
+  if (!$('#sheet').classList.contains('open')) return;
   const a = j.assignment;
   const items = itemsOf(a.branch, a.team);
   const sess = a.branch === 'SAG' ? ['S', 'C'] : ['X'];
@@ -143,19 +143,19 @@ async function openPhieuSheet(pid) {
   if (op) op.addEventListener('click', () => { closeSheet(); openDeployDate(a.shift_date, a.branch); });
   const ro = $('#psReopen');
   if (ro) ro.addEventListener('click', async () => {
-    try { await api('reopenPhieu', { phieu_id: pid }); toast('Đã mở lại – người kiểm tra sửa được phiếu', 'ok'); openPhieuSheet(pid); refreshAfterChange(); } catch (e) { toast(e.message, 'err'); }
+    try { await api('reopenPhieu', { phieu_id: pid }); toast('Đã mở lại – người kiểm tra sửa được phiếu', 'ok'); openPhieuSheet(pid, true); refreshAfterChange(); } catch (e) { toast(e.message, 'err'); }
   });
   $$('#sheetBody [data-fx]').forEach((b) => b.addEventListener('click', async () => {
     const fid = b.closest('[data-fid]').dataset.fid;
     const ni = b.parentElement.querySelector('.fx-note');
     const note = ni ? ni.value.trim() : undefined;
     b.disabled = true;
-    try { await api('updateFinding', { finding_id: fid, fix_status: b.dataset.fx, fix_note: note }); toast(b.dataset.fx === 'CLOSED' ? 'Đã đóng finding' : 'Đã mở lại finding', 'ok'); openPhieuSheet(pid); refreshAfterChange(); }
+    try { await api('updateFinding', { finding_id: fid, fix_status: b.dataset.fx, fix_note: note }); toast(b.dataset.fx === 'CLOSED' ? 'Đã đóng finding' : 'Đã mở lại finding', 'ok'); openPhieuSheet(pid, true); refreshAfterChange(); }
     catch (e) { b.disabled = false; toast(e.message, 'err'); }
   }));
 }
 function refreshAfterChange() {
-  if (S.view === 'info') loadBoard();
-  else if (S.view === 'deploy' && !S.dep.date && typeof renderMonitor === 'function') renderMonitor();
+  if (S.view === 'info') loadBoard(true);
+  else if (S.view === 'deploy' && !S.dep.date && typeof renderMonitor === 'function') renderMonitor(true);
   else if (S.view === 'lookup' && typeof runLookup === 'function') runLookup();
 }

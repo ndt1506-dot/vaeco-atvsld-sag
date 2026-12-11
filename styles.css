@@ -769,3 +769,8 @@ select.input.err { border-color: var(--fail); box-shadow: 0 0 0 3px rgba(200, 55
 
 .mx td .tag { padding: 1px 6px; font-size: 10px; }
 .ag td.c.sag.off, .ag td.c.atv.off, .ag td.c.both.off { cursor: pointer; }
+
+/* Ô mã nhân viên: tiền tố VAE cố định, chỉ nhập số */
+.id-wrap { position: relative; }
+.id-prefix { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); padding: 6px 10px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); font-weight: 800; letter-spacing: .04em; pointer-events: none; }
+.id-wrap .input { padding-left: 68px; font-size: 17px; letter-spacing: .04em; }

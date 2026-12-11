@@ -29,8 +29,9 @@
     </div>
     <form id="loginForm" class="auth-form" novalidate>
       <p id="loginMsg" class="auth-msg hidden" role="alert"></p>
-      <label class="field"><span>VAECO ID</span>
-        <input id="loginId" class="input" name="username" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="VD: VAE01234" required></label>
+      <label class="field"><span>Mã nhân viên</span>
+        <div class="id-wrap"><span class="id-prefix" aria-hidden="true">VAE</span>
+          <input id="loginId" class="input" name="username" autocomplete="username" inputmode="numeric" spellcheck="false" placeholder="Số mã nhân viên, VD: 1234" aria-label="Số mã nhân viên (sau VAE)" required></div></label>
       <label class="field"><span>Mật khẩu</span>
         <div class="pw-wrap"><input id="loginPw" class="input" type="password" name="password" autocomplete="current-password" required>
           <button type="button" class="pw-eye" data-eye="loginPw" aria-label="Hiện mật khẩu">Hiện</button></div></label>

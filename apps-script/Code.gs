@@ -117,6 +117,7 @@ const ROUTES = {
   exportData: { fn: exportData_ },
   listUsers: { fn: listUsers_, roles: ['P1', 'P2'] },
   saveUser: { fn: saveUser_, roles: ['P1', 'P2'] },
+  setRoles: { fn: setRoles_, roles: ['P1', 'P2'] },
   resetPassword: { fn: resetPassword_, roles: ['P1', 'P2'] },
   unlockUser: { fn: unlockUser_, roles: ['P1', 'P2'] },
   saveItem: { fn: saveItem_, roles: ['P1', 'P2'] },
@@ -1280,6 +1281,41 @@ function saveUser_(b, me) {
     dropUserCache_(id);
     audit_(me, isNew ? 'addUser' : 'editUser', id, { team: u.team, role: u.role, active: u.active });
     return { ok: true, user: userPub_(u), temp_password: temp };
+  } finally { lock.releaseLock(); }
+}
+/** Đổi quyền nhiều người một lần. b.ids = [mã VAECO], b.role = P1|P2|P3. Người nào không được đổi thì báo lý do, người khác vẫn đổi. */
+function setRoles_(b, me) {
+  const role = roleOf_(b.role);
+  if (ROLES.indexOf(String(b.role)) < 0) throw new Error('Chọn quyền P1, P2 hoặc P3');
+  const ids = uniqIds_(b.ids || []);
+  if (!ids.length) throw new Error('Chưa chọn ai');
+  if (ids.length > 500) throw new Error('Tối đa 500 người mỗi lần');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = cfg_('USERS');
+    const map = {};
+    t.rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
+    const changed = [], skipped = [];
+    ids.forEach((id) => {
+      const u = map[id];
+      if (!u) { skipped.push({ id: id, error: 'Không có tài khoản' }); return; }
+      if (roleOf_(u.role) === role) { skipped.push({ id: id, error: 'Đã là ' + role }); return; }
+      try {
+        if (!canEditUser_(me, u)) throw new Error('Không có quyền với tài khoản này');
+        checkRoleChange_(me, u, role);
+      } catch (e) { skipped.push({ id: id, error: String(e.message || e).replace(/^FORBIDDEN:\s*/, '') }); return; }
+      u.role = role;
+      u.token_ver = (Number(u.token_ver) || 0) + 1;   // đăng nhập lại để nhận quyền mới
+      u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
+      changed.push(id);
+    });
+    if (changed.length) {
+      save_(t);
+      changed.forEach(dropUserCache_);
+      audit_(me, 'setRoles', role, changed.join(' '));
+    }
+    return { ok: true, role: role, changed: changed, skipped: skipped };
   } finally { lock.releaseLock(); }
 }
 function targetUser_(me, id) {

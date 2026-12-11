@@ -1,5 +1,5 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-sag-atvsld-v3.1.1-preview';
+const VERSION = 'vaeco-sag-atvsld-v3.1.2-preview';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/config.js', './js/db.js', './js/core.js', './js/photo.js', './js/push.js', './js/info.js', './js/deploy.js', './js/assign.js', './js/reports.js', './js/admin.js', './js/quick.js', './js/main.js',

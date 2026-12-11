@@ -60,7 +60,8 @@ p { margin: 0 0 8px; }
 .logo-full { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto; }
 .tb-logo { height: 48px; width: auto; display: block; }
 .tb-mark { height: 36px; width: auto; display: none; }
-@media (max-width: 520px) { .tb-logo { display: none; } .tb-mark { display: block; } }
+/* điện thoại: vẫn hiện logo đầy đủ VAECO + SAG & ATVSLD (không chỉ hoa sen) */
+@media (max-width: 520px) { .tb-logo { height: 44px; max-width: 46vw; object-fit: contain; object-position: left center; } .tb-mark { display: none; } }
 
 /* ---------- màn hình đăng nhập ---------- */
 .auth { min-height: 100vh; display: grid; place-items: center; padding: calc(24px + var(--safe-t)) 16px calc(24px + var(--safe-b)); background: var(--bg); }

@@ -118,6 +118,8 @@ const ROUTES = {
   listUsers: { fn: listUsers_, roles: ['P1', 'P2'] },
   saveUser: { fn: saveUser_, roles: ['P1', 'P2'] },
   setRoles: { fn: setRoles_, roles: ['P1', 'P2'] },
+  userCandidates: { fn: userCandidates_, roles: ['P1', 'P2'] },
+  addUsers: { fn: addUsers_, roles: ['P1', 'P2'] },
   resetPassword: { fn: resetPassword_, roles: ['P1', 'P2'] },
   unlockUser: { fn: unlockUser_, roles: ['P1', 'P2'] },
   saveItem: { fn: saveItem_, roles: ['P1', 'P2'] },
@@ -1316,6 +1318,61 @@ function setRoles_(b, me) {
       audit_(me, 'setRoles', role, changed.join(' '));
     }
     return { ok: true, role: role, changed: changed, skipped: skipped };
+  } finally { lock.releaseLock(); }
+}
+/** Người trong bảng chấm công tháng chưa có tài khoản, hoặc tài khoản đang Ngưng – để tick thêm nhiều người một lần. */
+function userCandidates_(b, me) {
+  const ym = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : ymOf_(ymd_());
+  const map = {};
+  cfg_('USERS').rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
+  const st = staff_(ym);
+  const people = Object.keys(st).map((id) => st[id])
+    .filter((p) => me.role === 'P1' || p.team === me.team)
+    .map((p) => { const u = map[p.id]; return { id: p.id, name: p.name, team: p.team, to: p.to, phone: p.phone, status: !u ? 'new' : truthy_(u.active) ? 'has' : 'off' }; })
+    .filter((p) => p.status !== 'has');
+  return { ok: true, month: ym, people: people };
+}
+/** Thêm nhiều người một lần. Mới → tạo tài khoản (mật khẩu 123456 đặt khi đăng nhập lần đầu); đang Ngưng → dùng lại.
+ *  P1 chọn đội và quyền tùy ý; P2 chỉ thêm P3 vào đội mình. */
+function addUsers_(b, me) {
+  const role = roleOf_(b.role || 'P3');
+  if (me.role === 'P2' && role !== 'P3') throw new Error('FORBIDDEN: P2 chỉ thêm được tài khoản P3 (nâng lên P2 sau khi tạo)');
+  const list = (b.users || []).slice(0, 500);
+  if (!list.length) throw new Error('Chưa chọn ai');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = cfg_('USERS');
+    const map = {};
+    t.rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
+    const added = [], reactivated = [], skipped = [];
+    list.forEach((x) => {
+      const id = vaeId_(x.vaeco_id);
+      if (!/^VAE\d{3,}$/.test(id)) { skipped.push({ id: String(x.vaeco_id || ''), error: 'Mã VAECO không hợp lệ' }); return; }
+      const team = me.role === 'P1' ? String(x.team || '') : me.team;
+      if (!team || !teamInfo_(team)) { skipped.push({ id: id, error: 'Chưa chọn đội' }); return; }
+      let u = map[id];
+      if (u) {
+        if (truthy_(u.active)) { skipped.push({ id: id, error: 'Đã có tài khoản (' + (u.team || '') + ')' }); return; }
+        if (!canEditUser_(me, u) && !(me.role === 'P2' && roleOf_(u.role) !== 'P1')) { skipped.push({ id: id, error: 'Tài khoản thuộc ' + (u.team || '') + ' – nhờ P1 mở lại' }); return; }
+        u.active = true;
+        if (u.team !== team) { u.team = team; u.manual = true; }
+        if (roleOf_(u.role) !== role && (me.role === 'P1' || role === 'P3')) { u.role = role; u.token_ver = (Number(u.token_ver) || 0) + 1; }
+        u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
+        reactivated.push(id); return;
+      }
+      const name = String(x.full_name || '').trim();
+      if (!name) { skipped.push({ id: id, error: 'Thiếu họ tên' }); return; }
+      u = { vaeco_id: id, full_name: name, team: team, to: String(x.to || '').trim(), phone: String(x.phone || '').trim(), role: role, active: true,
+        manual: !x.from_roster, updated_by: me.vaeco_id, updated_at: now_(), _dirty: true };
+      t.rows.push(u); map[id] = u; added.push(id);
+    });
+    if (added.length || reactivated.length) {
+      save_(t);
+      added.concat(reactivated).forEach(dropUserCache_);
+      audit_(me, 'addUsers', role, { added: added, reactivated: reactivated });
+    }
+    return { ok: true, role: role, added: added, reactivated: reactivated, skipped: skipped, default_password: DEFAULT_PASSWORD };
   } finally { lock.releaseLock(); }
 }
 function targetUser_(me, id) {

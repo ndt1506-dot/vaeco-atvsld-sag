@@ -22,7 +22,7 @@ RENDER.info = async function () {
         <button class="btn outline small" id="infoReload" type="button">Làm mới</button>
       </div>
     </div>
-    <div class="legend small mx-legend"><span class="lg st-good">All good</span><span class="lg st-finding">Finding</span><span class="lg st-doing">Đang làm</span><span class="lg st-todo">Chưa làm</span>
+    <div class="legend small mx-legend"><span class="lgd st-good">All good</span><span class="lgd st-finding">Finding</span><span class="lgd st-doing">Đang làm</span><span class="lgd st-todo">Chưa làm</span>
       <span class="tag sag">SAG</span><span class="tag atv">ATVSLĐ</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };

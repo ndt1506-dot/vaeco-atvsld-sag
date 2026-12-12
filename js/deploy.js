@@ -1,5 +1,5 @@
 /* TRIỂN KHAI: việc của tôi + checklist SAG / ATVSLĐ (chạy offline) + theo dõi triển khai (P1/P2)
- * (từ v2.0.5) bảng theo mẫu CHECK LIST (cột NIL/FINDING tách riêng + cột Finding – Note), ký tên xác nhận (chữ ký tay), báo cáo Zalo theo mẫu mới */
+ * (từ v2.0.5) bảng theo mẫu CHECKLIST (cột NIL/FINDING tách riêng + cột Finding – Note), ký tên xác nhận (chữ ký tay), báo cáo Zalo theo mẫu mới */
 'use strict';
 
 const DP = { phieus: [], recs: {}, mon: { date: null, team: null } };
@@ -120,7 +120,7 @@ async function renderChecklist(ps) {
       <div class="card ck-head">
         <div class="ckh-main">
           <div class="ckh-kicker">CÔNG TY KỸ THUẬT MÁY BAY (VAECO) • ${esc(teamName(a.team).toUpperCase())}</div>
-          <h1>CHECK LIST ${esc(BR[a.branch])} HẰNG NGÀY – ${esc(teamName(a.team).toUpperCase())}</h1>
+          <h1>CHECKLIST ${esc(BR[a.branch])} HẰNG NGÀY – ${esc(teamName(a.team).toUpperCase())}</h1>
         </div>
         <div class="ckh-date"><div><span>Ngày kiểm tra</span><b>${fmtDate(date)}</b></div><div><span>Thứ trong tuần</span><b>${DOW[isoDow(date)]}</b></div></div>
       </div>
@@ -135,7 +135,7 @@ async function renderChecklist(ps) {
       </div>
       <div class="big-tabs no-print" role="tablist">${['SAG', 'ATVSLD'].filter((b) => brs.includes(b)).map((b) => `<button class="bt ${b === a.branch ? 'on' : ''}" data-br="${b}" role="tab" aria-selected="${b === a.branch}" type="button"><span aria-hidden="true">${b === 'SAG' ? '✈️' : '🛡️'}</span>${BR[b]}</button>`).join('')}</div>
       <div class="ck-cnt">${cnt.html}</div>
-      ${dayLock && ph.status !== 'submitted' ? `<div class="sub-banner ${dayLock === 'future' ? 'info' : 'bad'}"><b>${dayLock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã qua ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>Check list chỉ điền được trong đúng ngày được phân công${dayLock === 'future' ? '. Đây là bản xem trước.' : '.'}</span></div>` : ''}
+      ${dayLock && ph.status !== 'submitted' ? `<div class="sub-banner ${dayLock === 'future' ? 'info' : 'bad'}"><b>${dayLock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã qua ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>Checklist chỉ điền được trong đúng ngày được phân công${dayLock === 'future' ? '. Đây là bản xem trước.' : '.'}</span></div>` : ''}
       ${ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${date === today ? ' Cần sửa: nhờ P1/P2 mở lại phiếu (trong hôm nay).' : ''}</span></div>` : ''}
       ${ph.sync === 'error' ? `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>` : ''}
       <div class="ck-table ${a.branch === 'SAG' ? 'is-sag' : 'is-atv'} ${ro ? 'ro' : ''}">
@@ -244,7 +244,7 @@ function bindChecklist(ro) {
 
 function dayOk() {
   if (DP.ph && DP.ph.asg.shift_date === ymd()) return true;
-  toast(`Check list chỉ điền được trong ngày ${fmtDate(DP.ph.asg.shift_date)}`, 'warn');
+  toast(`Checklist chỉ điền được trong ngày ${fmtDate(DP.ph.asg.shift_date)}`, 'warn');
   RENDER.deploy();
   return false;
 }
@@ -411,7 +411,7 @@ function zaloText() {
   const signer = ph.sign && ph.sign.name ? ph.sign.name : `${a.full_name} (${a.vaeco_id})`;
   const SEP = '--------------------------------';
   const L = [
-    `📋 BÁO CÁO CHECK LIST ${BR[a.branch]} HẰNG NGÀY – ${teamName(a.team).toUpperCase()}`,
+    `📋 BÁO CÁO CHECKLIST ${BR[a.branch]} HẰNG NGÀY – ${teamName(a.team).toUpperCase()}`,
     `📅 Ngày: ${fmtDate(a.shift_date)} (${DOW[isoDow(a.shift_date)]})`,
     a.branch === 'SAG' ? `🛡️ Trực SAG: ${zoneLabel(a.zone) || 'Cả đội'}` : `🦺 Khu vực: ${teamName(a.team)}${a.to ? ' · Tổ ' + a.to : ''}`,
     `👷 Nhân sự phân công: ${people.map((x) => `${x.full_name} (${x.vaeco_id})`).join(', ')}`,

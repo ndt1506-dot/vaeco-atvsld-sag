@@ -129,7 +129,7 @@ function drawStats(j) {
         <div class="bars">${j.days.map((d) => `<div class="bar-row"><span>${fmtDM(d.date)}</span>
           <div class="bar"><i style="width:${(d.submitted / maxDay) * 100}%" class="b-ok"></i><i style="width:${((d.phieu - d.submitted) / maxDay) * 100}%" class="b-todo"></i></div>
           <small>${d.submitted}/${d.phieu}${d.finding ? ` · <b class="bad">${d.finding}F</b>` : ''}</small></div>`).join('') || '<p class="muted">Chưa có dữ liệu.</p>'}</div>
-        <p class="small muted"><span class="lg st-good">Đã nộp</span> <span class="lg st-todo">Chưa nộp</span></p></div>
+        <p class="small muted"><span class="lgd st-good">Đã nộp</span> <span class="lgd st-todo">Chưa nộp</span></p></div>
       <div class="card"><h3>Theo tổ</h3>${tbl(['Đội', 'Tổ', 'Phiếu', 'Đã nộp', 'NIL', 'FINDING'], j.tos.map((t) => [esc(teamName(t.team)), esc(t.to), t.phieu, t.submitted, t.nil, t.finding ? `<b class="bad">${t.finding}</b>` : 0]))}</div>
       <div class="card"><h3>Hạng mục hay có finding</h3>${tbl(['Nhánh', 'Hạng mục', 'Finding', 'Đang mở'], j.items.slice(0, 15).map((t) => [BR[t.branch] || t.branch, esc(t.group || t.item_id), t.findings, t.open ? `<b class="bad">${t.open}</b>` : 0]))}</div>
       <div class="card"><h3>Theo người kiểm tra</h3>${tbl(['Người', 'Tổ', 'Phiếu', 'Đã nộp', 'FINDING'], j.people.slice(0, 40).map((p) => [`${esc(p.full_name)}<br><small class="muted">${esc(p.vaeco_id)}</small>`, esc(p.to), p.phieu, p.submitted, p.finding]))}</div>
@@ -163,7 +163,7 @@ async function exportCsv(kind, f) {
   } else if (kind === 'findings') {
     downloadCsv(`finding_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], [(r) => ({ S: 'Sáng', C: 'Chiều' }[r.buoi] || ''), 'Buổi'],
       ['item_group', 'Hạng mục'], ['note', 'Mô tả'], ['reported_name', 'Người báo'], [(r) => fmtTime(r.reported_at), 'Thời điểm'], [(r) => (r.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'), 'Khắc phục'], ['fix_note', 'Nội dung khắc phục'],
-      ['photo1_url', 'Ảnh 1'], ['photo2_url', 'Ảnh 2'], [(r) => (r.phieu_id ? 'Check list' : 'Báo nhanh'), 'Nguồn']], j.rows);
+      ['photo1_url', 'Ảnh 1'], ['photo2_url', 'Ảnh 2'], [(r) => (r.phieu_id ? 'Checklist' : 'Báo nhanh'), 'Nguồn']], j.rows);
   } else {
     downloadCsv(`ket_qua_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
       ['item_id', 'Mã mục'], ['item_group', 'Hạng mục'], [(r) => ({ S: 'Sáng', C: 'Chiều' }[r.buoi] || ''), 'Buổi'], ['status', 'Kết quả'], ['note', 'Ghi chú'], [(r) => fmtTime(r.updated_at), 'Cập nhật']], j.rows);

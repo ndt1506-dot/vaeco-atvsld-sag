@@ -14,8 +14,10 @@ function defaultAssignTeam() {
   const ts = (S.master.teams || []).filter((t) => t.sag || t.atvsld);
   return (ts.find((t) => t.code === S.user.team) || ts.find((t) => t.code === 'Đội 5') || ts[0] || {}).code || S.user.team;
 }
-const workCode = (code) => String(code || '').toUpperCase().split('+')
-  .some((t) => /^(HC|HL|DL|LT|C\d_\d+|CS_\d+|CC_\d+|TC12H|TCHC|TC12L|OCC|OCS)(_?TC)?$/.test(t.trim()));
+/** đi tăng cường nơi khác (HC_TC, C2_1TC, TCHC, TC12H, TC12L, CTt) – ngày đó vắng ở đội này */
+const awayCode = (code) => String(code || '').toUpperCase().split('+').some((t) => /^(TCHC|TC12H|TC12L|CTT)$|_?TC$/.test(t.trim()));
+const workCode = (code) => !awayCode(code) && String(code || '').toUpperCase().split('+')
+  .some((t) => /^(HC|HL|DL|LT|C\d_\d+|CS_\d+|CC_\d+|OCC|OCS)$/.test(t.trim()));
 function toKeyOf(rule, to) {
   const s = String(to || '').trim().toUpperCase();
   if (rule === 'zone') return ['128', '34', '567', 'AVI'].includes(s) ? s : '';
@@ -129,6 +131,7 @@ function cellState(p, d, i) {
   let why = '';
   if (d.date < g.today) why = 'Ngày đã qua';
   else if (!p.user) why = 'Chưa có tài khoản';
+  else if (awayCode(code)) why = `Đi tăng cường nơi khác (${code})`;
   else if (!workCode(code)) why = `Không đi làm (${code || 'trống'})`;
   else { const k = toKeyOf(g.team_info.to_rule, p.to); if (d.duty && k && k !== d.duty) why = `Không phải ${d.duty_label} trực`; }
   return { code, has, locked, why };
@@ -141,8 +144,7 @@ function drawGrid() {
   const rule = g.team_info.to_rule;
   const people = g.people.filter((p) => (!q || fold(p.name + ' ' + p.id).includes(q))
       && (!AS.to || (AS.to === '_' ? !toKeyOf(rule, p.to) : toKeyOf(rule, p.to) === AS.to)))
-    .sort((a, b) => (ROLE_RANK[a.role] ?? 2) - (ROLE_RANK[b.role] ?? 2) || toRank(rule, a.to) - toRank(rule, b.to)
-      || String(a.to).localeCompare(String(b.to), 'vi', { numeric: true }) || a.name.localeCompare(b.name, 'vi'));
+    .sort(personCmp((p) => ({ role: p.role, team: g.team, to: p.to, name: p.name }))); // quân số tạm thời xếp cùng tổ đang làm
   const today = g.today;
   const head1 = g.days.map((d) => `<th class="d ${d.dow >= 6 ? 'wkend' : ''} ${d.date === today ? 'today' : ''}" title="${DOW[d.dow]} ${fmtDate(d.date)}"><b>${DOW_S[d.dow]}</b><span>${d.date.slice(8)}</span></th>`).join('');
   const head2 = g.days.map((d) => `<th class="duty ${d.date === today ? 'today' : ''}">${esc(d.duty ? (g.team_info.to_rule === 'zone' ? d.duty : 'Tổ ' + d.duty) : '')}</th>`).join('');
@@ -157,7 +159,7 @@ function drawGrid() {
       const tip = `${p.name} · ${DOW[d.dow]} ${fmtDate(d.date)} · ${c.code || 'trống'}${c.has.SAG ? ' · SAG' : ''}${c.has.ATVSLD ? ' · ATVSLĐ' : ''}${c.why ? ' · ' + c.why : ''}`;
       return `<td class="c ${cls} ${c.why ? 'off' : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" title="${esc(tip)}">${esc(c.code)}</td>`;
     }).join('');
-    return `<tr class="${grp}" data-id="${esc(p.id)}"><td class="s n">${n + 1}</td><td class="s id">${esc(p.id)}</td><td class="s nm">${esc(p.name)}${p.role && p.role !== 'P3' ? ` <small class="role-mini">${esc(p.role)}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
+    return `<tr class="${grp}" data-id="${esc(p.id)}"><td class="s n">${n + 1}</td><td class="s id">${esc(p.id)}</td><td class="s nm">${esc(p.name)}${p.role && p.role !== 'P3' ? ` <small class="role-mini">${esc(p.role)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
       <td class="s num">${p.total === '' ? '' : esc(p.total)}</td><td class="s num ${Number(p.lack) > 0 ? 'bad' : ''}">${p.lack === '' ? '' : esc(p.lack)}</td>${cells}</tr>`;
   }).join('');
   box.dataset.brush = AS.brush || '';

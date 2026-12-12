@@ -13,8 +13,15 @@ const PUSH = {
   },
   async sub() {
     if (!this.supported()) return null;
-    const reg = await navigator.serviceWorker.ready;
-    return reg.pushManager.getSubscription();
+    const reg = await this.reg();
+    return reg ? reg.pushManager.getSubscription() : null;
+  },
+  /** service worker đang chạy; không có (vd localhost tắt SW) thì trả null ngay, không chờ mãi như serviceWorker.ready */
+  async reg(ms = 4000) {
+    const r = await navigator.serviceWorker.getRegistration();
+    if (!r) return null;
+    if (r.active) return r;
+    return Promise.race([navigator.serviceWorker.ready, new Promise((res) => setTimeout(() => res(null), ms))]);
   },
   /** unsupported | install (iPhone chưa cài app) | denied | on | off */
   async state() {
@@ -31,7 +38,8 @@ const PUSH = {
     if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Thông báo đang bị chặn. Mở cài đặt của máy để cho phép lại.' : 'Bạn chưa cho phép thông báo');
     const { key } = await api('pushKey');
     const raw = b64uBytes(key);
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await this.reg();
+    if (!reg) throw new Error('Thông báo cần service worker – trên máy (localhost) hãy mở địa chỉ có thêm ?sw=1');
     let s = await reg.pushManager.getSubscription();
     if (s && s.options && s.options.applicationServerKey) {
       const cur = new Uint8Array(s.options.applicationServerKey);

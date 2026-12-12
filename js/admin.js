@@ -30,15 +30,18 @@ async function adUsers(reload) {
     } catch (e) { if ($('#adBody')) $('#adBody').innerHTML = `<p class="bad">${esc(netMsg(e))}</p>`; }
     return;
   }
-  const list = AD.users.filter((u) => (!AD.role || u.role === AD.role) && (!AD.team || u.team === AD.team)
+  const tempOut = (u) => u.home_team && u.home_team !== u.team;  // đang là quân số tạm thời ở đội khác (đội gốc ≠ đội hiện tại)
+  const rosterOk = (u) => !AD.roster || (AD.roster === 'none' ? u.roster === 'none' : AD.roster === 'temp' ? tempOut(u) : AD.roster === 'other' ? u.roster === 'other' : u.roster === 'home' && !tempOut(u));
+  const list = AD.users.filter((u) => (!AD.role || u.role === AD.role) && (!AD.team || u.team === AD.team) && rosterOk(u)
     && (!AD.q || fold(u.vaeco_id + ' ' + u.full_name + ' ' + (u.to || '')).includes(fold(AD.q))))
-    .sort((a, b) => (a.role < b.role ? -1 : a.role > b.role ? 1 : 0) || String(a.team).localeCompare(String(b.team)) || String(a.to).localeCompare(String(b.to), 'vi', { numeric: true }) || a.full_name.localeCompare(b.full_name));
+    .sort(personCmp((u) => ({ role: u.role, team: u.team, to: u.to, name: u.full_name }), true));
   const cnt = (r) => AD.users.filter((u) => u.role === r && u.active).length;
   box.innerHTML = `
     <div class="card">
       <div class="filters">
         <label class="field grow"><span>Tìm</span><input class="input" id="auQ" type="search" value="${esc(AD.q)}" placeholder="Tên, mã VAE, tổ…"></label>
         <label class="field"><span>Quyền</span><select class="input" id="auRole"><option value="">Tất cả</option>${['P1', 'P2', 'P3'].map((r) => `<option ${AD.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+        <label class="field"><span>Bảng chấm công tháng này</span><select class="input" id="auRoster">${[['', 'Tất cả'], ['home', 'Quân số chính'], ['temp', 'Quân số tạm thời'], ['other', 'Ghi ở đội khác'], ['none', 'Không có (rời đi / ngoài BCC)']].map(([v, l]) => `<option value="${v}" ${AD.roster === v ? 'selected' : ''}>${l}${v === 'none' ? ` (${AD.users.filter((u) => u.roster === 'none' && u.active).length})` : ''}</option>`).join('')}</select></label>
         ${isP1() ? `<label class="field"><span>Đội</span><select class="input" id="auTeam"><option value="">Tất cả</option>${(S.master.teams || []).map((t) => `<option value="${esc(t.code)}" ${AD.team === t.code ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
       </div>
       <div class="row-btns">
@@ -55,10 +58,15 @@ async function adUsers(reload) {
       <span class="avatar">${esc(firstName(u.full_name).charAt(0))}</span>
       <span class="u-main"><b>${esc(u.full_name)}</b><small>${esc(u.vaeco_id)} · ${esc(teamName(u.team))}${u.to ? ' · Tổ ' + esc(u.to) : ''}${u.job_title ? ' · ' + esc(u.job_title) : ''}</small></span>
       <span class="role-pill r-${esc(u.role)}">${esc(u.role)}</span>
+      ${u.roster === 'none' && u.active ? '<span class="pill warn" title="Không có tên trong bảng chấm công tháng này – có thể đã rời đi. Kiểm tra rồi chuyển Ngưng nếu cần.">Không có trong BCC</span>' : ''}
+      ${u.roster === 'other' ? `<span class="pill info" title="Bảng chấm công tháng này ghi ở ${esc(teamName(u.roster_team))}">Ở ${esc(teamName(u.roster_team))}</span>` : ''}
+      ${tempOut(u) ? `<span class="pill info" title="Quân số tạm thời: đội gốc ${esc(teamName(u.home_team))}${u.home_role ? ' (quyền gốc ' + esc(u.home_role) + ', tự trả khi về)' : ''}">${u.team === (S.user.team) || isP1() ? 'Tạm thời · gốc ' + esc(teamName(u.home_team)) : 'Đang tạm thời ở ' + esc(teamName(u.team))}</span>` : ''}
+      ${(u.part_in || []).length ? `<span class="pill gray" title="Có ngày làm ở đội khác trong tháng">Một phần tháng: ${esc(u.part_in.map(teamName).join(', '))}</span>` : ''}
       ${!u.active ? '<span class="pill gray">Ngưng</span>' : u.locked ? '<span class="pill bad">Đang khóa</span>' : ''}</button>`).join('') || '<p class="muted">Không có ai phù hợp.</p>'}</div>`;
   let t;
   $('#auQ').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { AD.q = e.target.value; adUsers(); const q = $('#auQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); });
   $('#auRole').addEventListener('change', (e) => { AD.role = e.target.value; adUsers(); });
+  $('#auRoster').addEventListener('change', (e) => { AD.roster = e.target.value; adUsers(); });
   if (isP1()) $('#auTeam').addEventListener('change', (e) => { AD.team = e.target.value; adUsers(); });
   $('#auAdd').addEventListener('click', () => addPicker());
   $('#auSync').addEventListener('click', syncFromRoster);
@@ -285,7 +293,8 @@ function userForm(u) {
       <label class="field"><span>VAECO ID</span><input class="input" id="ufId" value="${esc(v.vaeco_id)}" ${isNew ? '' : 'disabled'} autocapitalize="characters" placeholder="VAE01234"></label>
       <label class="field"><span>Họ và tên</span><input class="input" id="ufName" value="${esc(v.full_name)}" ${dis}></label>
       <label class="field"><span>Đội / phòng</span>${isP1() ? `<select class="input" id="ufTeam" ${dis}>${(S.master.teams || []).map((t) => `<option value="${esc(t.code)}" ${v.team === t.code ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="input ro-input">${esc(teamName(v.team))}</div>`}</label>
-      <label class="field"><span>Tổ</span><input class="input" id="ufTo" value="${esc(v.to || '')}" ${dis} placeholder="128, 34, 567, AVI…"></label>
+      <label class="field"><span>Tổ</span><select class="input" id="ufToSel" ${dis}></select>
+        <input class="input hidden uf-to-other" id="ufTo" value="${esc(v.to || '')}" ${dis} placeholder="Nhập tên tổ"></label>
       <label class="field"><span>Chức danh</span><input class="input" id="ufJob" value="${esc(v.job_title || '')}" ${dis}></label>
       <label class="field"><span>Điện thoại</span><input class="input" id="ufPhone" value="${esc(v.phone || '')}" ${dis} inputmode="tel"></label>
       <label class="field"><span>Quyền</span><select class="input" id="ufRole" ${roles.length < 2 || !canEdit ? 'disabled' : ''}>${roles.map((r) => `<option value="${r}" ${v.role === r ? 'selected' : ''}>${esc(ROLE_LABEL[r])}</option>`).join('')}</select>
@@ -298,10 +307,26 @@ function userForm(u) {
       <button class="btn ghost" data-uf="0" type="button">Đóng</button>${canEdit ? '<button class="btn primary" id="ufSave" type="button">Lưu</button>' : ''}`,
   });
   $('#sheetFoot [data-uf]').addEventListener('click', closeSheet);
+  // Tổ: danh sách xổ xuống theo đội; "Khác…" để tự nhập
+  const toSel = $('#ufToSel'), toInp = $('#ufTo');
+  const fillTo = (team, cur) => {
+    const list = toChoices(team, AD.users, cur);
+    toSel.innerHTML = '<option value="">— Chưa có tổ —</option>' + list.map((x) => `<option value="${esc(x)}">${esc(teamInfo(team).to_rule !== 'zone' && /^\d+$/.test(x) ? 'Tổ ' + x : x)}</option>`).join('') + '<option value="__other">Khác (tự nhập)…</option>';
+    toSel.value = list.includes(cur) ? cur : cur ? '__other' : '';
+    toInp.classList.toggle('hidden', toSel.value !== '__other');
+  };
+  fillTo(v.team, String(v.to || '').trim());
+  toSel.addEventListener('change', () => {
+    const other = toSel.value === '__other';
+    toInp.classList.toggle('hidden', !other);
+    if (other) { toInp.value = ''; toInp.focus(); } else toInp.value = toSel.value;
+  });
+  const teamSel = $('#ufTeam');
+  if (teamSel) teamSel.addEventListener('change', () => { fillTo(teamSel.value, ''); toInp.value = ''; });
   const sv = $('#ufSave');
   if (sv) sv.addEventListener('click', async () => {
     const user = { vaeco_id: $('#ufId').value.trim().toUpperCase(), full_name: $('#ufName').value.trim(), team: isP1() ? $('#ufTeam').value : me.team,
-      to: $('#ufTo').value.trim(), job_title: $('#ufJob').value.trim(), phone: $('#ufPhone').value.trim(), note: $('#ufNote').value.trim(),
+      to: ($('#ufToSel').value === '__other' ? $('#ufTo').value : $('#ufToSel').value).trim(), job_title: $('#ufJob').value.trim(), phone: $('#ufPhone').value.trim(), note: $('#ufNote').value.trim(),
       role: $('#ufRole').value, active: $('#ufActive').value === '1' };
     if (u && user.role !== u.role && !(await confirmBox(`Đổi quyền ${u.full_name} từ ${u.role} thành ${user.role}? Người này sẽ phải đăng nhập lại.`, 'Đổi quyền'))) return;
     sv.disabled = true;
@@ -325,7 +350,7 @@ function userForm(u) {
 
 async function syncFromRoster() {
   openSheet({
-    title: 'Đọc lại bảng chấm công', meta: 'Đọc "Bảng chấm công" của mọi đội (file tháng lẻ / tháng chẵn theo LINKBCC), dựng lại danh sách nhân viên tháng. Không xóa ai.',
+    title: 'Đọc lại bảng chấm công', meta: 'Đọc "Bảng chấm công" của đủ 8 đội: Đội 1–6, SCCT, PVBD (file tháng lẻ / tháng chẵn theo LINKBCC), dựng lại danh sách nhân viên tháng. Không xóa ai.',
     body: `<label class="field"><span>Tháng</span><input class="input" type="month" id="srMonth" value="${ymd().slice(0, 7)}"></label><div id="srRes"></div>`,
     foot: '<button class="btn ghost" data-sr="0" type="button">Đóng</button><button class="btn primary" id="srGo" type="button">Đọc lại</button>',
   });

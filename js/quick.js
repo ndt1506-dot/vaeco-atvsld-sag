@@ -1,6 +1,6 @@
 /* CHỤP NHANH FINDING – ai cũng dùng được:
  *  nút camera nổi → chụp ảnh → chọn loại finding (bắt buộc) → lưu.
- *  Có phiếu hôm nay của nhánh đó (chưa nộp) → ghi FINDING vào check list; không có → "finding báo nhanh" gửi P2 của đội. */
+ *  Có phiếu hôm nay của nhánh đó (chưa nộp) → ghi FINDING vào checklist; không có → "finding báo nhanh" gửi P2 của đội. */
 'use strict';
 
 const QC = { photo: null, busy: false };
@@ -80,7 +80,7 @@ async function openQuickSheet() {
     const ph = br && ps.find((p) => p.asg.branch === br && p.asg.team === team);
     $('#qcBuoiF').classList.toggle('hidden', br !== 'SAG');
     $('#qcHint').textContent = !br ? 'Ai cũng báo được finding. Chọn loại finding để lưu.'
-      : ph ? `Ghi vào check list ${BR[br]} hôm nay của bạn, đánh dấu FINDING cho mục này.`
+      : ph ? `Ghi vào checklist ${BR[br]} hôm nay của bạn, đánh dấu FINDING cho mục này.`
         : `Gửi finding báo nhanh tới P2 của ${teamName(team)}; hiện ở Thông tin chung và Thống kê.`;
   };
   hint();
@@ -98,7 +98,7 @@ async function openQuickSheet() {
       if (ph) {
         const it = await quickSave(ph, itemId, br === 'SAG' ? buoi : 'X', QC.photo, note);
         QC.photo = null; sheetOnClose = null; closeSheet();
-        toast(`Đã ghi FINDING vào check list: ${it.group}`, 'ok');
+        toast(`Đã ghi FINDING vào checklist: ${it.group}`, 'ok');
         S.dep.date = ph.asg.shift_date; S.dep.branch = ph.asg.branch; S.dep.auto = false; S.dep.focus = itemId;
         if (S.view === 'deploy') RENDER.deploy(); else go('deploy');
       } else {
@@ -111,9 +111,9 @@ async function openQuickSheet() {
   });
 }
 
-/** Ghi FINDING + ảnh vào mục của phiếu hôm nay (dùng chung saveRec của check list) */
+/** Ghi FINDING + ảnh vào mục của phiếu hôm nay (dùng chung saveRec của checklist) */
 async function quickSave(ph, itemId, b, photo, note) {
-  if (ph.asg.shift_date !== ymd()) throw new Error(`Check list chỉ điền được trong ngày ${fmtDate(ph.asg.shift_date)}`);
+  if (ph.asg.shift_date !== ymd()) throw new Error(`Checklist chỉ điền được trong ngày ${fmtDate(ph.asg.shift_date)}`);
   const cur = await DB.get('phieus', ph.phieu_id);
   if (!cur || cur.status === 'submitted') throw new Error('Phiếu đã nộp – nhờ P1/P2 mở lại');
   const items = itemsOf(cur.asg.branch, cur.asg.team);
@@ -124,7 +124,7 @@ async function quickSave(ph, itemId, b, photo, note) {
   Object.assign(DP, { ph: cur, items, recs: R });
   const old = R[itemId + '_' + b] || {};
   const photos = (old.photos || []).slice();
-  if (photos.length >= 2) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ 2 ảnh – xóa bớt ảnh trong check list`);
+  if (photos.length >= 2) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ 2 ảnh – xóa bớt ảnh trong checklist`);
   photos.push({ slot: photos.some((p) => p.slot === 1) ? 2 : 1, data: photo.data, mime: photo.mime, info: photo.info });
   const patch = { status: 'FINDING', photos };
   if (!old.found_at || old.status !== 'FINDING') patch.found_at = nowIso();

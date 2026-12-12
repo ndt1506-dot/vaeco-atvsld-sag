@@ -6,7 +6,9 @@ async function enterApp(fresh) {
   renderNet();
   renderNav();
   await refreshCounts();
-  go(S.dep.date && !S.dep.auto ? 'deploy' : defaultView());
+  const hv = location.hash.slice(1); // mở lại đúng trang đang xem khi tải lại (F5)
+  navInit();
+  go(S.dep.date && !S.dep.auto ? 'deploy' : navItems().some((n) => n.v === hv) ? hv : defaultView());
   if (navigator.onLine) {
     await pullMaster(false);
     syncNow(false);
@@ -33,7 +35,13 @@ async function boot() {
   } else showLogin('');
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // Chạy trên máy (localhost) để sửa code: tắt bộ nhớ đệm của service worker để sửa xong bấm F5 là thấy ngay.
+  // Muốn thử thông báo đẩy / offline trên máy: mở http://localhost:5500/?sw=1
+  const DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]sw=1\b/.test(location.search);
+  if (DEV && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+    if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
+  } else if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'open-date') openDateFromPush(ev.data.date); });
     navigator.serviceWorker.register('sw.js').then((reg) => {
       reg.addEventListener('updatefound', () => {
@@ -47,6 +55,7 @@ async function boot() {
 function bindGlobal() {
   $('#loginForm').addEventListener('submit', doLogin);
   $('#pwForm').addEventListener('submit', doPwForm);
+  bindPwRules('#pwNew', '#pwRules');
   $('#pwLogout').addEventListener('click', () => { S.token = null; saveSession(); showLogin(''); });
   $$('[data-eye]').forEach((b) => b.addEventListener('click', () => {
     const inp = $('#' + b.dataset.eye);

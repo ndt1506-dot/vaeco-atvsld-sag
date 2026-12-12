@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '3.1.5-preview';
+const APP_VERSION = '3.1.28-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -49,6 +49,48 @@ const dutyText = (rule, date) => { const k = dutyOf(rule, date); return !k ? '' 
 const dutyZone = (date) => { const d = isoDow(date); const z = (S.master.zones || []).find((x) => x.days.includes(d)); return z ? z.to : ''; };
 const teamInfo = (code) => (S.master.teams || []).find((t) => t.code === code) || { code, name: code, sag: false, atvsld: false, to_rule: 'all', to_list: [] };
 const teamName = (code) => teamInfo(code).name || code;
+/* ---------- thứ tự danh sách người: P1 → P2 → P3; P1/P2: tổ FM-PPC trước; rồi zone 128 → 34 → 567 → AVI (P3: FM-PPC sau AVI)
+   (đội khác: tổ 1 → 2 …), tổ khác xếp sau; cùng tổ thì theo TÊN A → Z (rồi họ, tên đệm) ---------- */
+const ROLE_ORDER = { P1: 0, P2: 1, P3: 2 };
+function toOrder(rule, to, role) {
+  const s = String(to || '').trim().toUpperCase();
+  if (s === 'FM-PPC' || s === 'FMPPC') return role === 'P3' ? 999 : -1; // P1/P2: FM-PPC lên đầu; P3: sau các zone/tổ
+  if (rule === 'zone') { const i = ['128', '34', '567', 'AVI'].indexOf(s); return i >= 0 ? i : 1000; }
+  if ((rule === 'to2' || rule === 'to7') && /^\d+$/.test(s)) return Number(s);
+  return 1000;
+}
+/** so sánh 2 người; get(x) trả { role, team, to, name } */
+function personCmp(get, byTeam) {
+  return (x, y) => {
+    const a = get(x), b = get(y);
+    return (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2)
+      || (byTeam ? String(a.team || '').localeCompare(String(b.team || ''), 'vi') : 0)
+      || toOrder(teamInfo(a.team).to_rule, a.to, a.role) - toOrder(teamInfo(b.team).to_rule, b.to, b.role)
+      || String(a.to || '').localeCompare(String(b.to || ''), 'vi', { numeric: true })
+      || nameCmp(a.name, b.name);
+  };
+}
+/** xếp tên kiểu Việt Nam: theo TÊN (chữ cuối) trước, rồi họ và tên đệm; bỏ phần ghi chú trong ngoặc như "(ZM)" */
+function nameKey(n) {
+  const w = String(n || '').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/);
+  const ten = w.pop() || '';
+  return [ten, w.join(' ')];
+}
+function nameCmp(a, b) {
+  const x = nameKey(a), y = nameKey(b);
+  return x[0].localeCompare(y[0], 'vi') || x[1].localeCompare(y[1], 'vi') || String(a || '').localeCompare(String(b || ''), 'vi');
+}
+/** các lựa chọn tổ cho 1 đội: tổ theo quy tắc của đội + FM-PPC + các tổ đang có người trong đội */
+function toChoices(team, users, cur) {
+  const rule = teamInfo(team).to_rule;
+  const base = rule === 'zone' ? ['FM-PPC', '128', '34', '567', 'AVI'] : (TO_LIST[rule] || []).slice();
+  const extra = new Set();
+  (users || []).forEach((u) => { if (u.team === team && u.to) extra.add(String(u.to).trim()); });
+  if (cur) extra.add(String(cur).trim());
+  const up = base.map((x) => x.toUpperCase());
+  const rest = [...extra].filter((x) => x && !up.includes(x.toUpperCase())).sort((a, b) => toOrder(rule, a) - toOrder(rule, b) || a.localeCompare(b, 'vi', { numeric: true }));
+  return base.concat(rest);
+}
 const firstName = (n) => String(n || '?').trim().split(/\s+/).pop();
 
 /* ---------- trạng thái ---------- */
@@ -137,8 +179,35 @@ function toast(msg, kind = '') {
 
 let sheetOnClose = null;
 let sheetN = 0; // tăng mỗi lần mở bảng – dữ liệu về muộn chỉ vẽ vào đúng bảng đã yêu cầu
+/* ---------- nút Quay lại (Android / trình duyệt) ----------
+ * Mỗi trang và mỗi bảng trượt là 1 bước trong lịch sử: Quay lại đóng bảng đang mở, rồi về trang trước.
+ * Ở trang đầu tiên: bấm Quay lại 1 lần hiện nhắc, bấm thêm lần nữa trong 2 giây mới thoát app. */
+const HNAV = { skip: 0, queued: null, exitAt: 0 };
+const appOpen = () => !!S.user && !!S.token && !$('#app').classList.contains('hidden');
+function navInit() {
+  history.replaceState({ guard: 1 }, '', location.pathname + location.search);
+  HNAV.skip = 0; HNAV.queued = null;
+}
+window.addEventListener('popstate', (e) => {
+  if (HNAV.skip) {
+    HNAV.skip--;
+    if (!HNAV.skip && HNAV.queued) { const v = HNAV.queued; HNAV.queued = null; go(v); }
+    return;
+  }
+  if (!appOpen()) return;
+  if ($('#sheet').classList.contains('open')) { sheetClose(true); return; }
+  const st = e.state || {};
+  if (st.v) { if (st.v !== S.view) go(st.v, { hist: false }); return; }
+  // đã lùi quá trang đầu tiên
+  if (Date.now() - HNAV.exitAt < 2000) { history.back(); return; }
+  HNAV.exitAt = Date.now();
+  toast('Bấm Quay lại lần nữa để thoát app');
+  history.pushState({ v: S.view }, '', '#' + S.view);
+});
+
 function openSheet({ title, meta = '', body = '', foot = '', wide = false, onClose = null }) {
   sheetN++;
+  if (!$('#sheet').classList.contains('open') && appOpen()) history.pushState({ v: S.view, sheet: 1 }, '', location.hash || '#' + S.view);
   $('#sheetTitle').textContent = title;
   $('#sheetMeta').textContent = meta;
   $('#sheetBody').innerHTML = body;
@@ -152,7 +221,10 @@ function openSheet({ title, meta = '', body = '', foot = '', wide = false, onClo
   $('#sheetBody').classList.remove('is-stale');
   sheetOnClose = onClose;
 }
-function closeSheet() {
+function closeSheet() { sheetClose(false); }
+function sheetClose(fromHistory) {
+  const wasOpen = $('#sheet').classList.contains('open');
+  if (wasOpen && !fromHistory && history.state && history.state.sheet) { HNAV.skip++; history.back(); }
   $('#sheet').classList.remove('open');
   $('#backdrop').classList.remove('open');
   document.body.classList.remove('locked');
@@ -281,12 +353,38 @@ function showPwScreen() {
   $('#pwWho').textContent = S.user ? `${S.user.vaeco_id} · ${S.user.full_name}` : '';
   $('#pwMsg').classList.add('hidden');
   ['#pwOld', '#pwNew', '#pwNew2'].forEach((s) => { $(s).value = ''; });
+  $('#pwNew').dispatchEvent(new Event('input'));
   setTimeout(() => $('#pwOld').focus(), 50);
 }
+/* Chính sách mật khẩu (giống máy chủ): ≥ 10 ký tự, chữ hoa, chữ thường, chữ số, ký tự đặc biệt, không khoảng trắng, không chứa mã nhân viên */
+const PW_MIN = 10;
+function pwRules(p) {
+  p = String(p || '');
+  const num = String((S.user && S.user.vaeco_id) || '').replace(/^VAE0*/i, '');
+  return [
+    { ok: p.length >= PW_MIN, t: `Tối thiểu ${PW_MIN} ký tự` },
+    { ok: /[A-Z]/.test(p), t: 'Có chữ in hoa (A–Z)' },
+    { ok: /[a-z]/.test(p), t: 'Có chữ thường (a–z)' },
+    { ok: /[0-9]/.test(p), t: 'Có chữ số (0–9)' },
+    { ok: /[^A-Za-z0-9\s]/.test(p), t: 'Có ký tự đặc biệt: ! @ # $ % & * ? …' },
+    { ok: !!p && !/\s/.test(p) && !(num.length >= 3 && p.toUpperCase().includes(num)), t: 'Không khoảng trắng, không chứa mã nhân viên' },
+  ];
+}
 function pwPolicy(p) {
-  if (p.length < 8) return 'Mật khẩu tối thiểu 8 ký tự';
-  if (!/[A-Za-z]/.test(p) || !/[0-9]/.test(p)) return 'Mật khẩu phải có cả chữ và số';
-  return '';
+  const miss = pwRules(p).filter((r) => !r.ok);
+  return miss.length ? 'Mật khẩu chưa đạt: ' + miss.map((r) => r.t.toLowerCase()).join('; ') : '';
+}
+/** Danh sách điều kiện hiện dưới ô mật khẩu mới, tick xanh dần khi gõ */
+function bindPwRules(inputSel, boxSel) {
+  const inp = $(inputSel), box = $(boxSel);
+  if (!inp || !box) return;
+  const draw = () => {
+    const rs = pwRules(inp.value);
+    box.innerHTML = rs.map((r) => `<li class="${r.ok ? 'ok' : ''}"><span aria-hidden="true">${r.ok ? '✓' : '•'}</span>${esc(r.t)}</li>`).join('');
+    box.setAttribute('aria-label', `Đạt ${rs.filter((r) => r.ok).length}/${rs.length} điều kiện mật khẩu`);
+  };
+  inp.addEventListener('input', draw);
+  draw();
 }
 async function changePassword(oldPw, newPw, newPw2) {
   if (newPw !== newPw2) throw new Error('Hai lần nhập mật khẩu mới không khớp');
@@ -312,7 +410,7 @@ async function logout() {
     const ok = await confirmBox(`Còn ${S.pending} mục chưa đồng bộ. Dữ liệu vẫn được giữ trên máy và sẽ gửi khi bạn đăng nhập lại. Đăng xuất?`, 'Đăng xuất', true);
     if (!ok) return;
   }
-  await PUSH.detach();
+  await Promise.race([PUSH.detach(), new Promise((r) => setTimeout(r, 3000))]); // không để việc hủy thông báo làm treo nút Đăng xuất
   S.token = null;
   await saveSession();
   showLogin('');
@@ -360,7 +458,81 @@ function renderNav() {
   $('#meBtn').title = `${u.full_name} · ${u.role}`;
   $('#tbTeam').textContent = `${teamName(u.team)}${u.to ? ' · Tổ ' + u.to : ''}`;
   if (typeof renderCamFab === 'function') renderCamFab();
+  fireflies($('#sideNav'), 9);
+  fireflies($('#tabBar'), 4);
 }
+
+/* ---------- đom đóm trên thanh điều hướng: đốm sáng lượn chậm, chớp sáng rồi tắt, có vệt đuôi mờ ---------- */
+const FF = { layers: [], raf: 0, last: 0 };
+function fireflies(host, count) {
+  if (!host) return;
+  let L = FF.layers.find((x) => x.host === host);
+  if (!L) { L = { host, cv: document.createElement('canvas'), bugs: [] }; L.cv.className = 'ff'; L.cv.setAttribute('aria-hidden', 'true'); FF.layers.push(L); }
+  if (L.cv.parentNode !== host) host.prepend(L.cv); // renderNav viết lại nội dung → gắn lại canvas
+  if (L.bugs.length !== count) {
+    L.bugs = Array.from({ length: count }, () => ({
+      x: Math.random(), y: Math.random(), a: Math.random() * 6.28, sp: 2.5 + Math.random() * 4,
+      turn: (Math.random() - 0.5) * 1.1, ph: Math.random() * 6.28, rate: 0.22 + Math.random() * 0.3,
+      r: 0.9 + Math.random() * 1.1, warm: Math.random() < 0.3, tail: [],
+    }));
+  }
+  if (!FF.raf) FF.raf = requestAnimationFrame(ffTick);
+}
+function ffTick(t) {
+  FF.raf = 0;
+  const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const dt = Math.min(0.05, FF.last ? (t - FF.last) / 1000 : 0.016);
+  FF.last = t;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  let any = false;
+  for (const L of FF.layers) {
+    const w = L.host.clientWidth, h = L.host.clientHeight;
+    if (!w || !h || !L.cv.isConnected) continue;
+    any = true;
+    const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+    if (L.cv.width !== cw || L.cv.height !== ch) { L.cv.width = cw; L.cv.height = ch; }
+    const g = L.cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    for (const b of L.bugs) {
+      let x = b.x * w, y = b.y * h;
+      if (!still) {
+        b.a += Math.sin(t / 1000 * b.rate + b.ph) * b.turn * dt; // lượn vòng nhẹ
+        x += Math.cos(b.a) * b.sp * dt;
+        y += Math.sin(b.a) * b.sp * dt - 1.2 * dt; // hơi bay lên
+        if (x < -10) x = w + 10; else if (x > w + 10) x = -10;
+        if (y < -10) y = h + 10; else if (y > h + 10) y = -10;
+        b.x = x / w; b.y = y / h;
+        b.tail.push([x, y]);
+        if (b.tail.length > 22) b.tail.shift();
+      }
+      const blink = Math.pow(Math.max(0, Math.sin(t / 1000 * b.rate * 1.3 + b.ph)), 3); // chớp sáng rồi tắt
+      const lum = still ? 0.5 : 0.06 + 0.8 * blink;
+      const col = b.warm ? '255, 222, 150' : '196, 236, 248';
+      if (b.tail.length > 2 && lum > 0.25) { // vệt đuôi mờ
+        g.beginPath();
+        let started = false;
+        for (const [tx, ty] of b.tail) {
+          if (Math.abs(tx - x) > w / 2 || Math.abs(ty - y) > h / 2) { started = false; continue; }
+          if (!started) { g.moveTo(tx, ty); started = true; } else g.lineTo(tx, ty);
+        }
+        g.strokeStyle = `rgba(${col}, ${(0.25 * lum).toFixed(3)})`;
+        g.lineWidth = b.r; g.lineCap = 'round'; g.stroke();
+      }
+      const R = b.r * (4 + 5 * lum);
+      const gr = g.createRadialGradient(x, y, 0, x, y, R);
+      gr.addColorStop(0, `rgba(${col}, ${(0.95 * lum).toFixed(3)})`);
+      gr.addColorStop(0.25, `rgba(${col}, ${(0.45 * lum).toFixed(3)})`);
+      gr.addColorStop(1, `rgba(${col}, 0)`);
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 6.2832); g.fill();
+      g.fillStyle = `rgba(255, 255, 255, ${(0.9 * lum).toFixed(3)})`; g.beginPath(); g.arc(x, y, b.r * 0.6, 0, 6.2832); g.fill();
+    }
+  }
+  if (any && !still) FF.raf = requestAnimationFrame(ffTick);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && FF.layers.length && !FF.raf) FF.raf = requestAnimationFrame(ffTick); });
+
 function openMoreMenu() {
   const items = navItems();
   const rest = items.length <= 5 ? [] : items.filter((n) => !['info', 'assign', 'deploy', 'lookup'].includes(n.v));
@@ -375,8 +547,14 @@ function openMoreMenu() {
 }
 
 const RENDER = {};
-function go(view) {
+function go(view, opt = {}) {
+  if (HNAV.skip && opt.hist !== false) { HNAV.queued = view; return; } // chờ bảng trượt đóng xong trong lịch sử
   if (!navItems().some((n) => n.v === view)) view = defaultView();
+  if (opt.hist !== false && appOpen()) {
+    const st = history.state || {};
+    if (st.v === view && !st.sheet) history.replaceState({ v: view }, '', '#' + view);
+    else history.pushState({ v: view }, '', '#' + view);
+  }
   S.view = view;
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   renderNav();
@@ -455,7 +633,7 @@ async function syncNow(manual) {
         await DB.put('records', cur);
       }
     }
-    // 2b) kết quả check list
+    // 2b) kết quả checklist
     const recs = ready.filter((x) => x.kind !== 'quick');
     const phs = (await DB.all('phieus')).filter((x) => mine(x) && x.sync !== 'synced');
     const chunks = [];
@@ -539,7 +717,8 @@ RENDER.account = async function () {
         <button class="btn ghost block" id="accPwToggle" type="button" aria-expanded="false">Đổi mật khẩu</button>
         <form id="accPw" class="hidden pw-box" novalidate>
           <label class="field"><span>Mật khẩu hiện tại</span><input class="input" type="password" id="apOld" autocomplete="current-password"></label>
-          <label class="field"><span>Mật khẩu mới (≥ 8 ký tự, có chữ và số)</span><input class="input" type="password" id="apNew" autocomplete="new-password"></label>
+          <label class="field"><span>Mật khẩu mới</span><input class="input" type="password" id="apNew" autocomplete="new-password"></label>
+          <ul class="pw-rules" id="apRules"></ul>
           <label class="field"><span>Nhập lại mật khẩu mới</span><input class="input" type="password" id="apNew2" autocomplete="new-password"></label>
           <button class="btn primary block" type="submit">Lưu mật khẩu</button>
         </form>
@@ -571,13 +750,15 @@ RENDER.account = async function () {
         <button class="btn danger-outline block" id="accLogout" type="button">Đăng xuất</button>
         <p class="small muted center">Phiên bản ${APP_VERSION}</p>
       </div>
-    </div>`;
+    </div>
+    <p class="support-line">Liên hệ kỹ thuật <b>Squad 5</b> – Phạm Tiến Dũng VAE03668 – Nguyễn Đức Thắng VAE04324 – Bạch Đăng Quang VAE04128</p>`;
   renderPushCard($('#pushCard'));
   $('#accPwToggle').addEventListener('click', (e) => {
     const f = $('#accPw'); const open = f.classList.toggle('hidden') === false;
     e.currentTarget.setAttribute('aria-expanded', open); e.currentTarget.textContent = open ? 'Ẩn đổi mật khẩu' : 'Đổi mật khẩu';
     if (open) $('#apOld').focus();
   });
+  bindPwRules('#apNew', '#apRules');
   $('#accPw').addEventListener('submit', async (e) => {
     e.preventDefault();
     try { await changePassword($('#apOld').value, $('#apNew').value, $('#apNew2').value); toast('Đã đổi mật khẩu', 'ok'); RENDER.account(); } catch (err) { toast(err.message, 'err'); }

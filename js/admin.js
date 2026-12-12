@@ -361,7 +361,7 @@ async function syncFromRoster() {
       const j = await api('refreshRoster', { month: $('#srMonth').value });
       $('#srRes').innerHTML = `<p><b>${j.people}</b> nhân viên (mỗi mã VAECO một dòng).</p>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Đội</th><th>File</th><th>B1/B2</th><th>Người</th><th>Trạng thái</th></tr></thead><tbody>
-        ${(j.sources || []).map((s) => `<tr><td>${esc(s.team)}</td><td>${esc(s.parity)}</td><td>${esc(s.sheet_month ? s.sheet_month + '/' + s.sheet_year : '—')}</td><td>${s.people || ''}</td><td class="${s.status === 'OK' ? 'ok-text' : 'warn-text'}">${esc(s.status)}</td></tr>`).join('')}</tbody></table></div>`;
+        ${(j.sources || []).map((s) => `<tr><td>${esc(s.team)}</td><td>${esc(s.parity)}</td><td>${esc(s.sheet_month ? s.sheet_month + '/' + s.sheet_year : '—')}</td><td>${s.people || ''}</td><td class="${s.status === 'OK' ? 'ok-text' : 'warn-text'}">${esc(s.status)}</td></tr>`).join('')}</tbody></table></div>${(j.rule_changes || []).length ? `<p class="small ok-text">Đổi cách chia trực theo bảng chấm công: ${esc(j.rule_changes.join(' · '))}</p>` : ''}`;
       toast('Đã đọc lại bảng chấm công', 'ok');
       AD.users = null;
       pullMaster(false);

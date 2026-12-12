@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '3.1.29-preview';
+const APP_VERSION = '3.1.30-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -43,7 +43,7 @@ const zoneLabel = (to) => (!to ? '' : /^(Zone|Tổ)\s/.test(to) ? to : `Zone ${t
 const zoneKey = (z) => String(z || '').replace(/^(Zone|Tổ)\s+/, '');
 const zoneDays = (to) => { const k = zoneKey(to); if (/^Tổ/.test(to || '')) return ''; const z = (S.master.zones || []).find((x) => x.to === k); return z ? z.days.map((d) => DOW[d]).join(' & ') : ''; };
 const TO_LIST = { zone: ['128', '34', '567', 'AVI'], to2: ['1', '2'], to7: ['1', '2', '3', '4', '5', '6', '7'], all: [] };
-/** Tổ trực theo quy tắc: Đội 5 theo zone; Đội khác tổ 1 (T2, T7, CN) / tổ 2 (T3–T6); SCCT tổ n (CN = tổ 1, T2 = tổ 2 …); PVBD không chia tổ */
+/** Tổ trực theo quy tắc (máy chủ tự chọn theo bảng chấm công): đội ghi zone → theo zone; Đội khác tổ 1 (T2, T7, CN) / tổ 2 (T3–T6); SCCT tổ n (CN = tổ 1, T2 = tổ 2 …); PVBD không chia tổ */
 function dutyOf(rule, date) { const d = isoDow(date); if (rule === 'zone') return dutyZone(date); if (rule === 'to2') return d === 1 || d === 6 || d === 7 ? '1' : '2'; if (rule === 'to7') return d === 7 ? '1' : String(d + 1); return ''; }
 const dutyText = (rule, date) => { const k = dutyOf(rule, date); return !k ? '' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k; };
 const dutyZone = (date) => { const d = isoDow(date); const z = (S.master.zones || []).find((x) => x.days.includes(d)); return z ? z.to : ''; };

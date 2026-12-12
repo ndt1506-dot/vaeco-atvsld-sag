@@ -4,7 +4,7 @@
 
 const AS = { month: null, team: null, g: null, brush: null, ops: {}, q: '', to: '' };
 const ROLE_RANK = { P1: 0, P2: 1, P3: 2 };
-/** Thứ tự tổ: Đội 5 theo zone 128 → 34 → 567 → AVI; đội khác tổ 1 → tổ 2 …; tổ khác (CB, FM-PPC …) xếp sau */
+/** Thứ tự tổ: đội ghi zone theo zone 128 → 34 → 567 → AVI; đội khác tổ 1 → tổ 2 …; tổ khác (CB, FM-PPC …) xếp sau */
 function toRank(rule, to) { const k = toKeyOf(rule, to); if (!k) return 1000; return rule === 'zone' ? ['128', '34', '567', 'AVI'].indexOf(k) : Number(k); }
 const toText = (rule, k) => (k === '_' ? 'Khác' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k);
 const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
@@ -96,7 +96,7 @@ function drawInfo() {
   $('#asToWrap').classList.toggle('hidden', !keys.length);
   $('#asTo').innerHTML = `<option value="">Tất cả</option>${keys.map((k) => `<option value="${k}" ${AS.to === k ? 'selected' : ''}>${toText(t.to_rule, k)}</option>`).join('')}${hasOther ? `<option value="_" ${AS.to === '_' ? 'selected' : ''}>Khác (CB, FM…)</option>` : ''}`;
   const rule = { zone: 'Trực SAG theo zone: ' + (S.master.zones || []).map((z) => `${z.to} (${z.days.map((d) => DOW_S[d]).join(', ')})`).join(' · '),
-    to2: 'Tổ 1 (128 + AVI) trực T2, T7, CN · Tổ 2 (34 + 567) trực T3 → T6', to7: 'Tổ 1 trực CN, tổ 2 trực T2 … tổ 7 trực T7', all: 'Không chia tổ – mọi người đều chọn được' }[t.to_rule] || '';
+    to2: 'Tổ 1 trực T2, T7, CN · Tổ 2 trực T3 → T6', to7: 'Tổ 1 trực CN, tổ 2 trực T2 … tổ 7 trực T7', all: 'Không chia tổ – mọi người đều chọn được' }[t.to_rule] || '';
   $('#asInfo').innerHTML = `
     <span><b>${esc(t.name || g.team)}</b> · tháng ${g.month.slice(5)}/${g.month.slice(0, 4)} · ${g.people.length} người</span>
     ${src ? `<span class="${src.status === 'OK' ? 'ok-text' : 'warn-text'}">${src.status === 'OK' ? '✓' : '⚠'} Bảng chấm công ${esc(src.parity || '')}: ${esc(src.status)}${src.read_at ? ' · đọc lúc ' + esc(fmtTime(src.read_at)) : ''}</span>` : '<span class="warn-text">⚠ Chưa đọc bảng chấm công tháng này</span>'}

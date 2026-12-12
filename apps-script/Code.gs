@@ -472,11 +472,17 @@ function dutyTo_(rule, ymd) {
   return '';
 }
 function dutyLabel_(rule, to) { return !to ? '' : rule === 'zone' ? 'Zone ' + to : 'Tổ ' + to; }
-/** Tổ của người: số hoặc zone → tham gia luân phiên; chữ khác (CB, CBQL, FM-PPC …) → không theo luân phiên (luôn được chọn). */
+/** Tổ của người → khóa luân phiên. Bảng chấm công các đội ghi khác nhau:
+ *  Đội 5 / Đội 1 / Đội 4 / Đội 6 ghi zone (128, 34, 567, AVI); Đội 3 ghi số (1, 2); Đội 2 ghi "Tổ 1", "Tổ 2"; SCCT ghi 1–7.
+ *  Đội chia 2 tổ (to2): zone 128 + AVI = Tổ 1, zone 34 + 567 = Tổ 2.
+ *  Chữ khác (CB, CBQL, FM, FM-PPC, CB+FM, CBD, TC …) → không theo luân phiên (luôn được chọn). */
+function toNorm_(to) { return String(to || '').trim().toUpperCase().replace(/^(T[ỔO]|ZONE)\s*/, '').trim(); }
 function toKey_(rule, to) {
-  const s = String(to || '').trim().toUpperCase();
-  if (rule === 'zone') return ['128', '34', '567', 'AVI'].indexOf(s) >= 0 ? s : '';
-  if (rule === 'to2' || rule === 'to7') return /^\d+$/.test(s) ? String(Number(s)) : '';
+  const s = toNorm_(to);
+  const z = ['128', '34', '567', 'AVI'].indexOf(s) >= 0 ? s : '';
+  if (rule === 'zone') return z;
+  if (rule === 'to2') { if (z) return z === '128' || z === 'AVI' ? '1' : '2'; return /^0?[12]$/.test(s) ? String(Number(s)) : ''; }
+  if (rule === 'to7') return /^0?[1-7]$/.test(s) ? String(Number(s)) : '';
   return '';
 }
 function onDuty_(rule, to, ymd) { const k = toKey_(rule, to); const d = dutyTo_(rule, ymd); return !d || !k || k === d; }

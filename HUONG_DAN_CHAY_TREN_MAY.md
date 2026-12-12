@@ -44,7 +44,7 @@ Nên mở cả thư mục bằng **VS Code** (File → Open Folder).
 - `js/core.js`: `APP_VERSION = '3.1.5-preview'`
 - `sw.js`: `VERSION = 'vaeco-sag-atvsld-v3.1.5-preview'`
 
-**b) Lên GitHub Pages (bản xem thử).** Vào github.com/ndt1506-dot/vaeco-atvsld-sag, chọn nhánh **v3**, rồi chọn **Add file → Upload files**.
+**b) Lên GitHub Pages (bản xem thử).** Vào github.com/ndt1506-dot/vaeco-atvsld-sag, chọn nhánh **main**, rồi chọn **Add file → Upload files**.
 
 - Kéo các file đã sửa vào **đúng thư mục**. File trong `js/` thì upload ở trang của thư mục `js`.
 - Bấm **Commit changes**, chờ trang chuyển về danh sách file.

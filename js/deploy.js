@@ -128,7 +128,7 @@ async function renderChecklist(ps) {
         ${a.branch === 'SAG' ? `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🛡</span><div>
           <div class="cki-l">${/^Tổ/.test(a.zone || '') ? 'Tổ trực SAG hôm nay' : 'Zone trực SAG hôm nay'}</div>
           <div><span class="zone-badge">${esc(zoneLabel(a.zone) || 'Cả đội')}</span>${zoneDays(a.zone) ? ` <span class="muted small">(${esc(zoneDays(a.zone))})</span>` : ''}</div>
-          ${a.to && a.zone && /^\d+$|^(128|34|567|AVI)$/i.test(a.to) && String(a.to).toUpperCase() !== zoneKey(a.zone).toUpperCase() ? `<div class="small warn-text">Bạn thuộc tổ ${esc(a.to)} – được phân công hỗ trợ ${esc(zoneLabel(a.zone))}</div>` : '<div class="small ok-text">✓ Đã khớp lịch trực SAG</div>'}
+          ${a.to && a.zone && toKeyOf(teamInfo(a.team).to_rule, a.to) && toKeyOf(teamInfo(a.team).to_rule, a.to) !== zoneKey(a.zone).toUpperCase() ? `<div class="small warn-text">Bạn thuộc tổ ${esc(toLabel(teamInfo(a.team).to_rule, a.to))} – được phân công hỗ trợ ${esc(zoneLabel(a.zone))}</div>` : '<div class="small ok-text">✓ Đã khớp lịch trực SAG</div>'}
         </div></div>` : `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🦺</span><div><div class="cki-l">Khu vực</div><b>${esc(teamName(a.team))}${a.zone ? ' · ' + esc(zoneLabel(a.zone)) : a.to ? ' · Tổ ' + esc(a.to) : ''}</b></div></div>`}
         <div class="cki-people"><div class="cki-l">Người kiểm tra ${esc(BR[a.branch])} được phân công <span class="pill info">${people.length} nhân sự</span></div>
           <div class="chips">${people.map((x) => `<span class="pchip ${x.me ? 'me' : ''}">👤 ${esc(x.full_name)} – ${esc(x.vaeco_id)}</span>`).join('')}</div></div>

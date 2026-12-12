@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '3.1.28-preview';
+const APP_VERSION = '3.1.29-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
 const ROLE_DESC = {
@@ -52,13 +52,28 @@ const teamName = (code) => teamInfo(code).name || code;
 /* ---------- thứ tự danh sách người: P1 → P2 → P3; P1/P2: tổ FM-PPC trước; rồi zone 128 → 34 → 567 → AVI (P3: FM-PPC sau AVI)
    (đội khác: tổ 1 → 2 …), tổ khác xếp sau; cùng tổ thì theo TÊN A → Z (rồi họ, tên đệm) ---------- */
 const ROLE_ORDER = { P1: 0, P2: 1, P3: 2 };
+/** chuẩn hóa ô Tổ: "Tổ 2" → "2", "Zone 128" → "128", chữ hoa */
+const toNorm = (to) => String(to || '').trim().toUpperCase().replace(/^(T[ỔO]|ZONE)\s*/, '').trim();
+const ZONES = ['128', '34', '567', 'AVI'];
+/** khóa luân phiên (giống máy chủ): zone; đội 2 tổ – 128 + AVI = Tổ 1, 34 + 567 = Tổ 2; SCCT 1–7; chữ khác → '' (không luân phiên) */
+function toKeyOf(rule, to) {
+  const s = toNorm(to);
+  const z = ZONES.includes(s) ? s : '';
+  if (rule === 'zone') return z;
+  if (rule === 'to2') { if (z) return z === '128' || z === 'AVI' ? '1' : '2'; return /^0?[12]$/.test(s) ? String(Number(s)) : ''; }
+  if (rule === 'to7') return /^0?[1-7]$/.test(s) ? String(Number(s)) : '';
+  return '';
+}
 function toOrder(rule, to, role) {
-  const s = String(to || '').trim().toUpperCase();
+  const s = toNorm(to);
   if (s === 'FM-PPC' || s === 'FMPPC') return role === 'P3' ? 999 : -1; // P1/P2: FM-PPC lên đầu; P3: sau các zone/tổ
-  if (rule === 'zone') { const i = ['128', '34', '567', 'AVI'].indexOf(s); return i >= 0 ? i : 1000; }
+  const z = ZONES.indexOf(s);
+  if (z >= 0 && rule !== 'all') return z; // đội ghi zone: 128 → 34 → 567 → AVI
   if ((rule === 'to2' || rule === 'to7') && /^\d+$/.test(s)) return Number(s);
   return 1000;
 }
+/** đội này đang ghi tổ theo zone? (Đội 1, 4, 6 ghi zone dù chia 2 tổ) */
+const teamUsesZones = (team, users) => (users || []).some((u) => u.team === team && ZONES.includes(toNorm(u.to)));
 /** so sánh 2 người; get(x) trả { role, team, to, name } */
 function personCmp(get, byTeam) {
   return (x, y) => {
@@ -83,14 +98,16 @@ function nameCmp(a, b) {
 /** các lựa chọn tổ cho 1 đội: tổ theo quy tắc của đội + FM-PPC + các tổ đang có người trong đội */
 function toChoices(team, users, cur) {
   const rule = teamInfo(team).to_rule;
-  const base = rule === 'zone' ? ['FM-PPC', '128', '34', '567', 'AVI'] : (TO_LIST[rule] || []).slice();
+  const base = rule === 'zone' || (rule === 'to2' && teamUsesZones(team, users)) ? ['FM-PPC', '128', '34', '567', 'AVI'] : (TO_LIST[rule] || []).slice();
   const extra = new Set();
   (users || []).forEach((u) => { if (u.team === team && u.to) extra.add(String(u.to).trim()); });
   if (cur) extra.add(String(cur).trim());
   const up = base.map((x) => x.toUpperCase());
-  const rest = [...extra].filter((x) => x && !up.includes(x.toUpperCase())).sort((a, b) => toOrder(rule, a) - toOrder(rule, b) || a.localeCompare(b, 'vi', { numeric: true }));
+  const rest = [...extra].filter((x) => x && !up.includes(x.toUpperCase()) && !up.includes(toNorm(x))).sort((a, b) => toOrder(rule, a) - toOrder(rule, b) || a.localeCompare(b, 'vi', { numeric: true }));
   return base.concat(rest);
 }
+/** nhãn ô tổ trong danh sách chọn: "1" → "Tổ 1"; đội 2 tổ ghi zone: "128" → "Zone 128 · Tổ 1" */
+const toLabel = (rule, x) => { const k = toKeyOf(rule, x); if (!k) return x; if (ZONES.includes(toNorm(x))) return rule === 'to2' ? `Zone ${toNorm(x)} · Tổ ${k}` : x; return 'Tổ ' + k; };
 const firstName = (n) => String(n || '?').trim().split(/\s+/).pop();
 
 /* ---------- trạng thái ---------- */

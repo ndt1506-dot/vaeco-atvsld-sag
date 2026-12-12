@@ -18,12 +18,6 @@ function defaultAssignTeam() {
 const awayCode = (code) => String(code || '').toUpperCase().split('+').some((t) => /^(TCHC|TC12H|TC12L|CTT)$|_?TC$/.test(t.trim()));
 const workCode = (code) => !awayCode(code) && String(code || '').toUpperCase().split('+')
   .some((t) => /^(HC|HL|DL|LT|C\d_\d+|CS_\d+|CC_\d+|OCC|OCS)$/.test(t.trim()));
-function toKeyOf(rule, to) {
-  const s = String(to || '').trim().toUpperCase();
-  if (rule === 'zone') return ['128', '34', '567', 'AVI'].includes(s) ? s : '';
-  if (rule === 'to2' || rule === 'to7') return /^\d+$/.test(s) ? String(Number(s)) : '';
-  return '';
-}
 const opKey = (date, br, id) => `${date}|${br}|${id}`;
 const pendingCount = () => Object.keys(AS.ops).length;
 

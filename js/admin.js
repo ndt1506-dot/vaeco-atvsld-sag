@@ -311,7 +311,7 @@ function userForm(u) {
   const toSel = $('#ufToSel'), toInp = $('#ufTo');
   const fillTo = (team, cur) => {
     const list = toChoices(team, AD.users, cur);
-    toSel.innerHTML = '<option value="">— Chưa có tổ —</option>' + list.map((x) => `<option value="${esc(x)}">${esc(teamInfo(team).to_rule !== 'zone' && /^\d+$/.test(x) ? 'Tổ ' + x : x)}</option>`).join('') + '<option value="__other">Khác (tự nhập)…</option>';
+    toSel.innerHTML = '<option value="">— Chưa có tổ —</option>' + list.map((x) => `<option value="${esc(x)}">${esc(toLabel(teamInfo(team).to_rule, x))}</option>`).join('') + '<option value="__other">Khác (tự nhập)…</option>';
     toSel.value = list.includes(cur) ? cur : cur ? '__other' : '';
     toInp.classList.toggle('hidden', toSel.value !== '__other');
   };

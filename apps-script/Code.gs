@@ -31,11 +31,12 @@ const ROLES = ['P1', 'P2', 'P3'];
 const BRANCH_LABEL = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const P = 'V3_'; // tiền tố Script Properties của bản v3
 
-/* Đội / phòng. to_rule: zone = chia theo zone 128/34/567/AVI · to2 = Tổ 1 (128+AVI: T2, T7, CN) / Tổ 2 (34+567: T3–T6)
+/* Đội / phòng. to_rule tự chỉnh theo bảng chấm công mỗi lần đọc: đội ghi zone → zone, đội ghi Tổ 1/Tổ 2 → to2.
+ * to_rule: zone = chia theo zone 128/34/567/AVI · to2 = Tổ 1 (128+AVI: T2, T7, CN) / Tổ 2 (34+567: T3–T6)
  * · to7 = 7 tổ, tổ n trực thứ n (Tổ 1 = CN, Tổ 2 = T2 … Tổ 7 = T7) · all = không chia tổ. */
 const DEFAULT_TEAMS = [
-  ['Đội 1', 'Đội 1', true, true, 'to2', 1], ['Đội 2', 'Đội 2', true, true, 'to2', 2], ['Đội 3', 'Đội 3', true, true, 'to2', 3],
-  ['Đội 4', 'Đội 4', true, true, 'to2', 4], ['Đội 5', 'Đội 5', true, true, 'zone', 5], ['Đội 6', 'Đội 6', true, true, 'to2', 6],
+  ['Đội 1', 'Đội 1', true, true, 'zone', 1], ['Đội 2', 'Đội 2', true, true, 'to2', 2], ['Đội 3', 'Đội 3', true, true, 'to2', 3],
+  ['Đội 4', 'Đội 4', true, true, 'zone', 4], ['Đội 5', 'Đội 5', true, true, 'zone', 5], ['Đội 6', 'Đội 6', true, true, 'zone', 6],
   ['SCCT', 'SCCT', true, true, 'to7', 7], ['PVBD', 'PVBD', true, true, 'all', 8], ['PKT', 'Phòng Kỹ thuật', false, false, 'all', 9],
   ['BGĐ', 'Ban Giám đốc', false, false, 'all', 10],
 ];
@@ -498,6 +499,24 @@ function isWorking_(code) {
     .some((t) => /^(HC|HL|DL|LT|C\d_\d+|CS_\d+|CC_\d+|OCC|OCS)$/.test(t.trim()));
 }
 
+/** Cách chia trực của đội theo cột Tổ trong bảng chấm công: đội ghi zone (128, 34, 567, AVI) → trực theo zone riêng từng zone;
+ *  đội ghi Tổ 1 / Tổ 2 → trực theo tổ. Chỉ đổi giữa 'zone' và 'to2' (SCCT 7 tổ, PVBD không chia giữ nguyên). Trả về danh sách đã đổi. */
+function autoToRules_(byTeam) {
+  const T = cfg_('TEAMS');
+  const ch = [];
+  T.rows.forEach((r) => {
+    const v = byTeam[r.code];
+    const cur = String(r.to_rule || 'all');
+    if (!v || !v.length || (cur !== 'zone' && cur !== 'to2')) return;
+    let z = 0, n = 0;
+    v.forEach((x) => { const s = toNorm_(x); if (['128', '34', '567', 'AVI'].indexOf(s) >= 0) z++; else if (/^0?[12]$/.test(s)) n++; });
+    const want = z > n ? 'zone' : n > z ? 'to2' : cur;
+    if (want !== cur) { r.to_rule = want; r._dirty = true; ch.push(r.code + ': ' + (cur === 'zone' ? 'zone' : 'tổ') + ' → ' + (want === 'zone' ? 'zone' : 'tổ')); }
+  });
+  if (ch.length) { save_(T); MEMO.teams = null; try { audit_(SYS, 'autoToRule', '', ch.join('; ')); } catch (e) { /* bỏ qua */ } }
+  return ch;
+}
+
 /* ============================ SỔ TỔNG NHÂN VIÊN THEO THÁNG ============================ */
 
 function linkbccId_() {
@@ -627,6 +646,11 @@ function buildMonth_(ym) {
   //     → người đó là QUÂN SỐ TẠM THỜI của đội đang làm; đội cũ là đội gốc (về lại thì tự trả về, P2 được trả quyền).
   //  5. Đội chỉ có tên mà không làm ngày nào → không tính quân số ở đội đó. Đi tăng cường → không tính.
   //  6. Không còn trong bảng chấm công nào → không vào danh sách phân công; Quản trị đánh dấu "Không có trong BCC".
+  // đội ghi zone → trực theo zone; đội ghi Tổ 1 / Tổ 2 → trực theo tổ (chỉ xét đội đọc được tháng này)
+  const okT = {}; src.forEach((s) => { if (s.status === 'OK') okT[s.team] = 1; });
+  const byTeam = {};
+  Object.keys(all).forEach((id) => all[id].forEach((p) => { if (okT[p.team]) (byTeam[p.team] = byTeam[p.team] || []).push(p.to); }));
+  const ruleChanges = autoToRules_(byTeam);
   const order = {};
   teamsCfg_().forEach((t, i) => { order[t.code] = i; });
   const ord = (t) => (order[t] === undefined ? 99 : order[t]);
@@ -664,7 +688,7 @@ function buildMonth_(ym) {
   const r = t.rows.find((x) => x.month === ym);
   if (r) { r.people = homes.length; r.built_at = now_(); r._dirty = true; save_(t); }
   CacheService.getScriptCache().remove('nv5:' + ym);
-  return { month: ym, people: homes.length, temporary: rows.filter((x) => x.role === 'Tạm thời').length, sources: src };
+  return { month: ym, people: homes.length, temporary: rows.filter((x) => x.role === 'Tạm thời').length, sources: src, rule_changes: ruleChanges };
 }
 function writeNhanVien_(ym, rows) {
   const sh = monthSheet_(ym, 'NHAN_VIEN', true);
@@ -1024,7 +1048,7 @@ function refreshRoster_(b, me) {
   monthBook_(ym, true);
   const r = buildMonth_(ym);
   audit_(me, 'refreshRoster', ym, r.people + ' người');
-  return { ok: true, month: ym, people: r.people, sources: r.sources };
+  return { ok: true, month: ym, people: r.people, sources: r.sources, rule_changes: r.rule_changes || [] };
 }
 
 /* ============================ PHIẾU: XEM CHI TIẾT ============================ */

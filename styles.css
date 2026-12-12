@@ -973,3 +973,13 @@ select.input.err { border-color: var(--fail); box-shadow: 0 0 0 3px rgba(200, 55
 @media (prefers-reduced-motion: reduce) { .is-stale::before { animation: none; opacity: .6; } }
 .stale-note { margin: 0 0 8px; }
 #apBody > .seg { margin-bottom: 10px; }
+
+/* ===== v3.1.5: nhãn ATVSLĐ không bị co/tràn; thẻ bảng thông tin: nhãn + giờ cùng 1 hàng; finding đang mở: nhãn ở trên, nội dung ở dưới ===== */
+.tag { flex: none; white-space: nowrap; display: inline-block; }
+.pc-time { flex: none; white-space: nowrap; }
+.mx td .pc-top { flex-wrap: nowrap; justify-content: space-between; gap: 4px; min-width: 0; }
+.mx td .pc-top .tag { padding: 1px 4px; font-size: 9.5px; letter-spacing: -.2px; }
+.mx td .pc-time { margin-left: auto; font-size: 11px; letter-spacing: -.2px; }
+.mx td .pcard { padding-left: 6px; padding-right: 6px; }
+.f-row { flex-direction: column; gap: 6px; align-items: stretch; }
+.f-row > .tag { align-self: flex-start; }

@@ -1,7 +1,7 @@
 {
-  "name": "VAECO | Check list SAG & ATVSLĐ",
+  "name": "VAECO | Checklist SAG & ATVSLĐ",
   "short_name": "SAG ATVSLĐ",
-  "description": "Check list SAG & ATVSLĐ hằng ngày – VAECO HAN. Chạy offline, đồng bộ Google Sheets.",
+  "description": "Checklist SAG & ATVSLĐ hằng ngày – VAECO HAN. Chạy offline, đồng bộ Google Sheets.",
   "lang": "vi",
   "id": "./",
   "start_url": "./index.html",

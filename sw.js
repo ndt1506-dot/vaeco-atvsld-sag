@@ -1,9 +1,10 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-sag-atvsld-v3.1.5-preview';
+const VERSION = 'vaeco-sag-atvsld-v3.1.28-preview';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/config.js', './js/db.js', './js/core.js', './js/photo.js', './js/push.js', './js/info.js', './js/deploy.js', './js/assign.js', './js/reports.js', './js/admin.js', './js/quick.js', './js/main.js',
   './img/logo.svg', './img/logo-mark.svg', './icons/favicon-48.png', './img/vae-metal.webp', './img/sag-atvsld-gold.svg', './img/bg-streaks.svg', './js/intro.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
+  './fonts/roboto/roboto-latin-400-normal.woff2', './fonts/roboto/roboto-vietnamese-400-normal.woff2', './fonts/roboto/roboto-latin-500-normal.woff2', './fonts/roboto/roboto-vietnamese-500-normal.woff2', './fonts/roboto/roboto-latin-700-normal.woff2', './fonts/roboto/roboto-vietnamese-700-normal.woff2',
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

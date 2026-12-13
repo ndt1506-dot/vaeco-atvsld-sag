@@ -2034,7 +2034,7 @@ function p2Map_() {
       const nm = String(r.full_name).trim().toLowerCase();
       const hit = Object.keys(st).filter((x) => String(st[x].name || '').trim().toLowerCase() === nm);
       const inTeam = hit.filter((x) => staffIn_(st, x, team));
-      id = (inTeam.length === 1 ? inTeam[0] : hit.length === 1 ? hit[0] : '');
+      id = inTeam.length === 1 ? inTeam[0] : ''; // chỉ nhận người cùng tên TRONG đúng đơn vị ghi ở danh sách – tránh nhầm người trùng tên đội khác
     }
     if (id) out[id] = { team: team, name: r.full_name };
   });
@@ -2076,7 +2076,13 @@ function applyP2List_() {
   return { p2: ids.length, up: up, down: down, added: added };
 }
 /** Chạy tay trong trình soạn thảo sau khi sửa tab DAU_MOI_P2. */
-function apDungDauMoiP2() { const r = applyP2List_(); Logger.log(JSON.stringify(r)); return r; }
+function apDungDauMoiP2() {
+  const r = applyP2List_();
+  let miss = [];
+  try { miss = cfg_('DAU_MOI_P2').rows.filter((x) => !/^VAE\d+$/.test(normId_(x.vaeco_id))).map((x) => x.full_name).filter((n) => !Object.keys(MEMO.p2 || {}).some((id) => (MEMO.p2[id].name || '') === n)); } catch (e) { /* bỏ qua */ }
+  if (miss.length) r.chua_tim_thay = miss;
+  Logger.log(JSON.stringify(r)); return r;
+}
 /** Bật SAG/ATVSLĐ cho Phòng Kỹ thuật (một lần) và đưa PKT vào danh sách quét. */
 function enablePKT_() {
   if (props_().getProperty(P + 'PKT_ON')) return;

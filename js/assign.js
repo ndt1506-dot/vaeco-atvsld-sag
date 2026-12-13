@@ -1,5 +1,7 @@
 /* PHÂN CÔNG (P1/P2): lưới giống bảng chấm công – người × ngày trong tháng.
-   Bấm nút SAG (xanh lá) hoặc ATVSLĐ (xám) để chọn "bút", bấm vào ô để giao / bỏ giao, rồi Lưu. */
+   Bấm nút SAG (xanh lá) hoặc ATVSLĐ (xám) để chọn "bút", bấm vào ô để giao; bấm lại đúng ô đó để bỏ chọn (lỡ tay).
+   Nút "Xóa" (cục tẩy): bấm vào ô đã giao để xóa phân công (cả SAG và ATVSLĐ của ô đó). Xong bấm Lưu.
+   Ô ĐỎ: người đã được giao nhưng nay nghỉ / đi tăng cường / không còn trong quân số → bắt buộc bấm ô đỏ để chọn người thay cùng ngày. */
 'use strict';
 
 const AS = { month: null, team: null, g: null, brush: null, ops: {}, q: '', to: '' };
@@ -7,7 +9,7 @@ const ROLE_RANK = { P1: 0, P2: 1, P3: 2 };
 /** Thứ tự tổ: đội ghi zone theo zone 128 → 34 → 567 → AVI; đội khác tổ 1 → tổ 2 …; tổ khác (CB, FM-PPC …) xếp sau */
 function toRank(rule, to) { const k = toKeyOf(rule, to); if (!k) return 1000; return rule === 'zone' ? ['128', '34', '567', 'AVI'].indexOf(k) : Number(k); }
 const toText = (rule, k) => (k === '_' ? 'Khác' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k);
-const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
+const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ', DEL: 'Xóa' };
 
 function defaultAssignTeam() {
   if (!isP1()) return S.user.team;
@@ -20,6 +22,7 @@ const workCode = (code) => !awayCode(code) && String(code || '').toUpperCase().s
   .some((t) => /^(HC|HL|DL|LT|C\d_\d+|CS_\d+|CC_\d+|OCC|OCS)$/.test(t.trim()));
 const opKey = (date, br, id) => `${date}|${br}|${id}`;
 const pendingCount = () => Object.keys(AS.ops).length;
+const needCount = () => (AS.g ? Object.keys(AS.g.need || {}).filter((k) => !(k in AS.ops)).length : 0);
 
 RENDER.assign = async function () {
   AS.month = AS.month || ymd().slice(0, 7);
@@ -40,7 +43,9 @@ RENDER.assign = async function () {
         <div class="brushes" role="group" aria-label="Chọn loại phân công">
           <button class="brush sag ${AS.brush === 'SAG' ? 'on' : ''}" data-brush="SAG" type="button" aria-pressed="${AS.brush === 'SAG'}">SAG</button>
           <button class="brush atv ${AS.brush === 'ATVSLD' ? 'on' : ''}" data-brush="ATVSLD" type="button" aria-pressed="${AS.brush === 'ATVSLD'}">ATVSLĐ</button>
+          <button class="brush del ${AS.brush === 'DEL' ? 'on' : ''}" data-brush="DEL" type="button" aria-pressed="${AS.brush === 'DEL'}" title="Bấm vào ô đã giao để xóa phân công">✕ Xóa</button>
         </div>
+        <button class="btn ghost" id="asUndo" type="button" disabled title="Bỏ các thay đổi chưa lưu">Hoàn tác</button>
         <button class="btn primary" id="asSave" type="button" disabled>Lưu</button>
       </div>
     </div>
@@ -56,6 +61,7 @@ RENDER.assign = async function () {
     $('#asGrid').dataset.brush = AS.brush || '';
   }));
   $('#asSave').addEventListener('click', saveGrid);
+  $('#asUndo').addEventListener('click', () => { if (!pendingCount()) return; AS.ops = {}; updateSaveBtn(); drawGrid(); toast('Đã bỏ các thay đổi chưa lưu'); });
   loadGrid();
 };
 
@@ -101,8 +107,11 @@ function drawInfo() {
     <span><b>${esc(t.name || g.team)}</b> · tháng ${g.month.slice(5)}/${g.month.slice(0, 4)} · ${g.people.length} người</span>
     ${src ? `<span class="${src.status === 'OK' ? 'ok-text' : 'warn-text'}">${src.status === 'OK' ? '✓' : '⚠'} Bảng chấm công ${esc(src.parity || '')}: ${esc(src.status)}${src.read_at ? ' · đọc lúc ' + esc(fmtTime(src.read_at)) : ''}</span>` : '<span class="warn-text">⚠ Chưa đọc bảng chấm công tháng này</span>'}
     <span>${esc(rule)}</span>
-    <span class="ag-legend"><i class="lgc sag"></i>SAG <i class="lgc atv"></i>ATVSLĐ <i class="lgc both"></i>Cả hai <i class="lgc off"></i>Không chọn được</span>
+    <span class="ag-legend"><i class="lgc sag"></i>SAG <i class="lgc atv"></i>ATVSLĐ <i class="lgc both"></i>Cả hai <i class="lgc need"></i>Cần người thay <i class="lgc off"></i>Không chọn được</span>
+    ${needCount() ? `<button class="need-bar" id="asNeed" type="button">⚠ ${needCount()} phân công cần người thay – bấm vào ô đỏ để chọn người thay</button>` : ''}
     <button class="btn ghost small" id="asReload" type="button">Đọc lại bảng chấm công</button>`;
+  const nb = $('#asNeed');
+  if (nb) nb.addEventListener('click', () => { const td = $('#asGrid td.c.need'); if (td) { td.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); td.classList.add('flash'); setTimeout(() => td.classList.remove('flash'), 1400); } });
   $('#asReload').addEventListener('click', async (e) => {
     if (!leaveOk()) return;
     e.target.disabled = true; e.target.textContent = 'Đang đọc…';
@@ -122,13 +131,16 @@ function cellState(p, d, i) {
     has[br] = k in AS.ops ? AS.ops[k] : !!a;
     locked[br] = !!(a && a.state !== 'todo');
   });
+  const need = {};
+  ['SAG', 'ATVSLD'].forEach((br) => { const r = (g.need || {})[`${d.date}|${br}|${p.id}`]; if (r && has[br] && !(opKey(d.date, br, p.id) in AS.ops)) need[br] = r; });
   let why = '';
-  if (d.date < g.today) why = 'Ngày đã qua';
+  if (p.gone) why = 'Không còn trong quân số đội';
+  else if (d.date < g.today) why = 'Ngày đã qua';
   else if (!p.user) why = 'Chưa có tài khoản';
   else if (awayCode(code)) why = `Đi tăng cường nơi khác (${code})`;
   else if (!workCode(code)) why = `Không đi làm (${code || 'trống'})`;
   else { const k = toKeyOf(g.team_info.to_rule, p.to); if (d.duty && k && k !== d.duty) why = `Không phải ${d.duty_label} trực`; }
-  return { code, has, locked, why };
+  return { code, has, locked, why, need };
 }
 
 function drawGrid() {
@@ -150,10 +162,11 @@ function drawGrid() {
       const c = cellState(p, d, i);
       const cls = c.has.SAG && c.has.ATVSLD ? 'both' : c.has.SAG ? 'sag' : c.has.ATVSLD ? 'atv' : '';
       const dirty = ['SAG', 'ATVSLD'].some((br) => opKey(d.date, br, p.id) in AS.ops);
-      const tip = `${p.name} · ${DOW[d.dow]} ${fmtDate(d.date)} · ${c.code || 'trống'}${c.has.SAG ? ' · SAG' : ''}${c.has.ATVSLD ? ' · ATVSLĐ' : ''}${c.why ? ' · ' + c.why : ''}`;
-      return `<td class="c ${cls} ${c.why ? 'off' : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" title="${esc(tip)}">${esc(c.code)}</td>`;
+      const nd = Object.keys(c.need);
+      const tip = `${p.name} · ${DOW[d.dow]} ${fmtDate(d.date)} · ${c.code || 'trống'}${c.has.SAG ? ' · SAG' : ''}${c.has.ATVSLD ? ' · ATVSLĐ' : ''}${nd.length ? ' · CẦN NGƯỜI THAY: ' + nd.map((b) => BRUSH[b] + ' – ' + c.need[b]).join('; ') + ' (bấm để chọn người thay)' : c.why ? ' · ' + c.why : ''}`;
+      return `<td class="c ${cls} ${nd.length ? 'need' : ''} ${c.why ? 'off' : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" title="${esc(tip)}">${esc(c.code)}</td>`;
     }).join('');
-    return `<tr class="${grp}" data-id="${esc(p.id)}"><td class="s n">${n + 1}</td><td class="s id">${esc(p.id)}</td><td class="s nm">${esc(p.name)}${p.role && p.role !== 'P3' ? ` <small class="role-mini">${esc(p.role)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
+    return `<tr class="${grp}" data-id="${esc(p.id)}"><td class="s n">${n + 1}</td><td class="s id">${esc(p.id)}</td><td class="s nm">${esc(p.name)}${p.role && p.role !== 'P3' ? ` <small class="role-mini">${esc(p.role)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.gone ? ' <small class="tc-mini gone" title="Không còn trong bảng chấm công của đội – phân công của người này cần thay">Không còn trong quân số</small>' : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
       <td class="s num">${p.total === '' ? '' : esc(p.total)}</td><td class="s num ${Number(p.lack) > 0 ? 'bad' : ''}">${p.lack === '' ? '' : esc(p.lack)}</td>${cells}</tr>`;
   }).join('');
   box.dataset.brush = AS.brush || '';
@@ -172,8 +185,12 @@ function onCellClick(e) {
   const id = td.parentElement.dataset.id;
   const i = Number(td.dataset.i);
   const p = AS.g.people.find((x) => x.id === id), d = AS.g.days[i];
+  const c0 = cellState(p, d, i);
+  const nd = Object.keys(c0.need);
+  if (nd.length && AS.brush !== 'DEL') { openReplace(p, d, nd.length === 1 || !AS.brush || !c0.need[AS.brush] ? nd[0] : AS.brush); return; }
   if (!AS.brush) { toast('Bấm SAG hoặc ATVSLĐ trước để chọn loại phân công', 'warn'); return; }
-  const c = cellState(p, d, i);
+  if (AS.brush === 'DEL') { eraseCell(td, p, d, i); return; }
+  const c = c0;
   const br = AS.brush;
   const k = opKey(d.date, br, id);
   const orig = !!AS.g.asg[`${d.date}|${br}|${id}`];
@@ -182,12 +199,64 @@ function onCellClick(e) {
   if (!next && c.locked[br]) { toast(`${p.name} đã bắt đầu chấm ${BRUSH[br]} ngày ${fmtDate(d.date)} – không bỏ được`, 'warn'); return; }
   if (!next && d.date < AS.g.today) { toast('Ngày đã qua – không sửa được', 'warn'); return; }
   if (next === orig) delete AS.ops[k]; else AS.ops[k] = next;
+  paintCell(td, p, d, i);
+  updateSaveBtn();
+}
+function paintCell(td, p, d, i) {
   const nc = cellState(p, d, i);
   td.classList.remove('sag', 'atv', 'both');
   const cls = nc.has.SAG && nc.has.ATVSLD ? 'both' : nc.has.SAG ? 'sag' : nc.has.ATVSLD ? 'atv' : '';
   if (cls) td.classList.add(cls);
-  td.classList.toggle('dirty', ['SAG', 'ATVSLD'].some((b) => opKey(d.date, b, id) in AS.ops));
+  td.classList.toggle('need', Object.keys(nc.need).length > 0);
+  td.classList.toggle('dirty', ['SAG', 'ATVSLD'].some((b) => opKey(d.date, b, p.id) in AS.ops));
+}
+/** Cục tẩy: xóa mọi phân công trong ô (bấm lại để hoàn tác ô đó) */
+function eraseCell(td, p, d, i) {
+  const c = cellState(p, d, i);
+  const brs = ['SAG', 'ATVSLD'];
+  const pendingDel = brs.filter((br) => AS.ops[opKey(d.date, br, p.id)] === false);
+  if (pendingDel.length) { pendingDel.forEach((br) => delete AS.ops[opKey(d.date, br, p.id)]); paintCell(td, p, d, i); updateSaveBtn(); return; }
+  const on = brs.filter((br) => c.has[br]);
+  if (!on.length) { toast('Ô này chưa có phân công để xóa', 'warn'); return; }
+  if (d.date < AS.g.today) { toast('Ngày đã qua – không sửa được', 'warn'); return; }
+  const blocked = on.filter((br) => c.locked[br]);
+  on.forEach((br) => {
+    if (c.locked[br]) return;
+    const k = opKey(d.date, br, p.id);
+    if (AS.g.asg[`${d.date}|${br}|${p.id}`]) AS.ops[k] = false; else delete AS.ops[k];
+  });
+  if (blocked.length) toast(`${p.name} đã bắt đầu chấm ${blocked.map((b) => BRUSH[b]).join(', ')} – không xóa được`, 'warn');
+  paintCell(td, p, d, i);
   updateSaveBtn();
+}
+/** Ô đỏ: chọn người thay cùng ngày (người đi làm, đúng tổ/zone trực, có tài khoản, chưa nhận nhánh này ngày đó) */
+function openReplace(from, d, br) {
+  const g = AS.g, i = g.days.indexOf(d);
+  const reason = g.need[`${d.date}|${br}|${from.id}`] || '';
+  const cands = g.people.filter((p) => p.id !== from.id && !p.gone).map((p) => ({ p, c: cellState(p, d, i) }))
+    .filter((x) => !x.c.why && !x.c.has[br])
+    .sort((a, b) => personCmp((q) => ({ role: q.role, team: g.team, to: q.to, name: q.name }))(a.p, b.p));
+  const other = br === 'SAG' ? 'ATVSLD' : 'SAG';
+  openSheet({
+    title: `Chọn người thay – ${BRUSH[br]} ${DOW[d.dow]} ${fmtDate(d.date)}`,
+    meta: `${from.name} (${from.id}): ${reason}. Chọn một người đi làm ngày này để thay.`,
+    body: cands.length ? `<div class="rp-list">${cands.map((x) => `<button class="rp-item" type="button" data-id="${esc(x.p.id)}">
+        <b>${esc(x.p.name)}</b><span class="muted small">${esc(x.p.id)} · ${esc(x.p.to || '—')} · ${esc(x.c.code)}${x.c.has[other] ? ' · đã có ' + BRUSH[other] : ''}${x.p.role && x.p.role !== 'P3' ? ' · ' + esc(x.p.role) : ''}</span></button>`).join('')}</div>`
+      : `<div class="empty"><b>Không có ai thay được</b><p class="muted small">Ngày này không còn người nào đi làm, đúng ${esc(d.duty_label || 'tổ trực')} và có tài khoản. Có thể xóa phân công bằng nút ✕ Xóa.</p></div>`,
+    foot: '<button class="btn ghost" type="button" data-x>Đóng</button>',
+  });
+  $('#sheetFoot [data-x]').addEventListener('click', closeSheet);
+  $$('#sheetBody .rp-item').forEach((b) => b.addEventListener('click', async () => {
+    const to = g.people.find((p) => p.id === b.dataset.id);
+    $$('#sheetBody .rp-item').forEach((x) => { x.disabled = true; });
+    b.classList.add('busy');
+    try {
+      const j = await api('replaceAssign', { team: AS.team, date: d.date, branch: br, from: from.id, to: to.id });
+      closeSheet();
+      toast(`Đã thay ${from.name} bằng ${to.name} (${BRUSH[br]} ${fmtDate(d.date)})${j.push && j.push.sent ? ' · đã báo người mới' : ''}`, 'ok');
+      await loadGrid(true);
+    } catch (e) { toast(e.message, 'err'); $$('#sheetBody .rp-item').forEach((x) => { x.disabled = false; }); b.classList.remove('busy'); }
+  }));
 }
 function updateSaveBtn() {
   const b = $('#asSave');
@@ -195,6 +264,8 @@ function updateSaveBtn() {
   const n = pendingCount();
   b.disabled = !n;
   b.textContent = n ? `Lưu (${n})` : 'Lưu';
+  const u = $('#asUndo');
+  if (u) u.disabled = !n;
 }
 
 async function saveGrid() {

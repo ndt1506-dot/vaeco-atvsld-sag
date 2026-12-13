@@ -58,10 +58,10 @@ Nên mở cả thư mục bằng **VS Code** (File → Open Folder).
 4. Vào **Triển khai → Quản lý các tùy chọn triển khai**, bấm ✏️, chọn **Phiên bản mới**, rồi bấm **Triển khai**. Link máy chủ giữ nguyên.
 5. Nếu bản mới có đổi lịch tự động: chọn hàm **installTriggers** rồi bấm **Chạy** một lần.
 
-**Lịch tự động của máy chủ** (quét đủ 8 đội: Đội 1, 2, 3, 4, 5, 6, SCCT, PVBD; PKT không quét; danh sách ở tab SETTINGS, dòng `scan_teams`):
-- 0:15 ngày 1 hằng tháng: đóng sổ tháng cũ, tạo hồ sơ tháng mới từ bảng chấm công các đội.
-- Thứ Hai 0:30 hằng tuần: quét lại bảng chấm công các đội, cập nhật hồ sơ tháng đang chạy.
-- 1:00 hằng ngày: chỉ đọc lại khi còn đội chưa sang tháng mới, đọc lỗi hoặc thiếu link, đủ 8 đội thì thôi.
+**Lịch tự động của máy chủ** (quét 9 đơn vị: Đội 1–6, SCCT, PVBD, PKT; danh sách ở tab SETTINGS, dòng `scan_teams`):
+- 0:15 ngày 1 hằng tháng: đóng sổ tháng cũ (lưu trữ), tạo sổ tháng mới trong thư mục Drive riêng của tháng (Thang/<năm>/Thang_MM-YYYY). Đội nào bảng chấm công chưa sang tháng mới thì tạm lấy danh sách người + tổ của tháng trước; cấp P1/P2/P3 giữ từ tháng trước.
+- 12:00 và 23:30 hằng ngày: quét lại bảng chấm công các đội, cập nhật sổ tháng app đang dùng. Người đã được phân công mà nay nghỉ → ô đỏ trong Phân công, P2 của đội nhận thông báo để chọn người thay.
+- Đầu mối P2: tab `DAU_MOI_P2` trong sổ hệ thống. Chỉ người trong danh sách là P2 (P1 giữ P1). Sửa danh sách xong chạy hàm **apDungDauMoiP2** (hoặc đợi lần quét kế tiếp).
 - Cần cập nhật ngay: trong app bấm **Đọc lại bảng chấm công** (Quản trị hoặc Phân công).
 
 Không đưa file `LINKBCC_ID.local.txt` lên GitHub. File này đã nằm trong `.gitignore`, và repo GitHub đang để công khai.

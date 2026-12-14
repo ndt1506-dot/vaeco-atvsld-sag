@@ -213,7 +213,7 @@ function findingBox(it, b, r, ro) {
     <textarea class="input fnote" data-it="${esc(it.item_id)}" data-b="${b}" rows="2" maxlength="2000" placeholder="Bắt buộc mô tả chi tiết FINDING…" ${ro ? 'disabled' : ''}>${esc(r.note || '')}</textarea>
     <div class="thumbs">${photos.map((p) => `<span class="th-wrap"><img class="thumb" ${p.data ? `src="${p.data}"` : `data-fid="${esc(p.file_id)}"`} alt="Ảnh finding ${p.slot}" data-view="${esc(it.item_id)}|${b}|${p.slot}">
       ${ro ? '' : `<button class="th-x" data-delph="${esc(it.item_id)}|${b}|${p.slot}" type="button" aria-label="Xóa ảnh ${p.slot}">✕</button>`}</span>`).join('')}
-      ${!ro && photos.length < 2 ? `<label class="btn danger-solid small addph">📷 + Ảnh<input type="file" accept="image/*" capture="environment" data-addph="${esc(it.item_id)}|${b}" hidden></label>` : ''}</div>
+      ${!ro && photos.length < maxFindingPhotos() ? `<label class="btn danger-solid small addph" title="Thêm 1 ảnh (${photos.length}/${maxFindingPhotos()})">📷 + Ảnh<input type="file" accept="image/*" capture="environment" data-addph="${esc(it.item_id)}|${b}" hidden></label>` : ''}</div>
   </div>`;
 }
 
@@ -324,9 +324,9 @@ async function addPhoto(inp) {
     const c = await compressPhoto(f);
     const r = DP.recs[itemId + '_' + b];
     const photos = (r.photos || []).slice();
-    const used = photos.map((p) => p.slot);
-    const slot = used.includes(1) ? 2 : 1;
-    photos.push({ slot, data: c.data, mime: c.mime, info: c.info });
+    if (photos.length >= maxFindingPhotos()) throw new Error(`Tối đa ${maxFindingPhotos()} ảnh cho 1 finding`);
+    // replace: ghi đè tệp trùng tên trên Drive (của ảnh đã xóa trước đó cùng số thứ tự)
+    photos.push({ slot: nextPhotoSlot(photos), data: c.data, mime: c.mime, info: c.info, replace: true });
     await saveRec(itemById(itemId), b, { photos });
     toast(`Đã nén ảnh ${c.info.orig_w}×${c.info.orig_h} (${c.info.orig_kb} KB) → ${c.info.kb} KB`, 'ok');
   } catch (e) { toast('Không xử lý được ảnh: ' + e.message, 'err'); }
@@ -385,7 +385,7 @@ async function refreshFromServer(ph) {
       if (loc && loc.sync !== 'synced') continue;
       if (loc && String(loc.updated_at || '') >= String(s.updated_at || '') && loc.status === s.status) continue;
       const f = fins[s.record_id];
-      const photos = f ? [1, 2].filter((n) => f['photo' + n + '_id']).map((n) => ({ slot: n, file_id: f['photo' + n + '_id'], info: parseInfo(f['photo' + n + '_info']) })) : [];
+      const photos = finPhotos(f);
       const r = Object.assign(loc || {}, { record_id: s.record_id, phieu_id: s.phieu_id, item_id: s.item_id, item_group: s.item_group, buoi: s.buoi || 'X', status: s.status,
         note: s.note || '', photos, found_at: f ? f.reported_at : '', created_at: s.created_at, updated_at: s.updated_at, sync: 'synced', local_by: S.user.vaeco_id });
       await DB.put('records', r);

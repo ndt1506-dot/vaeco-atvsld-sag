@@ -76,7 +76,8 @@ const MON = {
     'finding_id', 'vaeco_id', 'full_name', 'created_at', 'updated_at', 'synced_at'],
   PHAT_HIEN: ['finding_id', 'record_id', 'phieu_id', 'shift_date', 'team', 'branch', 'to', 'zone', 'buoi', 'item_id', 'item_group',
     'item_content', 'note', 'photo1_id', 'photo1_link', 'photo1_info', 'photo2_id', 'photo2_link', 'photo2_info',
-    'fix_status', 'fix_note', 'closed_at', 'closed_by', 'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at', 'source'],
+    'fix_status', 'fix_note', 'closed_at', 'closed_by', 'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at', 'source',
+    'photo_count', 'photos_json', 'photo_more_links'],
 };
 
 /* ============================ HTTP ============================ */
@@ -1224,12 +1225,20 @@ function phieuDetail_(b, me) {
 
 /* ============================ GHI KẾT QUẢ (đồng bộ từ máy) ============================ */
 
+/* Ảnh finding: không giới hạn 2 ảnh. Ảnh 1, 2 vẫn ghi vào cột photo1_/photo2_ như cũ (tương thích sổ cũ);
+   toàn bộ danh sách ảnh (kể cả ảnh 3, 4…) lưu ở cột photos_json, link Drive của ảnh 3 trở đi ở photo_more_links. */
+const PHOTO_MAX_PER_FINDING = 10;
 function photoCols_(f, photos, keepIfMissing) {
+  const list = (photos || []).filter((p) => p && p.file_id).sort((a, b) => Number(a.slot) - Number(b.slot)).slice(0, PHOTO_MAX_PER_FINDING);
+  if (!list.length && keepIfMissing) return;
   [1, 2].forEach((n) => {
-    const p = (photos || []).find((x) => Number(x.slot) === n);
-    if (p && p.file_id) { f['photo' + n + '_id'] = p.file_id; f['photo' + n + '_link'] = driveUrl_(p.file_id); f['photo' + n + '_info'] = JSON.stringify(p.info || {}); }
-    else if (!keepIfMissing) { f['photo' + n + '_id'] = ''; f['photo' + n + '_link'] = ''; f['photo' + n + '_info'] = ''; }
+    const p = list[n - 1];
+    if (p) { f['photo' + n + '_id'] = p.file_id; f['photo' + n + '_link'] = driveUrl_(p.file_id); f['photo' + n + '_info'] = JSON.stringify(p.info || {}); }
+    else { f['photo' + n + '_id'] = ''; f['photo' + n + '_link'] = ''; f['photo' + n + '_info'] = ''; }
   });
+  f.photo_count = list.length || '';
+  f.photos_json = list.length ? JSON.stringify(list.map((p) => ({ slot: Number(p.slot) || 0, file_id: String(p.file_id), info: p.info || {} }))) : '';
+  f.photo_more_links = list.slice(2).map((p) => driveUrl_(p.file_id)).join('\n');
 }
 function driveUrl_(id) { return 'https://drive.google.com/file/d/' + id + '/view'; }
 

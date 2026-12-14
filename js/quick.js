@@ -124,8 +124,9 @@ async function quickSave(ph, itemId, b, photo, note) {
   Object.assign(DP, { ph: cur, items, recs: R });
   const old = R[itemId + '_' + b] || {};
   const photos = (old.photos || []).slice();
-  if (photos.length >= 2) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ 2 ảnh – xóa bớt ảnh trong checklist`);
-  photos.push({ slot: photos.some((p) => p.slot === 1) ? 2 : 1, data: photo.data, mime: photo.mime, info: photo.info });
+  const max = maxFindingPhotos();
+  if (photos.length >= max) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ ${max} ảnh – xóa bớt ảnh trong checklist`);
+  photos.push({ slot: nextPhotoSlot(photos), data: photo.data, mime: photo.mime, info: photo.info, replace: true });
   const patch = { status: 'FINDING', photos };
   if (!old.found_at || old.status !== 'FINDING') patch.found_at = nowIso();
   if (note) patch.note = old.note && old.status === 'FINDING' && old.note !== note ? old.note + '\n' + note : note;
@@ -175,7 +176,7 @@ function quickListHtml(list) {
 function openQuickFinding(f) {
   const canMgr = isP1() || (S.user.role === 'P2' && S.user.team === f.team);
   const can = canMgr || f.reported_by === S.user.vaeco_id;
-  const photos = [1, 2].filter((n) => f['photo' + n + '_id']).map((n) => ({ slot: n, file_id: f['photo' + n + '_id'], info: parseInfo(f['photo' + n + '_info']) }));
+  const photos = finPhotos(f);
   openSheet({
     title: `Báo nhanh · ${f.item_group || f.item_id}`,
     meta: `${DOW[isoDow(f.shift_date)]} ${fmtDate(f.shift_date)} · ${teamName(f.team)}${f.zone ? ' · ' + zoneLabel(f.zone) : ''}`,

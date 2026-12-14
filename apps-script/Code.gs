@@ -87,7 +87,8 @@ const MON = {
     'finding_id', 'vaeco_id', 'full_name', 'created_at', 'updated_at', 'synced_at'],
   PHAT_HIEN: ['finding_id', 'record_id', 'phieu_id', 'shift_date', 'team', 'branch', 'to', 'zone', 'buoi', 'item_id', 'item_group',
     'item_content', 'note', 'photo1_id', 'photo1_link', 'photo1_info', 'photo2_id', 'photo2_link', 'photo2_info',
-    'fix_status', 'fix_note', 'closed_at', 'closed_by', 'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at', 'source'],
+    'fix_status', 'fix_note', 'closed_at', 'closed_by', 'reported_by', 'reported_name', 'reported_at', 'updated_by', 'updated_at', 'source',
+    'photo_count', 'photos_json', 'photo_more_links', 'fix_photos_json', 'fix_photo_links'],
 };
 
 /* ============================ HTTP ============================ */
@@ -1060,15 +1061,18 @@ function master_(b, me) {
 
 function board_(b, me) {
   const date = isYmd_(b.date) ? b.date : ymd_();
-  const monday = addDays_(date, 1 - isoDow_(date));
-  const sunday = addDays_(monday, 6);
+  // range = 'month': cả tháng chứa ngày đã chọn (lịch kéo ngang); mặc định: tuần Thứ 2 → Chủ nhật
+  const month = b.range === 'month';
+  const monday = month ? date.slice(0, 8) + '01' : addDays_(date, 1 - isoDow_(date));
+  const sunday = month ? date.slice(0, 8) + ('0' + daysIn_(date.slice(0, 7))).slice(-2) : addDays_(monday, 6);
+  const nDays = month ? daysIn_(date.slice(0, 7)) : 7;
   const teams = viewTeams_(me, b.team);
   const rows = asgBetween_(monday, sunday, teams);
   const ph = phieuMap_(monday, sunday);
   const quick = findingsBetween_(monday, sunday, teams).filter((f) => !f.phieu_id);
   const tlist = teamsCfg_().filter((t) => (t.sag || t.atvsld) && inTeams_(teams, t.code));
   const days = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < nDays; i++) {
     const d = addDays_(monday, i);
     days.push({ date: d, dow: isoDow_(d), duty: {} }); // v4: bỏ trực zone theo thứ – ai đi làm cũng phân công được
   }
@@ -1076,7 +1080,7 @@ function board_(b, me) {
   rows.forEach((a) => { const k = a.team + '|' + a.shift_date; (cells[k] = cells[k] || []).push(asgOut_(a, ph[a.asg_id])); });
   quick.forEach((f) => { const k = f.team + '|' + f.shift_date; (cells[k] = cells[k] || []).push(Object.assign({ quick: true }, f)); });
   Object.keys(cells).forEach((k) => cells[k].sort((x, y) => (x.quick ? 1 : 0) - (y.quick ? 1 : 0) || String(x.branch).localeCompare(String(y.branch)) || String(x.full_name || '').localeCompare(String(y.full_name || ''))));
-  return { ok: true, monday: monday, teams: tlist.map((t) => ({ code: t.code, name: t.name })), days: days, cells: cells };
+  return { ok: true, monday: monday, from: monday, to: sunday, range: month ? 'month' : 'week', teams: tlist.map((t) => ({ code: t.code, name: t.name })), days: days, cells: cells };
 }
 
 /* ============================ PHÂN CÔNG (lưới bảng chấm công) ============================ */
@@ -1289,12 +1293,20 @@ function phieuDetail_(b, me) {
 
 /* ============================ GHI KẾT QUẢ (đồng bộ từ máy) ============================ */
 
+/* Ảnh finding: không giới hạn 2 ảnh. Ảnh 1, 2 vẫn ghi vào cột photo1_/photo2_ như cũ (tương thích sổ cũ);
+   toàn bộ danh sách ảnh (kể cả ảnh 3, 4…) lưu ở cột photos_json, link Drive của ảnh 3 trở đi ở photo_more_links. */
+const PHOTO_MAX_PER_FINDING = 10;
 function photoCols_(f, photos, keepIfMissing) {
+  const list = (photos || []).filter((p) => p && p.file_id).sort((a, b) => Number(a.slot) - Number(b.slot)).slice(0, PHOTO_MAX_PER_FINDING);
+  if (!list.length && keepIfMissing) return;
   [1, 2].forEach((n) => {
-    const p = (photos || []).find((x) => Number(x.slot) === n);
-    if (p && p.file_id) { f['photo' + n + '_id'] = p.file_id; f['photo' + n + '_link'] = driveUrl_(p.file_id); f['photo' + n + '_info'] = JSON.stringify(p.info || {}); }
-    else if (!keepIfMissing) { f['photo' + n + '_id'] = ''; f['photo' + n + '_link'] = ''; f['photo' + n + '_info'] = ''; }
+    const p = list[n - 1];
+    if (p) { f['photo' + n + '_id'] = p.file_id; f['photo' + n + '_link'] = driveUrl_(p.file_id); f['photo' + n + '_info'] = JSON.stringify(p.info || {}); }
+    else { f['photo' + n + '_id'] = ''; f['photo' + n + '_link'] = ''; f['photo' + n + '_info'] = ''; }
   });
+  f.photo_count = list.length || '';
+  f.photos_json = list.length ? JSON.stringify(list.map((p) => ({ slot: Number(p.slot) || 0, file_id: String(p.file_id), info: p.info || {} }))) : '';
+  f.photo_more_links = list.slice(2).map((p) => driveUrl_(p.file_id)).join('\n');
 }
 function driveUrl_(id) { return 'https://drive.google.com/file/d/' + id + '/view'; }
 
@@ -1341,6 +1353,9 @@ function saveBatch_(b, me) {
       const ft = mtab_(ym, 'PHAT_HIEN', true);
       const fmap = {};
       ft.rows.forEach((f) => { fmap[f.finding_id] = f; });
+      const extra = {};   // FD_<record_id> → [FD_<record_id>_2, _3…]
+      Object.keys(fmap).forEach((k) => { const m = k.match(/^(FD_.+_[A-Z])_(\d+)$/); if (m) (extra[m[1]] = extra[m[1]] || []).push(k); });
+      const fmine = (id) => [id].concat(extra[id] || []);
       byMonth[ym].forEach((rec) => {
         const a = asg[rec.phieu_id];
         const st = rec.status === 'NIL' || rec.status === 'FINDING' ? rec.status : '';
@@ -1352,17 +1367,26 @@ function saveBatch_(b, me) {
         const vals = head.map((h) => (h ? sanitize_(o[h] === undefined ? '' : o[h]) : ''));
         if (pos[rec.record_id] > 0) sh.getRange(pos[rec.record_id], 1, 1, head.length).setValues([vals]);
         else if (!pos[rec.record_id]) { fresh.push(vals); pos[rec.record_id] = -1; }
-        let f = fmap[fid];
+        // Mỗi finding của mục là 1 dòng PHAT_HIEN: FD_<record_id> (finding 1), FD_<record_id>_2, _3…
+        const keep = {};
         if (st === 'FINDING') {
-          if (!f) { f = { finding_id: fid, reported_by: me.vaeco_id, reported_name: me.full_name, reported_at: rec.found_at || now_(), fix_status: 'OPEN', source: 'Checklist' }; ft.rows.push(f); fmap[fid] = f; }
-          if (f.fix_status === 'VOID') f.fix_status = 'OPEN';
-          Object.assign(f, { record_id: rec.record_id, phieu_id: rec.phieu_id, shift_date: a.shift_date, team: a.team, branch: a.branch, to: a.to, zone: a.zone,
-            buoi: rec.buoi || '', item_id: rec.item_id, item_group: rec.item_group || '', item_content: String(rec.item_content || '').slice(0, 500), note: o.note });
-          if (rec.photos) photoCols_(f, rec.photos, false);
-          f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
-        } else if (f && f.fix_status !== 'VOID' && f.fix_status !== 'CLOSED') {
-          f.fix_status = 'VOID'; f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+          recFindings_(rec).forEach((x) => {
+            const id = x.n === 1 ? fid : fid + '_' + x.n;
+            keep[id] = 1;
+            let f = fmap[id];
+            if (!f) { f = { finding_id: id, reported_by: me.vaeco_id, reported_name: me.full_name, reported_at: x.found_at || rec.found_at || now_(), fix_status: 'OPEN', source: 'Checklist' }; ft.rows.push(f); fmap[id] = f; }
+            if (f.fix_status === 'VOID') f.fix_status = 'OPEN';
+            Object.assign(f, { record_id: rec.record_id, phieu_id: rec.phieu_id, shift_date: a.shift_date, team: a.team, branch: a.branch, to: a.to, zone: a.zone,
+              buoi: rec.buoi || '', item_id: rec.item_id, item_group: rec.item_group || '', item_content: String(rec.item_content || '').slice(0, 500), note: x.note });
+            if (x.photos) photoCols_(f, x.photos, false);
+            f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+          });
         }
+        fmine(fid).forEach((id) => {
+          const f = fmap[id];
+          if (!f || keep[id] || f.fix_status === 'VOID' || f.fix_status === 'CLOSED') return;
+          f.fix_status = 'VOID'; f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+        });
         touched[rec.phieu_id] = 1;
         saved.push(rec.record_id);
       });
@@ -1399,6 +1423,17 @@ function saveBatch_(b, me) {
     Object.keys(P_).forEach((ym) => save_(P_[ym]));
     return { ok: true, saved: saved, rejected: rejected };
   } finally { lock.releaseLock(); }
+}
+/** Danh sách finding của 1 kết quả: rec.findings (app mới, nhiều finding / mục) hoặc 1 finding = rec.note + rec.photos (app cũ) */
+function recFindings_(rec) {
+  const all = rec.photos;
+  if (Array.isArray(rec.findings) && rec.findings.length) {
+    const seen = {};
+    return rec.findings.slice(0, 10).map((x) => ({ n: Math.max(1, Math.floor(Number(x.n) || 1)), note: String(x.note || '').slice(0, 2000), found_at: x.found_at || '' }))
+      .filter((x) => (seen[x.n] ? false : (seen[x.n] = true)))
+      .map((x) => Object.assign(x, { photos: all ? all.filter((p) => (Number(p.fn) || 1) === x.n) : undefined }));
+  }
+  return [{ n: 1, note: String(rec.note || '').slice(0, 2000), found_at: rec.found_at || '', photos: all }];
 }
 function recountPhieu_(r) {
   const ym = ymOf_(r.shift_date);
@@ -1498,6 +1533,38 @@ function findingDate_(fid) {
   if (qa) return { pid: '', date: qa[1] + '-' + qa[2] + '-' + qa[3] };
   return null;
 }
+/* Ảnh khắc phục: tải lên cùng thư mục ảnh finding (Anh_Finding/<tháng>/<đội>/<nhánh>), tên <finding_id>_KP_<n>.
+   b.fix_photos = [{ data (base64), mime, info }] thêm mới; b.fix_photo_remove = [file_id] bỏ khỏi danh sách (tệp vẫn giữ trên Drive). */
+const FIX_PHOTO_MAX = 10;
+function fixPhotos_(f, fid, ym, b, me) {
+  let list = [];
+  try { list = JSON.parse(f.fix_photos_json || '[]') || []; } catch (e) { list = []; }
+  const before = JSON.stringify(list);
+  if (Array.isArray(b.fix_photo_remove) && b.fix_photo_remove.length) {
+    const rm = b.fix_photo_remove.map(String);
+    list = list.filter((p) => rm.indexOf(String(p.file_id)) < 0);
+  }
+  const add = Array.isArray(b.fix_photos) ? b.fix_photos.slice(0, Math.max(0, FIX_PHOTO_MAX - list.length)) : [];
+  if (add.length) {
+    const team = String(f.team || '').replace(/[\\/:*?"<>|]/g, '') || 'Khac';
+    const folder = child_(child_(child_(child_(rootFolder_(), 'Anh_Finding'), ym), team), f.branch || 'Khac');
+    let slot = list.reduce((m, p) => Math.max(m, Number(p.slot) || 0), 0);
+    add.forEach((x) => {
+      const bytes = Utilities.base64Decode(String(x.data || '').replace(/^data:[^,]*,/, ''));
+      if (!bytes.length) return;
+      if (bytes.length > PHOTO_MAX_BYTES) throw new Error('Ảnh quá lớn (' + Math.round(bytes.length / 1024) + ' KB)');
+      const mime = /^image\/(jpeg|webp|png)$/.test(x.mime) ? x.mime : 'image/jpeg';
+      slot++;
+      const name = fid + '_KP_' + slot + '.' + mime.split('/')[1].replace('jpeg', 'jpg');
+      const file = folder.createFile(Utilities.newBlob(bytes, mime, name));
+      file.setDescription(JSON.stringify(Object.assign({ by: me.vaeco_id, at: now_(), kind: 'khac_phuc' }, x.info || {})).slice(0, 900));
+      list.push({ slot: slot, file_id: file.getId(), info: x.info || {} });
+    });
+  }
+  if (JSON.stringify(list) === before) return;
+  f.fix_photos_json = list.length ? JSON.stringify(list) : '';
+  f.fix_photo_links = list.map((p) => driveUrl_(p.file_id)).join('\n');
+}
 function updateFinding_(b, me) {
   const fid = String(b.finding_id || '');
   const fd = findingDate_(fid);
@@ -1513,6 +1580,7 @@ function updateFinding_(b, me) {
   if (st === 'OPEN') { f.closed_at = ''; f.closed_by = ''; }
   f.fix_status = st;
   if (b.fix_note !== undefined) f.fix_note = String(b.fix_note || '').slice(0, 1000);
+  fixPhotos_(f, fid, ym, b, me);
   f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
   save_(t);
   if (fd.pid) {

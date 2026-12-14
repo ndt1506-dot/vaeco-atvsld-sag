@@ -17,7 +17,7 @@
  * Cài lần đầu: chạy setupV3() từ trình soạn thảo.
  */
 
-const VERSION = '3.0.0';
+const VERSION = '4.0.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -93,6 +93,18 @@ const MON = {
 
 /* ============================ HTTP ============================ */
 
+/** đổi role P4_ATVSLD / P4_SAG → P3 trong kết quả trả cho app cũ */
+function legacyRoles_(o, d) {
+  d = d || 0;
+  if (!o || typeof o !== 'object' || d > 6) return o;
+  if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) o[i] = legacyRoles_(o[i], d + 1); return o; }
+  Object.keys(o).forEach((k) => {
+    const v = o[k];
+    if ((k === 'role' || k === 'home_role') && /^P4/.test(String(v))) o[k] = 'P3';
+    else if (v && typeof v === 'object') o[k] = legacyRoles_(v, d + 1);
+  });
+  return o;
+}
 function doGet(e) {
   const a = (e && e.parameter && e.parameter.action) || 'ping';
   if (a === 'ping') return json_({ ok: true, version: VERSION, time: now_() });
@@ -104,12 +116,14 @@ function doPost(e) {
   try {
     const a = body.action;
     if (a === 'ping') return json_({ ok: true, version: VERSION, time: now_() });
-    if (a === 'login') return json_(login_(body));
+    // app cũ (≤ 3.1.x, chưa gửi cv) chỉ biết P1/P2/P3 → hiện P4_* thành P3 để không mất menu
+    const out = (o) => json_(body.cv ? o : legacyRoles_(o));
+    if (a === 'login') return out(login_(body));
     const me = auth_(body, a === 'changePassword' || a === 'me');
     const R = ROUTES[a];
     if (!R) return json_({ ok: false, error: 'Lệnh không hỗ trợ: ' + a });
     if (R.roles && R.roles.indexOf(me.role) < 0) return json_({ ok: false, code: 'FORBIDDEN', error: 'Tài khoản ' + me.role + ' không có quyền thực hiện thao tác này' });
-    return json_(R.fn(body, me));
+    return out(R.fn(body, me));
   } catch (err) {
     const msg = String(err && err.message || err);
     const code = /^AUTH:/.test(msg) ? 'AUTH' : /^MUST_CHANGE/.test(msg) ? 'MUST_CHANGE' : /^FORBIDDEN:/.test(msg) ? 'FORBIDDEN' : '';

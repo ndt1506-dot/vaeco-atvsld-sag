@@ -731,14 +731,20 @@ select.input.err { border-color: var(--fail); box-shadow: 0 0 0 3px rgba(200, 55
 .mx-corner { z-index: 3 !important; }
 .mx-team-h { padding: 10px 10px; font-size: 14px; color: var(--brand-3); text-align: left; font-weight: 800; }
 .mx td { padding: 6px; height: 64px; }
-.mx td.today { background: #FFFCF2; }
+.mx td.today { background: #FFF6D9; box-shadow: inset 2px 0 0 var(--gold), inset -2px 0 0 var(--gold); }
+.mx thead th.today { box-shadow: inset 0 -4px 0 var(--gold), inset 2px 0 0 var(--gold), inset -2px 0 0 var(--gold); }
+.mx thead th.today b, .mx thead th.today span { color: #7A5300; }
+.mx-today { display: inline-block; margin-top: 2px; font-style: normal; font-size: 10.5px; font-weight: 800; color: #fff; background: var(--gold); border-radius: 999px; padding: 0 7px; }
+/* Cả tháng: mỗi ngày một cột rộng cố định, kéo ngang; cột Đội cố định bên trái */
+.mx.mx-month { width: calc(112px + var(--mx-days) * 150px); min-width: 0; }
+.mx-wrap { scroll-behavior: auto; -webkit-overflow-scrolling: touch; }
 .mx td .pcard { padding: 6px 8px; margin-bottom: 6px; border-left-width: 5px; border-radius: 8px; }
 .mx td .pcard:last-child { margin-bottom: 0; }
 .mx td .pc-name { font-size: 13px; }
 .mx td .pc-state { font-size: 11.5px; }
 .mx td .pc-top { gap: 4px; }
 .mx-duty { font-size: 10.5px; font-weight: 700; color: var(--brand); background: var(--brand-soft); border-radius: 6px; padding: 1px 6px; display: inline-block; margin-bottom: 5px; }
-@media (max-width: 700px) { .mx { min-width: 860px; } .mx-corner, .mx-team-h { width: 76px; } .mx-team-h { font-size: 12.5px; padding: 8px 6px; } }
+@media (max-width: 700px) { .mx { min-width: 860px; } .mx-corner, .mx-team-h { width: 76px; } .mx-team-h { font-size: 12.5px; padding: 8px 6px; } .mx.mx-month { width: calc(76px + var(--mx-days) * 128px); min-width: 0; } }
 
 /* ================= v3: PHÂN CÔNG – lưới bảng chấm công ================= */
 .ag-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }

@@ -1008,15 +1008,18 @@ function master_(b, me) {
 
 function board_(b, me) {
   const date = isYmd_(b.date) ? b.date : ymd_();
-  const monday = addDays_(date, 1 - isoDow_(date));
-  const sunday = addDays_(monday, 6);
+  // range = 'month': cả tháng chứa ngày đã chọn (lịch kéo ngang); mặc định: tuần Thứ 2 → Chủ nhật
+  const month = b.range === 'month';
+  const monday = month ? date.slice(0, 8) + '01' : addDays_(date, 1 - isoDow_(date));
+  const sunday = month ? date.slice(0, 8) + ('0' + daysIn_(date.slice(0, 7))).slice(-2) : addDays_(monday, 6);
+  const nDays = month ? daysIn_(date.slice(0, 7)) : 7;
   const teams = viewTeams_(me, b.team);
   const rows = asgBetween_(monday, sunday, teams);
   const ph = phieuMap_(monday, sunday);
   const quick = findingsBetween_(monday, sunday, teams).filter((f) => !f.phieu_id);
   const tlist = teamsCfg_().filter((t) => (t.sag || t.atvsld) && inTeams_(teams, t.code));
   const days = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < nDays; i++) {
     const d = addDays_(monday, i);
     days.push({ date: d, dow: isoDow_(d), duty: tlist.reduce((o, t) => { o[t.code] = dutyLabel_(t.to_rule, dutyTo_(t.to_rule, d)); return o; }, {}) });
   }
@@ -1024,7 +1027,7 @@ function board_(b, me) {
   rows.forEach((a) => { const k = a.team + '|' + a.shift_date; (cells[k] = cells[k] || []).push(asgOut_(a, ph[a.asg_id])); });
   quick.forEach((f) => { const k = f.team + '|' + f.shift_date; (cells[k] = cells[k] || []).push(Object.assign({ quick: true }, f)); });
   Object.keys(cells).forEach((k) => cells[k].sort((x, y) => (x.quick ? 1 : 0) - (y.quick ? 1 : 0) || String(x.branch).localeCompare(String(y.branch)) || String(x.full_name || '').localeCompare(String(y.full_name || ''))));
-  return { ok: true, monday: monday, teams: tlist.map((t) => ({ code: t.code, name: t.name })), days: days, cells: cells };
+  return { ok: true, monday: monday, from: monday, to: sunday, range: month ? 'month' : 'week', teams: tlist.map((t) => ({ code: t.code, name: t.name })), days: days, cells: cells };
 }
 
 /* ============================ PHÂN CÔNG (lưới bảng chấm công) ============================ */

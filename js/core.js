@@ -155,7 +155,7 @@ async function api(action, payload = {}) {
   try {
     r = await fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow',
-      body: JSON.stringify({ ...payload, action, token: S.token || '' }),
+      body: JSON.stringify({ ...payload, action, token: S.token || '', cv: APP_VERSION }),
     });
   } catch (e) { throw new ApiError('Không kết nối được máy chủ', 'NETWORK'); }
   if (!r.ok) throw new ApiError('Máy chủ lỗi HTTP ' + r.status, 'HTTP');

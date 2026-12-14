@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '4.0.0-preview';
+const APP_VERSION = '4.0.1';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLES = ['P1', 'P2', 'P3', 'P4_ATVSLD', 'P4_SAG'];
 const ROLE_SHORT = { P1: 'P1', P2: 'P2', P3: 'P3', P4_ATVSLD: 'P4 · ATVSLĐ', P4_SAG: 'P4 · SAG' };

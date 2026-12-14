@@ -11,6 +11,8 @@ const AS = { month: null, team: null, g: null, brush: null, ops: {}, q: '', to: 
 function toRank(rule, to) { const k = toKeyOf(rule, to); if (!k) return 1000; return rule === 'zone' ? ['128', '34', '567', 'AVI'].indexOf(k) : Number(k); }
 const toText = (rule, k) => (k === '_' ? 'Khác' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k);
 const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ', DEL: 'Xóa' };
+/** P2 xếp theo chức vụ: Đội trưởng → Đội phó → Foreman → PPC → Zone manager → khác */
+function cvRank(cv) { const t = fold(cv); return /doi truong/.test(t) ? 0 : /doi pho/.test(t) ? 1 : /foreman/.test(t) ? 2 : /ppc/.test(t) ? 3 : /zone/.test(t) ? 4 : 5; }
 const LIST_LABEL = { ALL: 'Tất cả', SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ICON = {
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -186,7 +188,9 @@ function drawGrid() {
   const inList = (p) => AS.list === 'ALL' || (canTake(p.role, AS.list) && p.role !== 'P1' && p.role !== 'P2');
   const people = g.people.filter((p) => inList(p) && (!AS.line || p.line === AS.line) && (!q || fold(p.name + ' ' + p.id).includes(q))
       && (!AS.to || (AS.to === '_' ? !toKeyOf(rule, p.to) : toKeyOf(rule, p.to) === AS.to)))
-    .sort(personCmp((p) => ({ role: p.role || 'P4_SAG', team: g.team, to: p.to, name: p.name })));
+    .sort((x, y) => { const rx = x.role || 'P4_SAG', ry = y.role || 'P4_SAG';
+      return (ROLE_ORDER[rx] ?? 4) - (ROLE_ORDER[ry] ?? 4) || (rx === 'P2' && ry === 'P2' ? cvRank(x.chuc_vu) - cvRank(y.chuc_vu) : 0)
+        || personCmp((p) => ({ role: p.role || 'P4_SAG', team: g.team, to: p.to, name: p.name }))(x, y); });
   const today = g.today;
   const head = g.days.map((d) => `<th class="d ${d.dow >= 6 ? 'wkend' : ''} ${d.date === today ? 'today' : ''}" title="${DOW[d.dow]} ${fmtDate(d.date)}"><b>${DOW_S[d.dow]}</b><span>${d.date.slice(8)}</span></th>`).join('');
   const ncol = 6 + g.days.length;

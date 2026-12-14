@@ -1299,7 +1299,7 @@ textarea, select, input { font-family: inherit; }
 .nm-box.r-P1, .nm-box.r-P2 { color: var(--ink-2); }
 .cv-mini, .ln-mini { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: #EEF3F6; color: #4B5A63; font-weight: 600; margin-left: 2px; }
 .ln-mini { background: #E9F1FB; color: #1765B5; }
-.ag tr.r-P1 td.c, .ag tr.r-P2 td.c { color: #B4BCC1; }
+.ag tr.g-QL td.c { color: #B4BCC1; }
 
 @media (max-width: 700px) {
   .ag-bar { position: static; border-radius: 16px; }
@@ -1328,4 +1328,17 @@ textarea, select, input { font-family: inherit; }
   .ag-right .brush { min-width: 0; padding: 0 12px; min-height: 40px; font-size: 14px; }
   .ag-right .ib { width: 40px; height: 40px; border-radius: 12px; }
   .ag-right .ib-sep { display: none; }
+}
+/* v4.0.2: 3 nhóm, tên + chức vụ hiện đủ */
+.grp-pill.r-QL { background: var(--brand); color: #fff; }
+.grp-pill.r-ATV { background: #3E4A52; color: #fff; }
+.grp-pill.r-SAG { background: var(--sag-bg); color: #1E7A2C; }
+.ag .s.nm { width: 250px; min-width: 250px; max-width: 250px; white-space: normal; overflow: visible; text-overflow: clip; padding-top: 5px; padding-bottom: 5px; }
+.ag .s.to { left: 358px; }
+.ag .s.nm .cv-mini { display: block; width: max-content; max-width: 236px; margin: 3px 0 0; white-space: normal; line-height: 1.3; }
+.nm-box.r-P2, .nm-box.r-P1 { color: var(--ink); }
+@media (max-width: 700px) {
+  .ag .s.nm { left: 30px; width: 160px; min-width: 160px; max-width: 160px; }
+  .ag .s.to { left: 190px; }
+  .ag .s.nm .cv-mini { max-width: 148px; }
 }

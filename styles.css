@@ -160,6 +160,7 @@ p { margin: 0 0 8px; }
 .btn.ghost.danger { color: var(--fail); }
 .btn.danger-solid { background: var(--fail); color: #fff; }
 .btn.ok-solid { background: var(--pass); color: #fff; }
+.btn.ok-outline { border-color: var(--pass); color: var(--pass); background: #fff; }
 .btn.danger-outline { border-color: var(--fail); color: var(--fail); background: #fff; }
 .btn:disabled { opacity: .45; }
 .btn.busy, .exp-btn.busy { opacity: .6; pointer-events: none; }
@@ -614,6 +615,8 @@ em.hl { font-style: normal; color: var(--fail); font-weight: 700; }
 .ff-note { margin: 0; white-space: pre-wrap; font-size: 14px; }
 .ffix .fx-note { border-color: #B9DCC3; }
 .ffix .btn, .ffix .link { justify-self: start; }
+.ffix .thumbs { margin: 0; }
+.th-wrap.pend .thumb { outline: 2px dashed var(--pass); outline-offset: 1px; opacity: .85; }
 @media (min-width: 900px) {
   .ckt-head, .ckt-row { display: grid; align-items: stretch; gap: 0; padding: 0; }
   .is-sag .ckt-head, .is-sag .ckt-row { grid-template-columns: 50px 150px minmax(240px, 2.2fr) minmax(170px, 1.2fr) 150px 150px; }

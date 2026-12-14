@@ -1,4 +1,4 @@
-/* THÔNG TIN CHUNG: ma trận đội × cả tháng (kéo ngang; tự cuộn để hôm qua là cột đầu, hôm nay cột thứ 2) – thẻ phiếu và finding báo nhanh */
+/* THÔNG TIN CHUNG: ma trận đội × 7 ngày (Thứ 2 → Chủ nhật) – thẻ phiếu và finding báo nhanh */
 'use strict';
 
 const INFO = { date: null, team: null, data: null };
@@ -11,9 +11,9 @@ RENDER.info = async function () {
     <div id="pushBanner"></div>
     <div class="mx-bar">
       <div class="mx-nav">
-        <button class="btn ghost small" id="mxPrev" type="button" aria-label="Tháng trước">‹</button>
-        <button class="btn ghost small" id="mxNow" type="button">Hôm nay</button>
-        <button class="btn ghost small" id="mxNext" type="button" aria-label="Tháng sau">›</button>
+        <button class="btn ghost small" id="mxPrev" type="button" aria-label="Tuần trước">‹</button>
+        <button class="btn ghost small" id="mxNow" type="button">Tuần này</button>
+        <button class="btn ghost small" id="mxNext" type="button" aria-label="Tuần sau">›</button>
         <input class="input mx-date" type="date" id="infoDate" value="${INFO.date}" aria-label="Chọn ngày">
         <span class="mx-range" id="mxRange"></span>
       </div>
@@ -27,9 +27,8 @@ RENDER.info = async function () {
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
-  const shiftMonth = (k) => { const [y, m] = INFO.date.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); return ymd(d); };
-  $('#mxPrev').addEventListener('click', () => setDate(shiftMonth(-1)));
-  $('#mxNext').addEventListener('click', () => setDate(shiftMonth(1)));
+  $('#mxPrev').addEventListener('click', () => setDate(addDays(INFO.date, -7)));
+  $('#mxNext').addEventListener('click', () => setDate(addDays(INFO.date, 7)));
   $('#mxNow').addEventListener('click', () => setDate(ymd()));
   if (isP1()) $('#infoTeam').addEventListener('change', (e) => { INFO.team = e.target.value; loadBoard(); });
   $('#infoReload').addEventListener('click', () => loadBoard(true));
@@ -40,62 +39,26 @@ RENDER.info = async function () {
 async function loadBoard(fresh) {
   const box = $('#infoBoard');
   if (!box) return;
-  try { await cached('board', { date: INFO.date, team: INFO.team, range: 'month' }, boardMonth, { slot: 'infoBoard', box: '#infoBoard', fresh: fresh === true }); } catch (e) {
+  try { await cached('board', { date: INFO.date, team: INFO.team }, drawBoard, { slot: 'infoBoard', box: '#infoBoard', fresh: fresh === true }); } catch (e) {
     if ($('#infoBoard')) $('#infoBoard').innerHTML = `<div class="empty"><b>${e.kind === 'OFFLINE' ? 'Đang offline' : 'Không tải được'}</b><p class="muted small">${esc(e.message)}</p></div>`;
   }
-}
-/** Máy chủ cũ (chưa triển khai lại Apps Script) chỉ trả 1 tuần: vẽ ngay cả tháng (ô trống),
- *  rồi tải thêm các tuần còn lại của tháng và ghép vào. */
-function boardMonth(j) {
-  if (!j || j.range === 'month') return drawBoard(j);
-  const tok = (INFO.tok = (INFO.tok || 0) + 1);
-  const date = INFO.date, team = INFO.team;
-  const first = date.slice(0, 8) + '01';
-  const [y, m] = date.split('-').map(Number);
-  const n = new Date(y, m, 0).getDate();
-  const all = Array.from({ length: n }, (_, i) => addDays(first, i));
-  const merged = { ok: true, monday: first, from: first, to: all[n - 1], range: 'month', teams: j.teams || [], cells: {}, days: [] };
-  const byDate = {};
-  const add = (w) => {
-    (w.days || []).forEach((d) => { if (d.date.slice(0, 7) === first.slice(0, 7)) byDate[d.date] = d; });
-    Object.entries(w.cells || {}).forEach(([k, v]) => { if (k.split('|')[1].slice(0, 7) === first.slice(0, 7)) merged.cells[k] = v; });
-    if (!merged.teams.length && w.teams) merged.teams = w.teams;
-  };
-  const draw = () => { merged.days = all.map((d) => byDate[d] || { date: d, dow: isoDow(d), duty: {} }); drawBoard(merged); };
-  add(j); draw();
-  const mondays = [];
-  for (let d = addDays(first, 1 - isoDow(first)); d <= all[n - 1]; d = addDays(d, 7)) {
-    const wk = Array.from({ length: 7 }, (_, i) => addDays(d, i)).filter((x) => x.slice(0, 7) === first.slice(0, 7));
-    if (!wk.some((x) => byDate[x])) mondays.push(d);
-  }
-  if (!mondays.length) return;
-  Promise.all(mondays.map((d) => api('board', { date: d, team }).catch(() => null))).then((ws) => {
-    if (tok !== INFO.tok || INFO.date !== date || INFO.team !== team) return;
-    ws.forEach((w) => w && add(w)); draw();
-  });
 }
 function drawBoard(j) {
   const box = $('#infoBoard');
   if (!box) return;
   INFO.data = j;
   const today = ymd();
-  const yday = addDays(today, -1);
-  const last = j.days.length ? j.days[j.days.length - 1].date : addDays(j.monday, 6);
   const rng = $('#mxRange');
-  if (rng) rng.textContent = j.days.length > 7 ? `Tháng ${j.monday.slice(5, 7)}/${j.monday.slice(0, 4)}` : `${fmtDate(j.monday)} – ${fmtDate(last)}`;
-  const cls = (d) => `${d.date === today ? 'today' : ''} ${d.date === yday ? 'yday' : ''} ${d.dow >= 6 ? 'wkend' : ''}`;
-  const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span>${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}</th>`).join('');
+  if (rng) rng.textContent = `${fmtDate(j.monday)} – ${fmtDate(addDays(j.monday, 6))}`;
+  const head = j.days.map((d) => `<th class="${d.date === today ? 'today' : ''} ${d.dow >= 6 ? 'wkend' : ''}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span></th>`).join('');
   const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row">${esc(t.name)}</th>${j.days.map((d) => {
     const cards = j.cells[t.code + '|' + d.date] || [];
     const duty = d.duty[t.code];
-    return `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.map((c) => (c.quick ? quickCard(c) : boardCard(c))).join('')}</td>`;
+    return `<td class="${d.date === today ? 'today' : ''}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.map((c) => (c.quick ? quickCard(c) : boardCard(c))).join('')}</td>`;
   }).join('')}</tr>`).join('');
-  box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
-  const w = $('.mx-wrap', box);
-  const target = $(`.mx th[data-d="${yday}"]`, box) || $('.mx th.today', box) || $(`.mx th[data-d="${INFO.date}"]`, box);
-  const corner = $('.mx-corner', box);
-  if (w && target) w.scrollLeft = Math.max(0, target.offsetLeft - (corner ? corner.offsetWidth : 0));
+  box.innerHTML = `<div class="mx-wrap"><table class="mx"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const tcol = $('.mx th.today', box);
+  if (tcol && window.innerWidth < 900) { const w = $('.mx-wrap', box); const c = $('.mx-corner', box); w.scrollLeft = Math.max(0, tcol.offsetLeft - (c ? c.offsetWidth : 80)); }
   bindBoardCards(box, Object.values(j.cells).flat().filter((c) => c.quick));
 }
 
@@ -133,7 +96,7 @@ function drawPhieuSheet(pid, j) {
   const extraIds = uniq((j.records || []).map((r) => r.item_id)).filter((id) => !items.some((i) => i.item_id === id));
   const allItems = items.concat(extraIds.map((id) => { const r = j.records.find((x) => x.item_id === id); return { item_id: id, stt: '', group: r.item_group, content: '', section: 'daily' }; }));
   const isMine = S.user.vaeco_id === a.vaeco_id;
-  const canMgr = isP1() || (S.user.role === 'P2' && S.user.team === a.team);
+  const canMgr = isP1() || (S.user.role === 'P2' && myTeams().includes(a.team));
   const cell = (it, b) => {
     const r = R[it.item_id + '_' + b];
     const s = r ? r.status : '';
@@ -141,7 +104,7 @@ function drawPhieuSheet(pid, j) {
   };
   const finHtml = (j.findings || []).map((f) => {
     const can = canMgr || f.reported_by === S.user.vaeco_id;
-    const photos = finPhotos(f);
+    const photos = [1, 2].filter((n) => f['photo' + n + '_id']).map((n) => ({ slot: n, file_id: f['photo' + n + '_id'], info: parseInfo(f['photo' + n + '_info']) }));
     return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}" data-fid="${esc(f.finding_id)}">
       <div class="fc-h"><b>${esc(f.item_group || f.item_id)}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${f.buoi === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
         <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span>
@@ -149,7 +112,6 @@ function drawPhieuSheet(pid, j) {
       <p>${esc(f.note || '(không mô tả)')}</p>
       ${photos.length ? `<div class="thumbs">${photos.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh finding">`).join('')}</div>` : ''}
       ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)} · ${esc(userName(f.closed_by))}` : ''}</p>` : ''}
-      ${(() => { const fp = parseFixPhotos(f.fix_photos_json); return fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div><div class="thumbs">${fp.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh khắc phục">`).join('')}</div>` : ''; })()}
       ${can ? `<div class="row-btns">${f.fix_status === 'CLOSED' ? '<button class="btn ghost small" data-fx="OPEN" type="button">Mở lại finding</button>'
         : '<input class="input fx-note" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)"><button class="btn primary small" data-fx="CLOSED" type="button">Đã khắc phục</button>'}</div>` : ''}
     </div>`;

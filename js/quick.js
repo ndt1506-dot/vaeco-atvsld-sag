@@ -123,16 +123,12 @@ async function quickSave(ph, itemId, b, photo, note) {
   (await DB.byIndex('records', 'phieu', cur.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
   Object.assign(DP, { ph: cur, items, recs: R });
   const old = R[itemId + '_' + b] || {};
-  // mỗi lần chụp nhanh = 1 finding mới (ô riêng) trong mục đó
-  let list = old.status === 'FINDING' ? recFindings(old) : [];
-  if (list.length === 1 && !String(list[0].note || '').trim() && !list[0].photos.length) list = []; // ô finding đang trống → dùng luôn
-  if (list.length >= MAX_FINDINGS_PER_ITEM) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ ${MAX_FINDINGS_PER_ITEM} finding – xóa bớt trong checklist`);
-  const n = list.reduce((m, x) => Math.max(m, x.n), 0) + 1;
-  const now = nowIso();
-  list.push({ n, note: note || '', found_at: now });
-  const photos = (old.status === 'FINDING' ? old.photos || [] : []).slice();
-  photos.push({ slot: nextPhotoSlot(photos), fn: n, data: photo.data, mime: photo.mime, info: photo.info, replace: true });
-  const patch = Object.assign({ status: 'FINDING', photos }, findingsPatch(list));
+  const photos = (old.photos || []).slice();
+  if (photos.length >= 2) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ 2 ảnh – xóa bớt ảnh trong checklist`);
+  photos.push({ slot: photos.some((p) => p.slot === 1) ? 2 : 1, data: photo.data, mime: photo.mime, info: photo.info });
+  const patch = { status: 'FINDING', photos };
+  if (!old.found_at || old.status !== 'FINDING') patch.found_at = nowIso();
+  if (note) patch.note = old.note && old.status === 'FINDING' && old.note !== note ? old.note + '\n' + note : note;
   await saveRec(it, b, patch);
   return it;
 }
@@ -177,9 +173,9 @@ function quickListHtml(list) {
 
 /** Chi tiết 1 finding báo nhanh (từ Thông tin chung / Thống kê) */
 function openQuickFinding(f) {
-  const canMgr = isP1() || (S.user.role === 'P2' && S.user.team === f.team);
+  const canMgr = isP1() || (S.user.role === 'P2' && myTeams().includes(f.team));
   const can = canMgr || f.reported_by === S.user.vaeco_id;
-  const photos = finPhotos(f);
+  const photos = [1, 2].filter((n) => f['photo' + n + '_id']).map((n) => ({ slot: n, file_id: f['photo' + n + '_id'], info: parseInfo(f['photo' + n + '_info']) }));
   openSheet({
     title: `Báo nhanh · ${f.item_group || f.item_id}`,
     meta: `${DOW[isoDow(f.shift_date)]} ${fmtDate(f.shift_date)} · ${teamName(f.team)}${f.zone ? ' · ' + zoneLabel(f.zone) : ''}`,

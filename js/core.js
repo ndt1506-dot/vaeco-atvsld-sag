@@ -657,7 +657,8 @@ async function syncNow(manual) {
     for (let i = 0; i < Math.max(recs.length, 1); i += 80) chunks.push(recs.slice(i, i + 80));
     const stripRec = (r) => ({ record_id: r.record_id, phieu_id: r.phieu_id, item_id: r.item_id, item_group: r.item_group, item_content: r.item_content, buoi: r.buoi,
       status: r.status || '', note: r.note || '', found_at: r.found_at || '', created_at: r.created_at, updated_at: r.updated_at,
-      photos: (r.photos || []).map((p) => ({ slot: p.slot, file_id: p.file_id || '', info: p.info || {} })) });
+      findings: Array.isArray(r.findings) ? r.findings.map((f) => ({ n: f.n, note: f.note || '', found_at: f.found_at || '' })) : undefined,
+      photos: (r.photos || []).map((p) => ({ slot: p.slot, fn: Number(p.fn) || 1, file_id: p.file_id || '', info: p.info || {} })) });
     for (let ci = 0; ci < chunks.length; ci++) {
       const records = chunks[ci];
       // phiếu chỉ gửi ở lô cuối, sau khi kết quả đã lên (để "đã nộp" không chặn kết quả của chính lần nộp)

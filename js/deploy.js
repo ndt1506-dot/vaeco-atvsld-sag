@@ -5,6 +5,25 @@
 const DP = { phieus: [], recs: {}, mon: { date: null, team: null } };
 const rid = (pid, item, b) => `${pid}_${item}_${b}`;
 const sessionsOf = (it) => (it.branch === 'SAG' ? ['S', 'C'] : ['X']);
+const MAX_FINDINGS_PER_ITEM = 10;
+
+/* Một mục (một buổi) có thể có nhiều FINDING, mỗi finding một ô riêng: mô tả + ảnh.
+ * r.findings = [{ n, note, found_at }], ảnh vẫn nằm chung trong r.photos (slot không trùng trong cả mục), p.fn = số finding.
+ * Dữ liệu cũ (chưa có r.findings) được coi là 1 finding: r.note + r.photos. */
+function recFindings(r) {
+  if (!r) return [];
+  const list = Array.isArray(r.findings) && r.findings.length ? r.findings : [{ n: 1, note: r.note || '', found_at: r.found_at || '' }];
+  return list.map((x) => ({ n: Number(x.n) || 1, note: x.note || '', found_at: x.found_at || '', photos: (r.photos || []).filter((p) => (Number(p.fn) || 1) === (Number(x.n) || 1)) }));
+}
+/** Ghi chú gộp của cả mục (cột Ghi chú của KET_QUA, báo cáo cũ) */
+function joinFindingNotes(list) {
+  if (list.length <= 1) return list.length ? list[0].note || '' : '';
+  return list.map((x, i) => `${i + 1}) ${String(x.note || '').trim()}`).join('\n');
+}
+function findingsPatch(list) {
+  const findings = list.map((x) => ({ n: x.n, note: x.note || '', found_at: x.found_at || '' }));
+  return { findings, note: joinFindingNotes(findings), found_at: (findings[0] || {}).found_at || '' };
+}
 
 async function myPhieus() {
   const all = (await DB.all('phieus')).filter((p) => p.asg && S.user && p.asg.vaeco_id === S.user.vaeco_id);
@@ -207,14 +226,34 @@ function rowHtml(it, R, ro) {
   </div>`;
 }
 function findingBox(it, b, r, ro) {
-  const photos = r.photos || [];
+  const key = `${esc(it.item_id)}|${b}`;
+  const list = recFindings(r);
+  const many = list.length > 1;
   return `<div class="fbox" data-fb="${b}">
-    <div class="fb-h"><b>FINDING${b !== 'X' ? ' · ' + BUOI[b] : ''}</b>${r.found_at ? `<span class="muted small">${fmtTime(r.found_at)}</span>` : ''}</div>
-    <textarea class="input fnote" data-it="${esc(it.item_id)}" data-b="${b}" rows="2" maxlength="2000" placeholder="Bắt buộc mô tả chi tiết FINDING…" ${ro ? 'disabled' : ''}>${esc(r.note || '')}</textarea>
-    <div class="thumbs">${photos.map((p) => `<span class="th-wrap"><img class="thumb" ${p.data ? `src="${p.data}"` : `data-fid="${esc(p.file_id)}"`} alt="Ảnh finding ${p.slot}" data-view="${esc(it.item_id)}|${b}|${p.slot}">
-      ${ro ? '' : `<button class="th-x" data-delph="${esc(it.item_id)}|${b}|${p.slot}" type="button" aria-label="Xóa ảnh ${p.slot}">✕</button>`}</span>`).join('')}
-      ${!ro && photos.length < maxFindingPhotos() ? `<label class="btn danger-solid small addph" title="Thêm 1 ảnh (${photos.length}/${maxFindingPhotos()})">📷 + Ảnh<input type="file" accept="image/*" capture="environment" data-addph="${esc(it.item_id)}|${b}" hidden></label>` : ''}</div>
+    <div class="fb-h"><b>FINDING${b !== 'X' ? ' · ' + BUOI[b] : ''}${many ? ` (${list.length})` : ''}</b></div>
+    ${list.map((f, i) => `<div class="fentry" data-fn="${f.n}">
+      <div class="fe-h"><b>Finding ${i + 1}</b>${f.found_at ? `<span class="muted small">${fmtTime(f.found_at)}</span>` : ''}
+        ${!ro && many ? `<button class="link danger small fe-del" data-delf="${key}|${f.n}" type="button">Xóa finding</button>` : ''}</div>
+      <textarea class="input fnote" data-it="${esc(it.item_id)}" data-b="${b}" data-n="${f.n}" rows="2" maxlength="2000" placeholder="Bắt buộc mô tả chi tiết FINDING…" ${ro ? 'disabled' : ''}>${esc(f.note)}</textarea>
+      <div class="thumbs">${f.photos.map((p) => `<span class="th-wrap"><img class="thumb" ${p.data ? `src="${p.data}"` : `data-fid="${esc(p.file_id)}"`} alt="Ảnh finding ${i + 1}" data-view="${key}|${p.slot}">
+        ${ro ? '' : `<button class="th-x" data-delph="${key}|${p.slot}" type="button" aria-label="Xóa ảnh">✕</button>`}</span>`).join('')}
+        ${!ro && f.photos.length < maxFindingPhotos() ? `<label class="btn danger-solid small addph" title="Thêm 1 ảnh cho finding ${i + 1}">📷 + Ảnh<input type="file" accept="image/*" capture="environment" data-addph="${key}|${f.n}" hidden></label>` : ''}</div>
+    </div>`).join('')}
+    ${!ro && list.length < MAX_FINDINGS_PER_ITEM ? `<button class="btn danger-outline small addf" data-addf="${key}" type="button">＋ Thêm finding</button>` : ''}
   </div>`;
+}
+
+/** Gắn sự kiện cho phần FINDING (dùng chung cho cả bảng và khi vẽ lại 1 dòng) */
+function bindFindingUI(root) {
+  $$('.fnote', root).forEach((ta) => {
+    let t;
+    ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => saveNote(ta.dataset.it, ta.dataset.b, ta.dataset.n, ta.value), 400); });
+    ta.addEventListener('blur', () => { clearTimeout(t); saveNote(ta.dataset.it, ta.dataset.b, ta.dataset.n, ta.value); });
+  });
+  $$('input[data-addph]', root).forEach((inp) => inp.addEventListener('change', () => addPhoto(inp)));
+  $$('[data-delph]', root).forEach((b) => b.addEventListener('click', () => delPhoto(b.dataset.delph)));
+  $$('[data-addf]', root).forEach((b) => b.addEventListener('click', () => addFinding(b.dataset.addf)));
+  $$('[data-delf]', root).forEach((b) => b.addEventListener('click', () => delFinding(b.dataset.delf)));
 }
 
 function bindChecklist(ro) {
@@ -232,13 +271,7 @@ function bindChecklist(ro) {
   }));
   if (ro) return;
   $$('.tb[data-st]', v).forEach((btn) => btn.addEventListener('click', () => setTick(btn.dataset.it, btn.dataset.b, btn.dataset.st)));
-  $$('.fnote', v).forEach((ta) => {
-    let t;
-    ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => saveNote(ta.dataset.it, ta.dataset.b, ta.value), 400); });
-    ta.addEventListener('blur', () => { clearTimeout(t); saveNote(ta.dataset.it, ta.dataset.b, ta.value); });
-  });
-  $$('input[data-addph]', v).forEach((inp) => inp.addEventListener('change', () => addPhoto(inp)));
-  $$('[data-delph]', v).forEach((b) => b.addEventListener('click', () => delPhoto(b.dataset.delph)));
+  bindFindingUI(v);
   $('#ckSubmit').addEventListener('click', submitPhieu);
 }
 
@@ -281,13 +314,7 @@ function rerenderRow(itemId) {
   el.outerHTML = rowHtml(it, DP.recs, false);
   const row = document.getElementById('row-' + itemId);
   $$('.tb[data-st]', row).forEach((btn) => btn.addEventListener('click', () => setTick(btn.dataset.it, btn.dataset.b, btn.dataset.st)));
-  $$('.fnote', row).forEach((ta) => {
-    let t;
-    ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => saveNote(ta.dataset.it, ta.dataset.b, ta.value), 400); });
-    ta.addEventListener('blur', () => { clearTimeout(t); saveNote(ta.dataset.it, ta.dataset.b, ta.value); });
-  });
-  $$('input[data-addph]', row).forEach((inp) => inp.addEventListener('change', () => addPhoto(inp)));
-  $$('[data-delph]', row).forEach((b) => b.addEventListener('click', () => delPhoto(b.dataset.delph)));
+  bindFindingUI(row);
   $$('img[data-view]', row).forEach((img) => img.addEventListener('click', () => {
     const [i2, b2, slot] = img.dataset.view.split('|');
     const r = DP.recs[i2 + '_' + b2];
@@ -303,19 +330,52 @@ async function setTick(itemId, b, st) {
   const cur = (DP.recs[itemId + '_' + b] || {}).status || '';
   const next = cur === st ? '' : st;
   const patch = { status: next };
-  if (next === 'FINDING' && !(DP.recs[itemId + '_' + b] || {}).found_at) patch.found_at = nowIso();
+  const old = DP.recs[itemId + '_' + b] || {};
+  if (next === 'FINDING' && !old.found_at) patch.found_at = nowIso();
+  if (next === 'FINDING' && !(Array.isArray(old.findings) && old.findings.length)) Object.assign(patch, findingsPatch([{ n: 1, note: old.note || '', found_at: old.found_at || patch.found_at }]));
   await saveRec(it, b, patch);
   const row = rerenderRow(itemId);
   if (next === 'FINDING' && row) { const ta = row.querySelector(`.fnote[data-b="${b}"]`); if (ta) ta.focus(); }
 }
-async function saveNote(itemId, b, text) {
+async function saveNote(itemId, b, n, text) {
   const r = DP.recs[itemId + '_' + b];
-  if (!r || (r.note || '') === text) return;
-  await saveRec(itemById(itemId), b, { note: text });
+  if (!r) return;
+  const list = recFindings(r);
+  const f = list.find((x) => x.n === Number(n));
+  if (!f || f.note === text) return;
+  f.note = text;
+  await saveRec(itemById(itemId), b, findingsPatch(list));
+}
+async function addFinding(key) {
+  if (!dayOk()) return;
+  const [itemId, b] = key.split('|');
+  const r = DP.recs[itemId + '_' + b];
+  if (!r) return;
+  const list = recFindings(r);
+  if (list.length >= MAX_FINDINGS_PER_ITEM) { toast(`Tối đa ${MAX_FINDINGS_PER_ITEM} finding cho 1 mục`, 'warn'); return; }
+  const n = list.reduce((m, x) => Math.max(m, x.n), 0) + 1;
+  list.push({ n, note: '', found_at: nowIso() });
+  await saveRec(itemById(itemId), b, findingsPatch(list));
+  const row = rerenderRow(itemId);
+  const ta = row && row.querySelector(`.fnote[data-b="${b}"][data-n="${n}"]`);
+  if (ta) { ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); ta.focus(); }
+}
+async function delFinding(key) {
+  if (!dayOk()) return;
+  const [itemId, b, n] = key.split('|');
+  const r = DP.recs[itemId + '_' + b];
+  if (!r) return;
+  const list = recFindings(r);
+  if (list.length <= 1) return;
+  if (!(await confirmBox('Xóa finding này cùng các ảnh của nó?', 'Xóa finding', true))) return;
+  const keep = list.filter((x) => x.n !== Number(n));
+  await saveRec(itemById(itemId), b, Object.assign(findingsPatch(keep), { photos: (r.photos || []).filter((p) => (Number(p.fn) || 1) !== Number(n)) }));
+  rerenderRow(itemId);
 }
 async function addPhoto(inp) {
   if (!dayOk()) return;
-  const [itemId, b] = inp.dataset.addph.split('|');
+  const [itemId, b, n] = inp.dataset.addph.split('|');
+  const fn = Number(n) || 1;
   const f = inp.files && inp.files[0];
   if (!f) return;
   const lbl = inp.closest('.addph');
@@ -324,9 +384,9 @@ async function addPhoto(inp) {
     const c = await compressPhoto(f);
     const r = DP.recs[itemId + '_' + b];
     const photos = (r.photos || []).slice();
-    if (photos.length >= maxFindingPhotos()) throw new Error(`Tối đa ${maxFindingPhotos()} ảnh cho 1 finding`);
+    if (photos.filter((p) => (Number(p.fn) || 1) === fn).length >= maxFindingPhotos()) throw new Error(`Tối đa ${maxFindingPhotos()} ảnh cho 1 finding`);
     // replace: ghi đè tệp trùng tên trên Drive (của ảnh đã xóa trước đó cùng số thứ tự)
-    photos.push({ slot: nextPhotoSlot(photos), data: c.data, mime: c.mime, info: c.info, replace: true });
+    photos.push({ slot: nextPhotoSlot(photos), fn, data: c.data, mime: c.mime, info: c.info, replace: true });
     await saveRec(itemById(itemId), b, { photos });
     toast(`Đã nén ảnh ${c.info.orig_w}×${c.info.orig_h} (${c.info.orig_kb} KB) → ${c.info.kb} KB`, 'ok');
   } catch (e) { toast('Không xử lý được ảnh: ' + e.message, 'err'); }
@@ -351,8 +411,12 @@ async function submitPhieu() {
     if (r.status !== 'FINDING') return;
     const it = itemById(r.item_id);
     if (!it) return;
-    if (String(r.note || '').trim().length < 5) missing.push({ it, b: r.buoi, why: 'chưa mô tả FINDING' });
-    else if (it.photo_required && !(r.photos || []).length) missing.push({ it, b: r.buoi, why: 'thiếu ảnh' });
+    const list = recFindings(r);
+    const k = list.findIndex((x) => String(x.note || '').trim().length < 5);
+    const kp = it.photo_required ? list.findIndex((x) => !x.photos.length) : -1;
+    const lbl = (i) => (list.length > 1 ? ` (finding ${i + 1})` : '');
+    if (k >= 0) missing.push({ it, b: r.buoi, why: 'chưa mô tả FINDING' + lbl(k) });
+    else if (kp >= 0) missing.push({ it, b: r.buoi, why: 'thiếu ảnh' + lbl(kp) });
   });
   if (missing.length) {
     const m = missing[0];
@@ -361,7 +425,7 @@ async function submitPhieu() {
     if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
     return;
   }
-  const fins = Object.values(DP.recs).filter((r) => r.status === 'FINDING').length;
+  const fins = Object.values(DP.recs).filter((r) => r.status === 'FINDING').reduce((n, r) => n + recFindings(r).length, 0);
   const ok = await confirmBox(`Nộp phiếu ${BR[ph.asg.branch]} ngày ${fmtDate(ph.asg.shift_date)}${fins ? ` với ${fins} FINDING` : ' – All good'}? Sau khi nộp không sửa được (trừ khi P1/P2 mở lại).`, 'Nộp phiếu');
   if (!ok) return;
   ph.status = 'submitted'; ph.submitted_at = nowIso(); ph.updated_at = nowIso(); ph.sync = 'pending'; ph.local_by = S.user.vaeco_id;
@@ -378,16 +442,24 @@ async function refreshFromServer(ph) {
     const j = await api('phieuDetail', { phieu_id: ph.phieu_id });
     let changed = false;
     const fins = {};
-    (j.findings || []).forEach((f) => { fins[f.record_id] = f; });
+    (j.findings || []).forEach((f) => { (fins[f.record_id] = fins[f.record_id] || []).push(f); });
     for (const s of j.records || []) {
       const key = s.item_id + '_' + (s.buoi || 'X');
       const loc = DP.recs[key];
       if (loc && loc.sync !== 'synced') continue;
       if (loc && String(loc.updated_at || '') >= String(s.updated_at || '') && loc.status === s.status) continue;
-      const f = fins[s.record_id];
-      const photos = finPhotos(f);
+      // mỗi dòng PHAT_HIEN là 1 finding: FD_<record_id> (finding 1), FD_<record_id>_2, _3…
+      const base = 'FD_' + s.record_id;
+      const rows = (fins[s.record_id] || []).map((f) => ({ f, n: f.finding_id === base ? 1 : Number((String(f.finding_id).match(/_(\d+)$/) || [])[1]) || 1 }))
+        .sort((x, y) => x.n - y.n);
+      const photos = [];
+      rows.forEach(({ f, n }) => finPhotos(f).forEach((p) => {
+        const slot = photos.some((q) => q.slot === p.slot) ? nextPhotoSlot(photos) : p.slot;
+        photos.push(Object.assign({}, p, { slot, fn: n }));
+      }));
+      const fp = rows.length ? findingsPatch(rows.map(({ f, n }) => ({ n, note: f.note || '', found_at: f.reported_at || '' }))) : { findings: [], note: s.note || '', found_at: '' };
       const r = Object.assign(loc || {}, { record_id: s.record_id, phieu_id: s.phieu_id, item_id: s.item_id, item_group: s.item_group, buoi: s.buoi || 'X', status: s.status,
-        note: s.note || '', photos, found_at: f ? f.reported_at : '', created_at: s.created_at, updated_at: s.updated_at, sync: 'synced', local_by: S.user.vaeco_id });
+        note: fp.note || s.note || '', findings: fp.findings, photos, found_at: fp.found_at, created_at: s.created_at, updated_at: s.updated_at, sync: 'synced', local_by: S.user.vaeco_id });
       await DB.put('records', r);
       changed = true;
     }
@@ -427,10 +499,13 @@ function zaloText() {
   L.push(SEP);
   const fs = DP.items.flatMap((it) => sessionsOf(it).map((b) => ({ it, b, r: R[it.item_id + '_' + b] }))).filter((x) => x.r && x.r.status === 'FINDING');
   if (fs.length) {
-    L.push(`⚠️ CHI TIẾT FINDING (${fs.length}):`);
+    L.push(`⚠️ CHI TIẾT FINDING (${fs.reduce((n, x) => n + recFindings(x.r).length, 0)}):`);
     fs.forEach((x) => {
-      const n = (x.r.photos || []).length;
-      L.push(`- Mục ${x.it.stt}${x.b !== 'X' ? ' (' + (x.b === 'S' ? 'Sáng' : 'Chiều') + ')' : ''} – ${x.it.group}: ${String(x.r.note || '').trim() || '(chưa mô tả)'}${n ? ` [Có ${n} ảnh]` : ''}`);
+      const head = `- Mục ${x.it.stt}${x.b !== 'X' ? ' (' + (x.b === 'S' ? 'Sáng' : 'Chiều') + ')' : ''} – ${x.it.group}`;
+      const list = recFindings(x.r);
+      const line = (f) => `${String(f.note || '').trim() || '(chưa mô tả)'}${f.photos.length ? ` [Có ${f.photos.length} ảnh]` : ''}`;
+      if (list.length <= 1) L.push(`${head}: ${line(list[0] || { note: '', photos: [] })}`);
+      else { L.push(`${head}: ${list.length} finding`); list.forEach((f, i) => L.push(`   ${i + 1}) ${line(f)}`)); }
     });
   } else L.push('✅ KẾT QUẢ: NIL FINDING (không có FINDING).');
   L.push(ph.status === 'submitted' ? `📨 Đã nộp lúc ${fmtTime(ph.submitted_at)}` : '📝 Phiếu chưa nộp');

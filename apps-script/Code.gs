@@ -1285,6 +1285,9 @@ function saveBatch_(b, me) {
       const ft = mtab_(ym, 'PHAT_HIEN', true);
       const fmap = {};
       ft.rows.forEach((f) => { fmap[f.finding_id] = f; });
+      const extra = {};   // FD_<record_id> → [FD_<record_id>_2, _3…]
+      Object.keys(fmap).forEach((k) => { const m = k.match(/^(FD_.+_[A-Z])_(\d+)$/); if (m) (extra[m[1]] = extra[m[1]] || []).push(k); });
+      const fmine = (id) => [id].concat(extra[id] || []);
       byMonth[ym].forEach((rec) => {
         const a = asg[rec.phieu_id];
         const st = rec.status === 'NIL' || rec.status === 'FINDING' ? rec.status : '';
@@ -1296,17 +1299,26 @@ function saveBatch_(b, me) {
         const vals = head.map((h) => (h ? sanitize_(o[h] === undefined ? '' : o[h]) : ''));
         if (pos[rec.record_id] > 0) sh.getRange(pos[rec.record_id], 1, 1, head.length).setValues([vals]);
         else if (!pos[rec.record_id]) { fresh.push(vals); pos[rec.record_id] = -1; }
-        let f = fmap[fid];
+        // Mỗi finding của mục là 1 dòng PHAT_HIEN: FD_<record_id> (finding 1), FD_<record_id>_2, _3…
+        const keep = {};
         if (st === 'FINDING') {
-          if (!f) { f = { finding_id: fid, reported_by: me.vaeco_id, reported_name: me.full_name, reported_at: rec.found_at || now_(), fix_status: 'OPEN', source: 'Checklist' }; ft.rows.push(f); fmap[fid] = f; }
-          if (f.fix_status === 'VOID') f.fix_status = 'OPEN';
-          Object.assign(f, { record_id: rec.record_id, phieu_id: rec.phieu_id, shift_date: a.shift_date, team: a.team, branch: a.branch, to: a.to, zone: a.zone,
-            buoi: rec.buoi || '', item_id: rec.item_id, item_group: rec.item_group || '', item_content: String(rec.item_content || '').slice(0, 500), note: o.note });
-          if (rec.photos) photoCols_(f, rec.photos, false);
-          f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
-        } else if (f && f.fix_status !== 'VOID' && f.fix_status !== 'CLOSED') {
-          f.fix_status = 'VOID'; f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+          recFindings_(rec).forEach((x) => {
+            const id = x.n === 1 ? fid : fid + '_' + x.n;
+            keep[id] = 1;
+            let f = fmap[id];
+            if (!f) { f = { finding_id: id, reported_by: me.vaeco_id, reported_name: me.full_name, reported_at: x.found_at || rec.found_at || now_(), fix_status: 'OPEN', source: 'Checklist' }; ft.rows.push(f); fmap[id] = f; }
+            if (f.fix_status === 'VOID') f.fix_status = 'OPEN';
+            Object.assign(f, { record_id: rec.record_id, phieu_id: rec.phieu_id, shift_date: a.shift_date, team: a.team, branch: a.branch, to: a.to, zone: a.zone,
+              buoi: rec.buoi || '', item_id: rec.item_id, item_group: rec.item_group || '', item_content: String(rec.item_content || '').slice(0, 500), note: x.note });
+            if (x.photos) photoCols_(f, x.photos, false);
+            f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+          });
         }
+        fmine(fid).forEach((id) => {
+          const f = fmap[id];
+          if (!f || keep[id] || f.fix_status === 'VOID' || f.fix_status === 'CLOSED') return;
+          f.fix_status = 'VOID'; f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+        });
         touched[rec.phieu_id] = 1;
         saved.push(rec.record_id);
       });
@@ -1343,6 +1355,17 @@ function saveBatch_(b, me) {
     Object.keys(P_).forEach((ym) => save_(P_[ym]));
     return { ok: true, saved: saved, rejected: rejected };
   } finally { lock.releaseLock(); }
+}
+/** Danh sách finding của 1 kết quả: rec.findings (app mới, nhiều finding / mục) hoặc 1 finding = rec.note + rec.photos (app cũ) */
+function recFindings_(rec) {
+  const all = rec.photos;
+  if (Array.isArray(rec.findings) && rec.findings.length) {
+    const seen = {};
+    return rec.findings.slice(0, 10).map((x) => ({ n: Math.max(1, Math.floor(Number(x.n) || 1)), note: String(x.note || '').slice(0, 2000), found_at: x.found_at || '' }))
+      .filter((x) => (seen[x.n] ? false : (seen[x.n] = true)))
+      .map((x) => Object.assign(x, { photos: all ? all.filter((p) => (Number(p.fn) || 1) === x.n) : undefined }));
+  }
+  return [{ n: 1, note: String(rec.note || '').slice(0, 2000), found_at: rec.found_at || '', photos: all }];
 }
 function recountPhieu_(r) {
   const ym = ymOf_(r.shift_date);

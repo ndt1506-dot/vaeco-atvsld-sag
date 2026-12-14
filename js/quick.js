@@ -123,13 +123,16 @@ async function quickSave(ph, itemId, b, photo, note) {
   (await DB.byIndex('records', 'phieu', cur.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
   Object.assign(DP, { ph: cur, items, recs: R });
   const old = R[itemId + '_' + b] || {};
-  const photos = (old.photos || []).slice();
-  const max = maxFindingPhotos();
-  if (photos.length >= max) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ ${max} ảnh – xóa bớt ảnh trong checklist`);
-  photos.push({ slot: nextPhotoSlot(photos), data: photo.data, mime: photo.mime, info: photo.info, replace: true });
-  const patch = { status: 'FINDING', photos };
-  if (!old.found_at || old.status !== 'FINDING') patch.found_at = nowIso();
-  if (note) patch.note = old.note && old.status === 'FINDING' && old.note !== note ? old.note + '\n' + note : note;
+  // mỗi lần chụp nhanh = 1 finding mới (ô riêng) trong mục đó
+  let list = old.status === 'FINDING' ? recFindings(old) : [];
+  if (list.length === 1 && !String(list[0].note || '').trim() && !list[0].photos.length) list = []; // ô finding đang trống → dùng luôn
+  if (list.length >= MAX_FINDINGS_PER_ITEM) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ ${MAX_FINDINGS_PER_ITEM} finding – xóa bớt trong checklist`);
+  const n = list.reduce((m, x) => Math.max(m, x.n), 0) + 1;
+  const now = nowIso();
+  list.push({ n, note: note || '', found_at: now });
+  const photos = (old.status === 'FINDING' ? old.photos || [] : []).slice();
+  photos.push({ slot: nextPhotoSlot(photos), fn: n, data: photo.data, mime: photo.mime, info: photo.info, replace: true });
+  const patch = Object.assign({ status: 'FINDING', photos }, findingsPatch(list));
   await saveRec(it, b, patch);
   return it;
 }

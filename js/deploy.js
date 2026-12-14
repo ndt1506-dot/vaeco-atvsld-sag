@@ -13,7 +13,8 @@ const MAX_FINDINGS_PER_ITEM = 10;
 function recFindings(r) {
   if (!r) return [];
   const list = Array.isArray(r.findings) && r.findings.length ? r.findings : [{ n: 1, note: r.note || '', found_at: r.found_at || '' }];
-  return list.map((x) => ({ n: Number(x.n) || 1, note: x.note || '', found_at: x.found_at || '', photos: (r.photos || []).filter((p) => (Number(p.fn) || 1) === (Number(x.n) || 1)) }));
+  return list.map((x) => ({ n: Number(x.n) || 1, note: x.note || '', found_at: x.found_at || '', fix_status: x.fix_status || '', fix_note: x.fix_note || '', closed_at: x.closed_at || '',
+    photos: (r.photos || []).filter((p) => (Number(p.fn) || 1) === (Number(x.n) || 1)) }));
 }
 /** Ghi chú gộp của cả mục (cột Ghi chú của KET_QUA, báo cáo cũ) */
 function joinFindingNotes(list) {
@@ -21,7 +22,7 @@ function joinFindingNotes(list) {
   return list.map((x, i) => `${i + 1}) ${String(x.note || '').trim()}`).join('\n');
 }
 function findingsPatch(list) {
-  const findings = list.map((x) => ({ n: x.n, note: x.note || '', found_at: x.found_at || '' }));
+  const findings = list.map((x) => ({ n: x.n, note: x.note || '', found_at: x.found_at || '', fix_status: x.fix_status || '', fix_note: x.fix_note || '', closed_at: x.closed_at || '' }));
   return { findings, note: joinFindingNotes(findings), found_at: (findings[0] || {}).found_at || '' };
 }
 
@@ -238,9 +239,63 @@ function findingBox(it, b, r, ro) {
       <div class="thumbs">${f.photos.map((p) => `<span class="th-wrap"><img class="thumb" ${p.data ? `src="${p.data}"` : `data-fid="${esc(p.file_id)}"`} alt="Ảnh finding ${i + 1}" data-view="${key}|${p.slot}">
         ${ro ? '' : `<button class="th-x" data-delph="${key}|${p.slot}" type="button" aria-label="Xóa ảnh">✕</button>`}</span>`).join('')}
         ${!ro && f.photos.length < maxFindingPhotos() ? `<label class="btn danger-solid small addph" title="Thêm 1 ảnh cho finding ${i + 1}">📷 + Ảnh<input type="file" accept="image/*" capture="environment" data-addph="${key}|${f.n}" hidden></label>` : ''}</div>
+      ${fixHtml(key, f)}
     </div>`).join('')}
     ${!ro && list.length < MAX_FINDINGS_PER_ITEM ? `<button class="btn danger-outline small addf" data-addf="${key}" type="button">＋ Thêm finding</button>` : ''}
   </div>`;
+}
+
+/** Phần khắc phục của 1 finding: hiện sau khi finding đã có mô tả (đã báo cáo). Nội dung khắc phục không bắt buộc. */
+function fixHtml(key, f) {
+  if (!String(f.note || '').trim()) return '';
+  const closed = f.fix_status === 'CLOSED';
+  return `<div class="ffix ${closed ? 'closed' : ''}" data-fix="${key}|${f.n}">
+    <div class="ff-h"><b>Khắc phục</b><span class="pill ${closed ? 'ok' : 'bad'}">${closed ? '✓ Đã khắc phục' : 'Chưa khắc phục'}</span>${closed && f.closed_at ? `<span class="muted small">${fmtTime(f.closed_at)}</span>` : ''}</div>
+    ${closed ? `${f.fix_note ? `<p class="ff-note">${esc(f.fix_note)}</p>` : ''}<button class="link small no-print" data-fx="OPEN" type="button">Mở lại finding</button>`
+      : `<textarea class="input fx-note" rows="2" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)">${esc(f.fix_note || '')}</textarea>
+    <button class="btn ok-solid small no-print" data-fx="CLOSED" type="button">✓ Đã khắc phục</button>`}
+  </div>`;
+}
+function bindFixUI(root) {
+  $$('.ffix [data-fx]', root).forEach((b) => b.addEventListener('click', () => {
+    const box = b.closest('.ffix');
+    const ni = box.querySelector('.fx-note');
+    setFix(box.dataset.fix, b.dataset.fx, ni ? ni.value.trim() : undefined, b);
+  }));
+}
+/** Cập nhật khắc phục lên máy chủ (cần mạng; finding phải đã được gửi). Không đổi trạng thái đồng bộ của phiếu nên làm được cả khi phiếu đã nộp. */
+async function setFix(fixKey, status, note, btn) {
+  const [itemId, b, n] = fixKey.split('|');
+  const key = itemId + '_' + b;
+  let r = DP.recs[key];
+  if (!r) return;
+  if (!navigator.onLine) { toast('Cần có mạng để cập nhật khắc phục', 'warn'); return; }
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try {
+    if (r.sync !== 'synced') { await syncNow(false); r = (await DB.get('records', r.record_id)) || r; }
+    const fid = 'FD_' + r.record_id + (Number(n) === 1 ? '' : '_' + n);
+    const payload = { finding_id: fid, fix_status: status };
+    if (note !== undefined) payload.fix_note = note;
+    const j = await api('updateFinding', payload);
+    const sf = j.finding || {};
+    const cur = (await DB.get('records', r.record_id)) || r;
+    const list = recFindings(cur);
+    const f = list.find((x) => x.n === Number(n));
+    if (f) Object.assign(f, { fix_status: sf.fix_status || status, fix_note: sf.fix_note !== undefined ? sf.fix_note : note || '', closed_at: sf.closed_at || '' });
+    cur.findings = findingsPatch(list).findings;
+    await DB.put('records', cur); // giữ nguyên sync / updated_at: khắc phục đã nằm trên máy chủ
+    DP.recs[key] = cur;
+    const box = document.querySelector(`.ffix[data-fix="${CSS.escape(fixKey)}"]`);
+    if (box && f) {
+      const host = box.parentElement;
+      box.outerHTML = fixHtml(itemId + '|' + b, f);
+      bindFixUI(host);
+    }
+    toast(status === 'CLOSED' ? 'Đã ghi nhận khắc phục' : 'Đã mở lại finding', 'ok');
+  } catch (e) {
+    toast(/Không tìm thấy finding/.test(e.message) ? 'Finding chưa được gửi lên hệ thống – chờ đồng bộ xong rồi thử lại' : netMsg(e), 'err');
+    if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
+  }
 }
 
 /** Gắn sự kiện cho phần FINDING (dùng chung cho cả bảng và khi vẽ lại 1 dòng) */
@@ -269,6 +324,7 @@ function bindChecklist(ro) {
     const p = r && (r.photos || []).find((x) => String(x.slot) === slot);
     if (p) openViewer(p);
   }));
+  bindFixUI(v); // khắc phục: làm được cả khi phiếu đã nộp
   if (ro) return;
   $$('.tb[data-st]', v).forEach((btn) => btn.addEventListener('click', () => setTick(btn.dataset.it, btn.dataset.b, btn.dataset.st)));
   bindFindingUI(v);
@@ -315,6 +371,7 @@ function rerenderRow(itemId) {
   const row = document.getElementById('row-' + itemId);
   $$('.tb[data-st]', row).forEach((btn) => btn.addEventListener('click', () => setTick(btn.dataset.it, btn.dataset.b, btn.dataset.st)));
   bindFindingUI(row);
+  bindFixUI(row);
   $$('img[data-view]', row).forEach((img) => img.addEventListener('click', () => {
     const [i2, b2, slot] = img.dataset.view.split('|');
     const r = DP.recs[i2 + '_' + b2];
@@ -457,7 +514,8 @@ async function refreshFromServer(ph) {
         const slot = photos.some((q) => q.slot === p.slot) ? nextPhotoSlot(photos) : p.slot;
         photos.push(Object.assign({}, p, { slot, fn: n }));
       }));
-      const fp = rows.length ? findingsPatch(rows.map(({ f, n }) => ({ n, note: f.note || '', found_at: f.reported_at || '' }))) : { findings: [], note: s.note || '', found_at: '' };
+      const fp = rows.length ? findingsPatch(rows.map(({ f, n }) => ({ n, note: f.note || '', found_at: f.reported_at || '', fix_status: f.fix_status || '', fix_note: f.fix_note || '', closed_at: f.closed_at || '' })))
+        : { findings: [], note: s.note || '', found_at: '' };
       const r = Object.assign(loc || {}, { record_id: s.record_id, phieu_id: s.phieu_id, item_id: s.item_id, item_group: s.item_group, buoi: s.buoi || 'X', status: s.status,
         note: fp.note || s.note || '', findings: fp.findings, photos, found_at: fp.found_at, created_at: s.created_at, updated_at: s.updated_at, sync: 'synced', local_by: S.user.vaeco_id });
       await DB.put('records', r);

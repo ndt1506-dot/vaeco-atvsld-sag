@@ -40,9 +40,39 @@ RENDER.info = async function () {
 async function loadBoard(fresh) {
   const box = $('#infoBoard');
   if (!box) return;
-  try { await cached('board', { date: INFO.date, team: INFO.team, range: 'month' }, drawBoard, { slot: 'infoBoard', box: '#infoBoard', fresh: fresh === true }); } catch (e) {
+  try { await cached('board', { date: INFO.date, team: INFO.team, range: 'month' }, boardMonth, { slot: 'infoBoard', box: '#infoBoard', fresh: fresh === true }); } catch (e) {
     if ($('#infoBoard')) $('#infoBoard').innerHTML = `<div class="empty"><b>${e.kind === 'OFFLINE' ? 'Đang offline' : 'Không tải được'}</b><p class="muted small">${esc(e.message)}</p></div>`;
   }
+}
+/** Máy chủ cũ (chưa triển khai lại Apps Script) chỉ trả 1 tuần: vẽ ngay cả tháng (ô trống),
+ *  rồi tải thêm các tuần còn lại của tháng và ghép vào. */
+function boardMonth(j) {
+  if (!j || j.range === 'month') return drawBoard(j);
+  const tok = (INFO.tok = (INFO.tok || 0) + 1);
+  const date = INFO.date, team = INFO.team;
+  const first = date.slice(0, 8) + '01';
+  const [y, m] = date.split('-').map(Number);
+  const n = new Date(y, m, 0).getDate();
+  const all = Array.from({ length: n }, (_, i) => addDays(first, i));
+  const merged = { ok: true, monday: first, from: first, to: all[n - 1], range: 'month', teams: j.teams || [], cells: {}, days: [] };
+  const byDate = {};
+  const add = (w) => {
+    (w.days || []).forEach((d) => { if (d.date.slice(0, 7) === first.slice(0, 7)) byDate[d.date] = d; });
+    Object.entries(w.cells || {}).forEach(([k, v]) => { if (k.split('|')[1].slice(0, 7) === first.slice(0, 7)) merged.cells[k] = v; });
+    if (!merged.teams.length && w.teams) merged.teams = w.teams;
+  };
+  const draw = () => { merged.days = all.map((d) => byDate[d] || { date: d, dow: isoDow(d), duty: {} }); drawBoard(merged); };
+  add(j); draw();
+  const mondays = [];
+  for (let d = addDays(first, 1 - isoDow(first)); d <= all[n - 1]; d = addDays(d, 7)) {
+    const wk = Array.from({ length: 7 }, (_, i) => addDays(d, i)).filter((x) => x.slice(0, 7) === first.slice(0, 7));
+    if (!wk.some((x) => byDate[x])) mondays.push(d);
+  }
+  if (!mondays.length) return;
+  Promise.all(mondays.map((d) => api('board', { date: d, team }).catch(() => null))).then((ws) => {
+    if (tok !== INFO.tok || INFO.date !== date || INFO.team !== team) return;
+    ws.forEach((w) => w && add(w)); draw();
+  });
 }
 function drawBoard(j) {
   const box = $('#infoBoard');

@@ -46,9 +46,21 @@ async function boot() {
     navigator.serviceWorker.register('sw.js').then((reg) => {
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
-        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('Đã có phiên bản mới – mở lại app để cập nhật', 'ok'); });
+        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) toast('Đã có phiên bản mới – đang cập nhật…', 'ok'); });
       });
+      // App để chạy nền trên điện thoại: mỗi lần mở lại thì kiểm tra bản mới
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
     }).catch(() => {});
+    // Bản mới đã nhận quyền điều khiển → tải lại trang 1 lần để dùng mã mới (dữ liệu phiếu đã lưu trong máy)
+    const hadCtl = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    const reload = () => { if (reloaded) return; reloaded = true; location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadCtl) return;
+      // đang mở phiếu kiểm tra: chờ lúc chuyển app/khóa máy mới tải lại, không làm gián đoạn
+      if (document.visibilityState === 'hidden' || S.view !== 'deploy') reload();
+      else document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') reload(); });
+    });
   }
 }
 

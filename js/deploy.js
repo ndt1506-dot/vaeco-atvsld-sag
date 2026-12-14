@@ -156,7 +156,7 @@ async function renderChecklist(ps) {
       <div class="big-tabs no-print" role="tablist">${['SAG', 'ATVSLD'].filter((b) => brs.includes(b)).map((b) => `<button class="bt ${b === a.branch ? 'on' : ''}" data-br="${b}" role="tab" aria-selected="${b === a.branch}" type="button"><span aria-hidden="true">${b === 'SAG' ? '✈️' : '🛡️'}</span>${BR[b]}</button>`).join('')}</div>
       <div class="ck-cnt">${cnt.html}</div>
       ${dayLock && ph.status !== 'submitted' ? `<div class="sub-banner ${dayLock === 'future' ? 'info' : 'bad'}"><b>${dayLock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã qua ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>Checklist chỉ điền được trong đúng ngày được phân công${dayLock === 'future' ? '. Đây là bản xem trước.' : '.'}</span></div>` : ''}
-      ${ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${date === today ? ' Cần sửa: nhờ P1/P2 mở lại phiếu (trong hôm nay).' : ''}</span></div>` : ''}
+      ${ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${date === today ? ' Cần sửa: nhờ P1/P2 mở lại phiếu (trong hôm nay).' : ''} Phần khắc phục của từng finding vẫn cập nhật được sau khi nộp.</span></div>` : ''}
       ${ph.sync === 'error' ? `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>` : ''}
       <div class="ck-table ${a.branch === 'SAG' ? 'is-sag' : 'is-atv'} ${ro ? 'ro' : ''}">
         <div class="ckt-head" aria-hidden="true">
@@ -170,7 +170,8 @@ async function renderChecklist(ps) {
       </div>
       <div class="ck-foot">
         <div class="small"><b>Lưu ý thực hiện:</b><ul><li>Tick <b>NIL FINDING</b> khi đạt yêu cầu; tick <b>FINDING</b> khi phát hiện điểm bất thường/sai lệch.</li>
-          <li>Khi tick <b>FINDING</b>, nhập mô tả cụ thể và đính kèm ảnh chụp hiện trường để xử lý và báo cáo.</li></ul></div>
+          <li>Khi tick <b>FINDING</b>, nhập mô tả cụ thể và đính kèm ảnh chụp hiện trường để xử lý và báo cáo.</li>
+          <li>Phần <b>Khắc phục</b> không bắt buộc khi nộp phiếu; có thể quay lại điền nội dung, thêm ảnh và bấm <b>Đã khắc phục</b> sau.</li></ul></div>
         ${signHtml(ph)}
         <div class="small muted right">Biểu mẫu điện tử SAG & ATVSLĐ – ${esc(teamName(a.team))} (VAECO)<br>${esc(BR[a.branch])} | ${fmtDate(date)} (${DOW[isoDow(date)]})${a.zone ? ' | ' + esc(zoneLabel(a.zone)) : ''} | ${esc(a.full_name)} – ${esc(a.vaeco_id)}</div>
       </div>

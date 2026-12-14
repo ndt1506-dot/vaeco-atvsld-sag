@@ -63,7 +63,7 @@ const SEED_ROLES = [
 const CFG = {
   USERS: ['vaeco_id', 'full_name', 'team', 'to', 'phone', 'role', 'active', 'manual', 'note', 'pw_salt', 'pw_hash', 'token_ver', 'failed',
     'locked_until', 'last_login', 'must_change', 'temp_password', 'month_seen', 'home_team', 'home_role', 'updated_by', 'updated_at',
-    'line', 'chuc_vu', 'mgr_teams'],
+    'line', 'chuc_vu', 'mgr_teams', 'atv'],
   TEAMS: ['code', 'name', 'sag', 'atvsld', 'to_rule', 'sort', 'active'],
   HANG_MUC: ['item_id', 'branch', 'team', 'stt', 'group', 'content', 'method', 'duration', 'section', 'sessions', 'photo_required',
     'sort', 'active', 'updated_by', 'updated_at'],
@@ -404,19 +404,21 @@ function myTeams_(me) {
   return out;
 }
 /** Nhánh người có cấp này được nhận: P3 + P4_ATVSLD nhận cả hai, P4_SAG chỉ SAG, P1/P2 không nhận phân công. */
-function canTake_(role, br) {
+function canTake_(role, br, atv) {
   role = roleOf_(role);
+  if ((role === 'P1' || role === 'P2') && /^P(3|4_ATVSLD)$/.test(String(atv || ''))) return true; // P2 đồng thời ở nhóm ATVSLĐ
+
   if (role === 'P3' || role === 'P4_ATVSLD') return true;
   if (role === 'P4_SAG') return br === 'SAG';
   return false;
 }
 function publicUser_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: false,
-    line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '' };
+    line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function userLite_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '',
-    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '' };
+    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function cacheUser_(u) { CacheService.getScriptCache().put('u3:' + u.vaeco_id, JSON.stringify(userLite_(u)), 180); }
 function dropUserCache_(id) { CacheService.getScriptCache().remove('u3:' + normId_(id)); }
@@ -1113,7 +1115,7 @@ function grid_(b, me) {
     .map((p) => ({ id: p.id, name: p.name, to: p.to, phone: p.phone, total: p.total, lack: p.lack, others: p.others, codes: p.codes.slice(0, daysIn_(ym)),
       temp: p.role === 'Tạm thời', part: p.role === 'Một phần tháng', home: p.home || '', cur: p.cur || '',
       user: !!(users[p.id] && truthy_(users[p.id].active)), role: users[p.id] ? roleOf_(users[p.id].role) : 'P4_SAG',
-      line: users[p.id] ? users[p.id].line || '' : '', chuc_vu: users[p.id] ? users[p.id].chuc_vu || '' : '' }))
+      line: users[p.id] ? users[p.id].line || '' : '', chuc_vu: users[p.id] ? users[p.id].chuc_vu || '' : '', atv: users[p.id] ? users[p.id].atv || '' : '' }))
     .filter((p) => !(users[p.id] && users[p.id].team === 'BGĐ'));
   // P1/P2/P3 của đội không có tên trong bảng chấm công đội → vẫn hiện ở nhóm quản lý (không nhận phân công)
   Object.keys(users).forEach((id) => {
@@ -1121,7 +1123,7 @@ function grid_(b, me) {
     if (!truthy_(u.active) || u.team === 'BGĐ' || rankOf_(u.role) > 3 || myTeams_(u).indexOf(team) < 0 || people.some((p) => p.id === id)) return;
     const any = st[id];
     people.push({ id: id, name: u.full_name, to: u.to || (any ? any.to : ''), phone: u.phone || '', total: '', lack: '', others: '', codes: any ? any.codes.slice(0, daysIn_(ym)) : [],
-      temp: false, part: false, home: '', cur: any ? any.cur || any.team : '', guest: true, user: true, role: roleOf_(u.role), line: u.line || '', chuc_vu: u.chuc_vu || '' });
+      temp: false, part: false, home: '', cur: any ? any.cur || any.team : '', guest: true, user: true, role: roleOf_(u.role), line: u.line || '', chuc_vu: u.chuc_vu || '', atv: u.atv || '' });
   });
   const n = daysIn_(ym);
   const days = [];
@@ -1160,7 +1162,7 @@ function canAssign_(t, st, users, team, id, date, br) {
   if (!p) return 'không có trong bảng chấm công ' + team;
   const u = users[id];
   if (!u || !truthy_(u.active)) return 'chưa có tài khoản đang dùng';
-  if (!canTake_(u.role, br)) return roleOf_(u.role) === 'P4_SAG' ? 'chỉ thuộc danh sách SAG (P4_SAG) – không nhận ATVSLĐ' : roleOf_(u.role) + ' không nhận phân công';
+  if (!canTake_(u.role, br, u.atv)) return roleOf_(u.role) === 'P4_SAG' ? 'chỉ thuộc danh sách SAG (P4_SAG) – không nhận ATVSLĐ' : roleOf_(u.role) + ' không nhận phân công';
   const code = p.codes[Number(date.slice(8, 10)) - 1] || '';
   if (!isWorking_(code)) return isAwayTC_(code) ? 'đi tăng cường (' + code + ')' : 'không đi làm (' + (code || 'trống') + ')';
   return '';
@@ -1679,7 +1681,7 @@ function exportData_(b, me) {
 function userPub_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', role: roleOf_(u.role), active: truthy_(u.active),
     phone: u.phone || '', note: u.note || '', manual: truthy_(u.manual), last_login: u.last_login || '',
-    home_team: u.home_team || '', home_role: u.home_role || '', line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '',
+    home_team: u.home_team || '', home_role: u.home_role || '', line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '',
     locked: !!(u.locked_until && new Date(u.locked_until).getTime() > Date.now()), updated_at: u.updated_at || '' };
 }
 function listUsers_(b, me) {
@@ -2272,13 +2274,14 @@ function applyPhanCap_() {
       id = hit.length === 1 ? hit[0] : '';
     }
     if (!id) { miss.push(r.full_name + ' (' + team + ')'); return; }
-    const w = want[id] = want[id] || { role: '', teams: [], chuc_vu: '', line: '', name: r.full_name };
+    const w = want[id] = want[id] || { role: '', teams: [], chuc_vu: '', line: '', name: r.full_name, atv: '' };
     const role = String(r.role || '').trim() ? roleOf_(r.role) : '';
     if (role) {
       if (!w.role || rankOf_(role) < rankOf_(w.role)) { w.role = role; if (rankOf_(role) <= 3) w.teams = [team]; if (r.chuc_vu) w.chuc_vu = r.chuc_vu; }
       else if (role === w.role && rankOf_(role) <= 3 && w.teams.indexOf(team) < 0) w.teams.push(team);
     }
     if (r.line) w.line = String(r.line).toUpperCase();
+    if (role === 'P3' || (role === 'P4_ATVSLD' && w.atv !== 'P3')) w.atv = role;
   });
   let changed = 0, added = 0;
   const bump = (u) => { u.token_ver = (Number(u.token_ver) || 0) + 1; };
@@ -2290,7 +2293,7 @@ function applyPhanCap_() {
       u = { vaeco_id: id, full_name: w.name, team: w.teams[0], role: w.role, active: true, manual: false, must_change: true, updated_by: 'PHAN_CAP', updated_at: now_(), _dirty: true };
       t.rows.push(u); map[id] = u; added++;
     }
-    const before = JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu]);
+    const before = JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]);
     if (w.role) {
       if (roleOf_(u.role) !== w.role) bump(u);
       u.role = w.role;
@@ -2299,7 +2302,8 @@ function applyPhanCap_() {
     }
     if (w.chuc_vu) u.chuc_vu = w.chuc_vu;
     if (w.line) u.line = w.line;
-    if (JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu]) !== before) { u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++; }
+    u.atv = w.role && rankOf_(w.role) <= 2 ? w.atv : '';
+    if (JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]) !== before) { u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++; }
   });
   // không có cấp trong bảng → P4_SAG (kể cả P2/P3 cũ)
   t.rows.forEach((u) => {
@@ -2307,7 +2311,7 @@ function applyPhanCap_() {
     if (!id || (want[id] && want[id].role)) return;
     if (roleOf_(u.role) !== 'P4_SAG' || String(u.role) !== 'P4_SAG') {
       if (roleOf_(u.role) !== 'P4_SAG') bump(u);
-      u.role = 'P4_SAG'; u.mgr_teams = ''; u.home_role = ''; u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++;
+      u.role = 'P4_SAG'; u.mgr_teams = ''; u.atv = ''; u.home_role = ''; u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++;
     }
   });
   save_(t);

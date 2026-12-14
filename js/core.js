@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '4.0.1';
+const APP_VERSION = '4.0.2';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ROLES = ['P1', 'P2', 'P3', 'P4_ATVSLD', 'P4_SAG'];
 const ROLE_SHORT = { P1: 'P1', P2: 'P2', P3: 'P3', P4_ATVSLD: 'P4 · ATVSLĐ', P4_SAG: 'P4 · SAG' };
@@ -16,7 +16,7 @@ const ROLE_DESC = {
 const ROLE_RANK = { P1: 1, P2: 2, P3: 3, P4_ATVSLD: 4, P4_SAG: 5 };
 const rankOf = (r) => ROLE_RANK[r] || 5;
 /** nhánh người có cấp này nhận được: P3 + P4_ATVSLD cả hai; P4_SAG chỉ SAG; P1/P2 không nhận phân công */
-const canTake = (role, br) => role === 'P3' || role === 'P4_ATVSLD' || (role === 'P4_SAG' && br === 'SAG') || (!role && br === 'SAG');
+const canTake = (role, br, atv) => ((role === 'P1' || role === 'P2') && /^P(3|4_ATVSLD)$/.test(atv || '')) || role === 'P3' || role === 'P4_ATVSLD' || (role === 'P4_SAG' && br === 'SAG') || (!role && br === 'SAG');
 /** cấp mình được đặt cho người khác (thấp hơn mình) */
 const rolesBelow = (r) => ROLES.filter((x) => rankOf(x) > rankOf(r));
 /** đội mình quản lý (P2/P3 có thể quản thêm đội ở mgr_teams) */

@@ -21,7 +21,13 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   reload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
 };
-const GROUP_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Đại diện SAG & ATVSLĐ', P4_ATVSLD: 'P4 · Nhóm ATVSLĐ', P4_SAG: 'P4 · Nhóm SAG' };
+const GROUP_LABEL = { QL: 'Quản lý đội', ATV: 'Nhóm ATVSLĐ', SAG: 'Nhóm SAG' };
+/** nhóm hiển thị: Quản lý đội (P1/P2) · Nhóm ATVSLĐ (P3, P4_ATVSLD và P2 đồng thời ở nhóm ATVSLĐ) · Nhóm SAG */
+const grpOf = (p) => { const r = p.role || 'P4_SAG'; if (r === 'P1' || r === 'P2') return /^P(3|4_ATVSLD)$/.test(p.atv || '') ? 'ATV' : 'QL'; return r === 'P4_SAG' ? 'SAG' : 'ATV'; };
+/** cấp trong nhóm ATVSLĐ (để kẻ khung tên): P3 viền đen, còn lại viền xám đậm */
+const subOf = (p) => (p.role === 'P1' || p.role === 'P2' ? p.atv || p.role : p.role || 'P4_SAG');
+const GRP_ORDER = { QL: 0, ATV: 1, SAG: 2 };
+const LINE_ORDER = { VNA: 0, LUF: 1 };
 
 function defaultAssignTeam() {
   if (!isP1()) return myTeams().includes(AS.team) ? AS.team : S.user.team;
@@ -176,7 +182,7 @@ function cellState(p, d, i) {
   else if (!p.user) why = 'Chưa có tài khoản';
   else if (awayCode(code)) why = `Đi tăng cường nơi khác (${code})`;
   else if (!workCode(code)) why = `Không đi làm (${code || 'trống'}${shiftInfo(code) ? ' – ' + shiftInfo(code)[2] : ''})`;
-  else if (p.role === 'P1' || p.role === 'P2') why = `${p.role} không nhận phân công`;
+  else if ((p.role === 'P1' || p.role === 'P2') && !canTake(p.role, 'SAG', p.atv)) why = `${p.role} không nhận phân công`;
   return { code, has, locked, why, need };
 }
 
@@ -185,24 +191,26 @@ function drawGrid() {
   if (!g || !box) return;
   const q = fold(AS.q);
   const rule = g.team_info.to_rule;
-  const inList = (p) => AS.list === 'ALL' || (canTake(p.role, AS.list) && p.role !== 'P1' && p.role !== 'P2');
+  const inList = (p) => AS.list === 'ALL' || canTake(p.role, AS.list, p.atv);
   const people = g.people.filter((p) => inList(p) && (!AS.line || p.line === AS.line) && (!q || fold(p.name + ' ' + p.id).includes(q))
       && (!AS.to || (AS.to === '_' ? !toKeyOf(rule, p.to) : toKeyOf(rule, p.to) === AS.to)))
-    .sort((x, y) => { const rx = x.role || 'P4_SAG', ry = y.role || 'P4_SAG';
-      return (ROLE_ORDER[rx] ?? 4) - (ROLE_ORDER[ry] ?? 4) || (rx === 'P2' && ry === 'P2' ? cvRank(x.chuc_vu) - cvRank(y.chuc_vu) : 0)
-        || personCmp((p) => ({ role: p.role || 'P4_SAG', team: g.team, to: p.to, name: p.name }))(x, y); });
+    .sort((x, y) => { const gx = grpOf(x), gy = grpOf(y);
+      return GRP_ORDER[gx] - GRP_ORDER[gy] || (LINE_ORDER[x.line] ?? 2) - (LINE_ORDER[y.line] ?? 2)
+        || toOrder(rule, x.to, gx === 'QL' ? 'P2' : 'P4') - toOrder(rule, y.to, gy === 'QL' ? 'P2' : 'P4')
+        || String(x.to || '').localeCompare(String(y.to || ''), 'vi', { numeric: true })
+        || (gx === 'QL' ? cvRank(x.chuc_vu) - cvRank(y.chuc_vu) : 0) || nameCmp(x.name, y.name); });
   const today = g.today;
   const head = g.days.map((d) => `<th class="d ${d.dow >= 6 ? 'wkend' : ''} ${d.date === today ? 'today' : ''}" title="${DOW[d.dow]} ${fmtDate(d.date)}"><b>${DOW_S[d.dow]}</b><span>${d.date.slice(8)}</span></th>`).join('');
   const ncol = 6 + g.days.length;
   let lastR = null, lastT = null, n = 0;
   const cnt = {};
-  people.forEach((p) => { const r = p.role || 'P4_SAG'; cnt[r] = (cnt[r] || 0) + 1; });
+  people.forEach((p) => { const r = grpOf(p); cnt[r] = (cnt[r] || 0) + 1; });
   const body = people.map((p) => {
-    const r = p.role || 'P4_SAG';
+    const r = grpOf(p), sub = subOf(p);
     let pre = '';
     let grp = '';
     if (r !== lastR) { pre = `<tr class="grp-row r-${r}"><td class="s grp-cell" colspan="6"><span class="grp-pill r-${r}">${esc(GROUP_LABEL[r] || r)}</span><span class="grp-n">${cnt[r]} người</span></td><td class="grp-fill" colspan="${ncol - 6}"></td></tr>`; lastR = r; lastT = null; }
-    const tk = toKeyOf(rule, p.to) || '_';
+    const tk = (p.line || '') + '|' + (toKeyOf(rule, p.to) || '_');
     if (lastT !== null && tk !== lastT) grp = ' grp';
     lastT = tk;
     const cells = g.days.map((d, i) => {
@@ -215,7 +223,7 @@ function drawGrid() {
       return `<td class="c ${cls} ${nd.length ? 'need' : ''} ${c.why ? 'off' : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" data-tip="${esc(st)}" title="${esc(tip)}">${esc(c.code)}</td>`;
     }).join('');
     n++;
-    return `${pre}<tr class="pr r-${r}${grp}" data-id="${esc(p.id)}"><td class="s n">${n}</td><td class="s id">${esc(p.id)}</td><td class="s nm"><span class="nm-box r-${r}">${esc(p.name)}</span>${p.chuc_vu && rankOf(r) <= 2 ? ` <small class="cv-mini">${esc(p.chuc_vu)}</small>` : ''}${p.line && g.lines && g.lines.length ? ` <small class="ln-mini">${esc(p.line)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.gone ? ' <small class="tc-mini gone" title="Không còn trong bảng chấm công của đội – phân công của người này cần thay">Không còn trong quân số</small>' : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
+    return `${pre}<tr class="pr g-${r} r-${esc(p.role || 'P4_SAG')}${grp}" data-id="${esc(p.id)}"><td class="s n">${n}</td><td class="s id">${esc(p.id)}</td><td class="s nm"><span class="nm-box r-${esc(sub)}">${esc(p.name)}</span>${p.line && g.lines && g.lines.length ? ` <small class="ln-mini">${esc(p.line)}</small>` : ''}${p.chuc_vu ? `<small class="cv-mini">${esc(p.chuc_vu)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.gone ? ' <small class="tc-mini gone" title="Không còn trong bảng chấm công của đội – phân công của người này cần thay">Không còn trong quân số</small>' : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
       <td class="s num">${p.total === '' ? '' : esc(p.total)}</td><td class="s num ${Number(p.lack) > 0 ? 'bad' : ''}">${p.lack === '' ? '' : esc(p.lack)}</td>${cells}</tr>`;
   }).join('');
   box.dataset.brush = AS.brush || '';
@@ -242,7 +250,7 @@ function onCellClick(e) {
   if (AS.brush === 'DEL') { eraseCell(td, p, d, i); return; }
   const c = c0;
   const br = brushBr();
-  if (!c.has[br] && !c.why && !canTake(p.role, br)) { toast(`${p.name} thuộc nhóm SAG (P4_SAG) – không nhận ATVSLĐ`, 'warn'); return; }
+  if (!c.has[br] && !c.why && !canTake(p.role, br, p.atv)) { toast(`${p.name} thuộc nhóm SAG (P4_SAG) – không nhận ATVSLĐ`, 'warn'); return; }
   const k = opKey(d.date, br, id);
   const orig = !!AS.g.asg[`${d.date}|${br}|${id}`];
   const next = !c.has[br];
@@ -285,7 +293,7 @@ function openReplace(from, d, br) {
   const g = AS.g, i = g.days.indexOf(d);
   const reason = g.need[`${d.date}|${br}|${from.id}`] || '';
   const cands = g.people.filter((p) => p.id !== from.id && !p.gone).map((p) => ({ p, c: cellState(p, d, i) }))
-    .filter((x) => !x.c.why && !x.c.has[br] && canTake(x.p.role, br))
+    .filter((x) => !x.c.why && !x.c.has[br] && canTake(x.p.role, br, x.p.atv))
     .sort((a, b) => personCmp((q) => ({ role: q.role, team: g.team, to: q.to, name: q.name }))(a.p, b.p));
   const other = br === 'SAG' ? 'ATVSLD' : 'SAG';
   openSheet({

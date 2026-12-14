@@ -71,6 +71,22 @@ async function photoData(p) {
   await DB.put('cache', { key: p.file_id, data, info, t: Date.now() });
   return { data, info };
 }
+/** Số ảnh tối đa cho 1 finding (mỗi lần bấm "+ Ảnh" thêm 1 ảnh) */
+const maxFindingPhotos = () => Number(setting('photos_per_finding', 10)) || 10;
+/** Slot cho ảnh mới: luôn lớn hơn slot đang có (giữ thứ tự chụp) */
+const nextPhotoSlot = (photos) => (photos || []).reduce((m, p) => Math.max(m, Number(p.slot) || 0), 0) + 1;
+/** Danh sách ảnh của 1 dòng PHAT_HIEN từ máy chủ: photos_json (mới, nhiều ảnh) hoặc photo1_/photo2_ (cũ) */
+function finPhotos(f) {
+  if (!f) return [];
+  if (f.photos_json) {
+    try {
+      const a = JSON.parse(f.photos_json);
+      if (Array.isArray(a) && a.length) return a.filter((p) => p && p.file_id).map((p, i) => ({ slot: Number(p.slot) || i + 1, file_id: p.file_id, info: parseInfo(p.info) }));
+    } catch (e) { /* dùng cột cũ */ }
+  }
+  return [1, 2].filter((n) => f['photo' + n + '_id']).map((n) => ({ slot: n, file_id: f['photo' + n + '_id'], info: parseInfo(f['photo' + n + '_info']) }));
+}
+const driveLink = (id) => 'https://drive.google.com/file/d/' + id + '/view';
 function parseInfo(v) { if (!v) return {}; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch (e) { return {}; } }
 
 /** Gắn ảnh vào các <img data-fid> (tải dần) */

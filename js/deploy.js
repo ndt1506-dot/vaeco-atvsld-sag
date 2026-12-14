@@ -110,7 +110,7 @@ async function renderMonitor(fresh) {
     if (!$('#monList')) return;
     const cards = Object.keys(j.cells).filter((k) => k.endsWith('|' + DP.mon.date)).flatMap((k) => j.cells[k]).filter((c) => !c.quick);
     $('#monList').innerHTML = cards.length ? `<div class="mon-grid">${cards.map((c) => boardCard(c, 'full')).join('')}</div>`
-      : `<p class="muted">Chưa có phân công ngày ${fmtDate(DP.mon.date)}.${S.user.role !== 'P3' ? ' Vào mục Phân công để giao việc.' : ''}</p>`;
+      : `<p class="muted">Chưa có phân công ngày ${fmtDate(DP.mon.date)}.${isMgr() ? ' Vào mục Phân công để giao việc.' : ''}</p>`;
     bindBoardCards($('#monList'));
     }, { slot: 'monList', box: '#monList', fresh: fresh === true });
   } catch (e) { if ($('#monList')) $('#monList').innerHTML = `<p class="muted">${e.kind === 'OFFLINE' ? 'Cần có mạng để xem tiến độ.' : esc(e.message)}</p>`; }

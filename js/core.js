@@ -1,14 +1,26 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '3.1.36';
+const APP_VERSION = '4.0.0-preview';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
-const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Thành viên' };
+const ROLES = ['P1', 'P2', 'P3', 'P4_ATVSLD', 'P4_SAG'];
+const ROLE_SHORT = { P1: 'P1', P2: 'P2', P3: 'P3', P4_ATVSLD: 'P4 · ATVSLĐ', P4_SAG: 'P4 · SAG' };
+const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Đại diện SAG & ATVSLĐ', P4_ATVSLD: 'P4 · Nhóm ATVSLĐ', P4_SAG: 'P4 · Nhóm SAG' };
 const ROLE_DESC = {
-  P1: 'Ban giám đốc, phó giám đốc, quản lý SAG & ATVSLĐ toàn trung tâm – xem và quản lý mọi đội.',
-  P2: 'Đội trưởng, đội phó, đầu mối SAG & ATVSLĐ của đội – phân công và quản trị trong đội mình.',
-  P3: 'Thành viên đội – điền checklist khi được phân công, xem thông tin của đội mình.',
+  P1: 'Lãnh đạo trung tâm, Phòng Kỹ thuật – xem, phân công, theo dõi, tra cứu, thống kê và quản trị toàn trung tâm.',
+  P2: 'Đội trưởng, đội phó, zone manager, foreman, PPC – phân công, theo dõi và quản trị P3/P4 trong đội mình.',
+  P3: 'Đại diện SAG & ATVSLĐ của đội – phân công đội mình, thực hiện SAG và ATVSLĐ được giao, quản trị P4 trong đội.',
+  P4_ATVSLD: 'Thành viên nhóm ATVSLĐ – thực hiện ATVSLĐ và SAG được giao, xem thông tin của đội mình.',
+  P4_SAG: 'Thành viên đội – thực hiện SAG được giao, xem thông tin của đội mình.',
 };
+const ROLE_RANK = { P1: 1, P2: 2, P3: 3, P4_ATVSLD: 4, P4_SAG: 5 };
+const rankOf = (r) => ROLE_RANK[r] || 5;
+/** nhánh người có cấp này nhận được: P3 + P4_ATVSLD cả hai; P4_SAG chỉ SAG; P1/P2 không nhận phân công */
+const canTake = (role, br) => role === 'P3' || role === 'P4_ATVSLD' || (role === 'P4_SAG' && br === 'SAG') || (!role && br === 'SAG');
+/** cấp mình được đặt cho người khác (thấp hơn mình) */
+const rolesBelow = (r) => ROLES.filter((x) => rankOf(x) > rankOf(r));
+/** đội mình quản lý (P2/P3 có thể quản thêm đội ở mgr_teams) */
+const myTeams = () => [S.user.team].concat(String(S.user.mgr_teams || '').split(/[,;]/).map((x) => x.trim()).filter((x) => x && x !== S.user.team));
 const DOW = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
 const DOW_S = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const BUOI = { S: 'Buổi sáng', C: 'Buổi chiều', X: '' };
@@ -37,7 +49,19 @@ const uniq = (a) => [...new Set(a.filter((x) => x !== undefined && x !== null &&
 /** Mã nhân viên: chỉ cần nhập số, bỏ qua VAE và số 0 ở đầu → 'VAE' + 5 chữ số */
 const vaeId = (v) => { const s = String(v || '').replace(/\s+/g, '').toUpperCase(); const m = s.match(/^(?:VAE)?0*(\d+)$/); return m ? 'VAE' + m[1].padStart(5, '0') : s; };
 const isP1 = () => S.user && S.user.role === 'P1';
-const isMgr = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2');
+const isMgr = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2' || S.user.role === 'P3');
+const isP4 = () => S.user && /^P4/.test(S.user.role);
+/* ---------- bảng mã chấm công (máy chủ gửi trong master.shifts): mã → [đi làm?, [[bắt đầu, kết thúc] phút], diễn giải] ---------- */
+const shiftInfo = (code) => { const k = String(code || '').toUpperCase().replace(/\s+/g, ''); return k && S.master && S.master.shifts ? S.master.shifts[k] || null : null; };
+const hmText = (m) => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mi = m % 60; return h + 'h' + (mi ? pad(mi) : ''); };
+/** '20h-4h <8h>' */
+function shiftText(code) {
+  const i = shiftInfo(code);
+  let rr = i && i[1].length ? i[1] : [];
+  if (!rr.length) String(code || '').toUpperCase().split('+').forEach((t) => { const j = shiftInfo(t); if (j) rr = rr.concat(j[1]); });
+  if (!rr.length) return i ? i[2] : '';
+  return rr.map((r) => { const d = (((r[1] - r[0]) % 1440) + 1440) % 1440 || 1440; return `${hmText(r[0])}-${hmText(r[1])} <${d / 60}h>`; }).join(' + ');
+}
 /** Nhãn trực: máy chủ v3 trả sẵn 'Zone 128' / 'Tổ 2' */
 const zoneLabel = (to) => (!to ? '' : /^(Zone|Tổ)\s/.test(to) ? to : `Zone ${to}`);
 const zoneKey = (z) => String(z || '').replace(/^(Zone|Tổ)\s+/, '');
@@ -51,7 +75,7 @@ const teamInfo = (code) => (S.master.teams || []).find((t) => t.code === code) |
 const teamName = (code) => teamInfo(code).name || code;
 /* ---------- thứ tự danh sách người: P1 → P2 → P3; P1/P2: tổ FM-PPC trước; rồi zone 128 → 34 → 567 → AVI (P3: FM-PPC sau AVI)
    (đội khác: tổ 1 → 2 …), tổ khác xếp sau; cùng tổ thì theo TÊN A → Z (rồi họ, tên đệm) ---------- */
-const ROLE_ORDER = { P1: 0, P2: 1, P3: 2 };
+const ROLE_ORDER = { P1: 0, P2: 1, P3: 2, P4_ATVSLD: 3, P4_SAG: 4 };
 /** chuẩn hóa ô Tổ: "Tổ 2" → "2", "Zone 128" → "128", chữ hoa */
 const toNorm = (to) => String(to || '').trim().toUpperCase().replace(/^(T[ỔO]|ZONE)\s*/, '').trim();
 const ZONES = ['128', '34', '567', 'AVI'];
@@ -66,7 +90,7 @@ function toKeyOf(rule, to) {
 }
 function toOrder(rule, to, role) {
   const s = toNorm(to);
-  if (s === 'FM-PPC' || s === 'FMPPC') return role === 'P3' ? 999 : -1; // P1/P2: FM-PPC lên đầu; P3: sau các zone/tổ
+  if (s === 'FM-PPC' || s === 'FMPPC') return rankOf(role) >= 3 ? 999 : -1; // P1/P2: FM-PPC lên đầu; P3/P4: sau các zone/tổ
   const z = ZONES.indexOf(s);
   if (z >= 0 && rule !== 'all') return z; // đội ghi zone: 128 → 34 → 567 → AVI
   if ((rule === 'to2' || rule === 'to7') && /^\d+$/.test(s)) return Number(s);
@@ -78,7 +102,7 @@ const teamUsesZones = (team, users) => (users || []).some((u) => u.team === team
 function personCmp(get, byTeam) {
   return (x, y) => {
     const a = get(x), b = get(y);
-    return (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2)
+    return (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4)
       || (byTeam ? String(a.team || '').localeCompare(String(b.team || ''), 'vi') : 0)
       || toOrder(teamInfo(a.team).to_rule, a.to, a.role) - toOrder(teamInfo(b.team).to_rule, b.to, b.role)
       || String(a.to || '').localeCompare(String(b.to || ''), 'vi', { numeric: true })
@@ -131,7 +155,7 @@ async function api(action, payload = {}) {
   try {
     r = await fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow',
-      body: JSON.stringify({ ...payload, action, token: S.token || '' }),
+      body: JSON.stringify({ ...payload, action, token: S.token || '', cv: APP_VERSION }),
     });
   } catch (e) { throw new ApiError('Không kết nối được máy chủ', 'NETWORK'); }
   if (!r.ok) throw new ApiError('Máy chủ lỗi HTTP ' + r.status, 'HTTP');
@@ -281,7 +305,7 @@ async function pullMaster(manual) {
   if (!S.token || !navigator.onLine || !apiUrl()) return false;
   try {
     const j = await api('master', {});
-    ['teams', 'zones', 'items', 'users', 'settings', 'my'].forEach((k) => { S.master[k] = j[k] || (k === 'settings' ? {} : []); });
+    ['teams', 'zones', 'items', 'users', 'settings', 'my', 'shifts'].forEach((k) => { S.master[k] = j[k] || (k === 'settings' || k === 'shifts' ? {} : []); });
     S.master.zones.sort((a, b) => Math.min(...a.days) - Math.min(...b.days));
     S.master.teams.forEach((t) => { t.to_list = TO_LIST[t.to_rule] || []; });
     S.master.pulled_at = nowIso();
@@ -435,13 +459,13 @@ async function logout() {
 
 /* ---------- điều hướng theo vai trò ---------- */
 const NAV = [
-  { v: 'info', label: 'Thông tin chung', short: 'Thông tin', icon: 'home', roles: ['P1', 'P2', 'P3'] },
-  { v: 'assign', label: 'Phân công', short: 'Phân công', icon: 'users', roles: ['P1', 'P2'] },
-  { v: 'deploy', label: 'Triển khai', short: 'Triển khai', icon: 'check', roles: ['P1', 'P2', 'P3'] },
-  { v: 'lookup', label: 'Tra cứu', short: 'Tra cứu', icon: 'search', roles: ['P1', 'P2', 'P3'] },
-  { v: 'stats', label: 'Thống kê', short: 'Thống kê', icon: 'chart', roles: ['P1', 'P2', 'P3'] },
-  { v: 'admin', label: 'Quản trị', short: 'Quản trị', icon: 'gear', roles: ['P1', 'P2'] },
-  { v: 'account', label: 'Tài khoản', short: 'Tài khoản', icon: 'user', roles: ['P1', 'P2', 'P3'] },
+  { v: 'info', label: 'Thông tin chung', short: 'Thông tin', icon: 'home', roles: ROLES },
+  { v: 'assign', label: 'Phân công', short: 'Phân công', icon: 'users', roles: ['P1', 'P2', 'P3'] },
+  { v: 'deploy', label: 'Triển khai', short: 'Triển khai', icon: 'check', roles: ROLES },
+  { v: 'lookup', label: 'Tra cứu', short: 'Tra cứu', icon: 'search', roles: ROLES },
+  { v: 'stats', label: 'Thống kê', short: 'Thống kê', icon: 'chart', roles: ROLES },
+  { v: 'admin', label: 'Quản trị', short: 'Quản trị', icon: 'gear', roles: ['P1', 'P2', 'P3'] },
+  { v: 'account', label: 'Tài khoản', short: 'Tài khoản', icon: 'user', roles: ROLES },
 ];
 const ICONS = {
   home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
@@ -458,7 +482,7 @@ const ICONS = {
 const icon = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
 
 function navItems() { return S.user ? NAV.filter((n) => n.roles.includes(S.user.role)) : []; }
-const defaultView = () => (S.user && S.user.role === 'P3' ? 'deploy' : 'info');
+const defaultView = () => (isP4() ? 'deploy' : 'info');
 function renderNav() {
   if (!S.user) return;
   const items = navItems();
@@ -729,7 +753,7 @@ RENDER.account = async function () {
           <div class="avatar lg">${esc(firstName(u.full_name).charAt(0))}</div>
           <div><h3>${esc(u.full_name)}</h3>
             <div class="muted">${esc(u.vaeco_id)} · ${esc(teamName(u.team))}${u.to ? ' · Tổ ' + esc(u.to) : ''}${u.job_title ? ' · ' + esc(u.job_title) : ''}</div>
-            <span class="role-pill r-${esc(u.role)}">${esc(ROLE_LABEL[u.role] || u.role)}</span>
+            <span class="role-pill r-${esc(u.role)}">${esc(ROLE_LABEL[u.role] || u.role)}</span>${u.chuc_vu ? `<span class="muted small"> · ${esc(u.chuc_vu)}</span>` : ''}
             <p class="small muted">${esc(ROLE_DESC[u.role] || '')}</p></div>
         </div>
         <button class="btn ghost block" id="accPwToggle" type="button" aria-expanded="false">Đổi mật khẩu</button>

@@ -133,7 +133,7 @@ function drawPhieuSheet(pid, j) {
   const extraIds = uniq((j.records || []).map((r) => r.item_id)).filter((id) => !items.some((i) => i.item_id === id));
   const allItems = items.concat(extraIds.map((id) => { const r = j.records.find((x) => x.item_id === id); return { item_id: id, stt: '', group: r.item_group, content: '', section: 'daily' }; }));
   const isMine = S.user.vaeco_id === a.vaeco_id;
-  const canMgr = isP1() || (S.user.role === 'P2' && S.user.team === a.team);
+  const canMgr = isP1() || (S.user.role === 'P2' && myTeams().includes(a.team));
   const cell = (it, b) => {
     const r = R[it.item_id + '_' + b];
     const s = r ? r.status : '';

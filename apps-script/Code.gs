@@ -1,5 +1,5 @@
 /**
- * VAECO HAN – Checklist SAG & ATVSLĐ · Máy chủ Google Apps Script · v3
+ * VAECO HAN – Checklist SAG & ATVSLĐ · Máy chủ Google Apps Script · v4
  * ---------------------------------------------------------------------------
  * NGUỒN DỮ LIỆU CHÍNH
  *  - Sổ hệ thống (VAECO_SAG_ATVSLD_HE_THONG): người dùng + quyền, đội, hạng mục checklist, cài đặt, nhật ký, thiết bị nhận thông báo.
@@ -17,7 +17,7 @@
  * Cài lần đầu: chạy setupV3() từ trình soạn thảo.
  */
 
-const VERSION = '4.1.2';
+const VERSION = '4.1.3';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -1312,7 +1312,8 @@ function phieuDetail_(b, me) {
   const p = mrows_(ym, 'PHIEU').find((x) => x.phieu_id === pid) || null;
   const base = a || p;
   if (!base) throw new Error('Không tìm thấy phiếu');
-  if (me.role !== 'P1' && base.team !== me.team && normId_(base.vaeco_id) !== normId_(me.vaeco_id)) throw new Error('FORBIDDEN: Phiếu của đội khác');
+  // v4.1.3: P2/P3 xem được phiếu của mọi đội mình quản lý (đội chính + mgr_teams), không chỉ đội chính
+  if (me.role !== 'P1' && myTeams_(me).indexOf(base.team) < 0 && normId_(base.vaeco_id) !== normId_(me.vaeco_id)) throw new Error('FORBIDDEN: Phiếu của đội khác');
   const recs = rowsByPhieu_(ym, 'KET_QUA', pid);
   const fins = rowsByPhieu_(ym, 'PHAT_HIEN', pid).filter((f) => f.fix_status !== 'VOID');
   const co = a ? asgs.filter((x) => truthy_(x.active) && x.shift_date === a.shift_date && x.team === a.team && x.branch === a.branch && x.asg_id !== a.asg_id)
@@ -1950,11 +1951,13 @@ function getPhoto_(b, me) {
   const root = rootFolder_().getId();
   while (p.hasNext() && depth < 8) { const fo = p.next(); if (fo.getId() === root) { ok = true; break; } p = fo.getParents(); depth++; }
   if (!ok) throw new Error('Không có quyền xem ảnh này');
-  // P2/P3 chỉ xem ảnh của đội mình (tên thư mục đội nằm ngay trên thư mục nhánh)
+  // P2/P3 chỉ xem ảnh của đội mình quản lý (tên thư mục đội nằm ngay trên thư mục nhánh)
+  // v4.1.3: tính cả đội quản lý thêm (mgr_teams), không chỉ đội chính
   if (me.role !== 'P1') {
     const br = f.getParents(); const teamF = br.hasNext() ? br.next().getParents() : null;
     const tname = teamF && teamF.hasNext() ? teamF.next().getName() : '';
-    if (tname && tname !== String(me.team).replace(/[\\/:*?"<>|]/g, '')) throw new Error('FORBIDDEN: Ảnh của đội khác');
+    const okTeams = myTeams_(me).map((t) => String(t).replace(/[\\/:*?"<>|]/g, ''));
+    if (tname && okTeams.indexOf(tname) < 0) throw new Error('FORBIDDEN: Ảnh của đội khác');
   }
   const blob = f.getBlob();
   let info = {};

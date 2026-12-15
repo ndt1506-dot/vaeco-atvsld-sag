@@ -91,6 +91,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` rồi thêm dòng vào `ROUTES
 
 **v4.1 (12/2026)**: bỏ cấp `P4_ATVSLD` – dữ liệu cũ ghi P4_ATVSLD được đọc là P3 (`roleOf_` / `normRole`); hàm `chuyenP4AtvsldSangP3` ghi lại USERS + PHAN_CAP. P1/P2 có `atv` = P3 nhận cả SAG và ATVSLĐ. Quản trị: P1 chỉnh P1–P4; P2 chỉnh P2–P4 trong đội mình; P3, P4 không chỉnh gì (`canSetRole_` / `canSetRole`). Cấp, chức vụ, đội, tổ kế thừa tháng trước (P1–P3 không bị kéo đội/hạ cấp khi quét chấm công; tổ trống thì giữ tổ cũ). Lưới Phân công: nhóm ATVSLĐ → SAG → Quản lý đội; mọi người đều hiện lịch. Chụp ảnh nhanh nằm giữa thanh dưới (điện thoại) và cuối thanh bên (máy tính).
 
+- **v4.1.3 (máy chủ)**: xem chi tiết phiếu (`phieuDetail_`) và xem ảnh (`getPhoto_`) xét theo mọi đội mình quản lý (`myTeams_` = đội chính + `mgr_teams`), không chỉ đội chính.
 - Nhận việc: `canTake_(role, branch, atv)` (server) = `canTake(role, branch, atv)` (client). Hai bên phải giống nhau.
 - Đổi quyền: chỉ đổi người **cấp thấp hơn mình**, trong đội mình (P1: mọi người). `checkRoleChange_`, `canEditUser_`, `assignableRoles_`.
 - **Nạp danh sách**: sửa tab `PHAN_CAP` → Apps Script chạy `apDungPhanCap`. Mỗi người lấy cấp cao nhất trong các dòng của mình; P1–P3 lấy đội từ danh sách (đội thứ hai trở đi vào `mgr_teams`); ai có dòng P3/P4_ATVSLD mà cấp cao nhất là P1/P2 thì được ghi `atv`; người không có trong danh sách → P4_SAG. Dòng chỉ có Line (không có role) chỉ cập nhật `line`. Kết quả ghi log: số người mỗi cấp + `chua_tim_thay`.

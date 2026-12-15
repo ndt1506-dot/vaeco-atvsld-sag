@@ -1,24 +1,29 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '4.0.2';
+const APP_VERSION = '4.1.0';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
-const ROLES = ['P1', 'P2', 'P3', 'P4_ATVSLD', 'P4_SAG'];
-const ROLE_SHORT = { P1: 'P1', P2: 'P2', P3: 'P3', P4_ATVSLD: 'P4 · ATVSLĐ', P4_SAG: 'P4 · SAG' };
-const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Đại diện SAG & ATVSLĐ', P4_ATVSLD: 'P4 · Nhóm ATVSLĐ', P4_SAG: 'P4 · Nhóm SAG' };
+/* v4.1: bỏ cấp P4_ATVSLD – mọi thành viên P4_ATVSLD cũ là P3 (normRole đổi dữ liệu cũ) */
+const ROLES = ['P1', 'P2', 'P3', 'P4_SAG'];
+const normRole = (r) => (/^P4_?(ATVSL[DĐ]|A)$/i.test(String(r || '')) ? 'P3' : r);
+/** đổi role / atv / home_role cũ (P4_ATVSLD) trong một đối tượng người dùng → P3 */
+const fixRole = (u) => { if (u) ['role', 'atv', 'home_role'].forEach((k) => { if (u[k]) u[k] = normRole(u[k]); }); return u; };
+const ROLE_SHORT = { P1: 'P1', P2: 'P2', P3: 'P3', P4_SAG: 'P4 · SAG' };
+const ROLE_LABEL = { P1: 'P1 · Quản lý trung tâm', P2: 'P2 · Quản lý đội', P3: 'P3 · Nhóm SAG & ATVSLĐ', P4_SAG: 'P4 · Nhóm SAG' };
 const ROLE_DESC = {
   P1: 'Lãnh đạo trung tâm, Phòng Kỹ thuật – xem, phân công, theo dõi, tra cứu, thống kê và quản trị toàn trung tâm.',
-  P2: 'Đội trưởng, đội phó, zone manager, foreman, PPC – phân công, theo dõi và quản trị P3/P4 trong đội mình.',
-  P3: 'Đại diện SAG & ATVSLĐ của đội – phân công đội mình, thực hiện SAG và ATVSLĐ được giao, quản trị P4 trong đội.',
-  P4_ATVSLD: 'Thành viên nhóm ATVSLĐ – thực hiện ATVSLĐ và SAG được giao, xem thông tin của đội mình.',
+  P2: 'Đội trưởng, đội phó, zone manager, foreman, PPC – phân công, theo dõi và quản trị P2/P3/P4 trong đội mình.',
+  P3: 'Nhóm SAG & ATVSLĐ của đội – phân công đội mình, thực hiện SAG và ATVSLĐ được giao.',
   P4_SAG: 'Thành viên đội – thực hiện SAG được giao, xem thông tin của đội mình.',
 };
-const ROLE_RANK = { P1: 1, P2: 2, P3: 3, P4_ATVSLD: 4, P4_SAG: 5 };
-const rankOf = (r) => ROLE_RANK[r] || 5;
-/** nhánh người có cấp này nhận được: P3 + P4_ATVSLD cả hai; P4_SAG chỉ SAG; P1/P2 không nhận phân công */
-const canTake = (role, br, atv) => ((role === 'P1' || role === 'P2') && /^P(3|4_ATVSLD)$/.test(atv || '')) || role === 'P3' || role === 'P4_ATVSLD' || (role === 'P4_SAG' && br === 'SAG') || (!role && br === 'SAG');
-/** cấp mình được đặt cho người khác (thấp hơn mình) */
-const rolesBelow = (r) => ROLES.filter((x) => rankOf(x) > rankOf(r));
+const ROLE_RANK = { P1: 1, P2: 2, P3: 3, P4_SAG: 4 };
+const rankOf = (r) => ROLE_RANK[normRole(r)] || 4;
+/** nhánh người có cấp này nhận được: P3 cả hai; P4_SAG chỉ SAG; P1/P2 không nhận phân công trừ khi đồng thời thuộc P3 (atv) → cả SAG và ATVSLĐ */
+const canTake = (role, br, atv) => { role = normRole(role); return ((role === 'P1' || role === 'P2') && normRole(atv) === 'P3') || role === 'P3' || (role === 'P4_SAG' && br === 'SAG') || (!role && br === 'SAG'); };
+/** quản trị (v4.1): P1 chỉnh P1–P4 · P2 chỉnh P2–P4 trong đội · P3, P4 không chỉnh gì */
+const canSetRole = (me, r) => { me = normRole(me); return me === 'P1' || (me === 'P2' && rankOf(r) >= 2); };
+/** cấp mình được đặt cho người khác */
+const rolesBelow = (r) => ROLES.filter((x) => canSetRole(r, x));
 /** đội mình quản lý (P2/P3 có thể quản thêm đội ở mgr_teams) */
 const myTeams = () => [S.user.team].concat(String(S.user.mgr_teams || '').split(/[,;]/).map((x) => x.trim()).filter((x) => x && x !== S.user.team));
 const DOW = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
@@ -50,7 +55,8 @@ const uniq = (a) => [...new Set(a.filter((x) => x !== undefined && x !== null &&
 const vaeId = (v) => { const s = String(v || '').replace(/\s+/g, '').toUpperCase(); const m = s.match(/^(?:VAE)?0*(\d+)$/); return m ? 'VAE' + m[1].padStart(5, '0') : s; };
 const isP1 = () => S.user && S.user.role === 'P1';
 const isMgr = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2' || S.user.role === 'P3');
-const isP4 = () => S.user && /^P4/.test(S.user.role);
+const isP4 = () => S.user && S.user.role === 'P4_SAG';
+const isAdmin = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2');
 /* ---------- bảng mã chấm công (máy chủ gửi trong master.shifts): mã → [đi làm?, [[bắt đầu, kết thúc] phút], diễn giải] ---------- */
 const shiftInfo = (code) => { const k = String(code || '').toUpperCase().replace(/\s+/g, ''); return k && S.master && S.master.shifts ? S.master.shifts[k] || null : null; };
 const hmText = (m) => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mi = m % 60; return h + 'h' + (mi ? pad(mi) : ''); };
@@ -75,7 +81,7 @@ const teamInfo = (code) => (S.master.teams || []).find((t) => t.code === code) |
 const teamName = (code) => teamInfo(code).name || code;
 /* ---------- thứ tự danh sách người: P1 → P2 → P3; P1/P2: tổ FM-PPC trước; rồi zone 128 → 34 → 567 → AVI (P3: FM-PPC sau AVI)
    (đội khác: tổ 1 → 2 …), tổ khác xếp sau; cùng tổ thì theo TÊN A → Z (rồi họ, tên đệm) ---------- */
-const ROLE_ORDER = { P1: 0, P2: 1, P3: 2, P4_ATVSLD: 3, P4_SAG: 4 };
+const ROLE_ORDER = { P1: 0, P2: 1, P3: 2, P4_SAG: 3 };
 /** chuẩn hóa ô Tổ: "Tổ 2" → "2", "Zone 128" → "128", chữ hoa */
 const toNorm = (to) => String(to || '').trim().toUpperCase().replace(/^(T[ỔO]|ZONE)\s*/, '').trim();
 const ZONES = ['128', '34', '567', 'AVI'];
@@ -102,7 +108,7 @@ const teamUsesZones = (team, users) => (users || []).some((u) => u.team === team
 function personCmp(get, byTeam) {
   return (x, y) => {
     const a = get(x), b = get(y);
-    return (ROLE_ORDER[a.role] ?? 4) - (ROLE_ORDER[b.role] ?? 4)
+    return (ROLE_ORDER[normRole(a.role)] ?? 3) - (ROLE_ORDER[normRole(b.role)] ?? 3)
       || (byTeam ? String(a.team || '').localeCompare(String(b.team || ''), 'vi') : 0)
       || toOrder(teamInfo(a.team).to_rule, a.to, a.role) - toOrder(teamInfo(b.team).to_rule, b.to, b.role)
       || String(a.to || '').localeCompare(String(b.to || ''), 'vi', { numeric: true })
@@ -130,8 +136,8 @@ function toChoices(team, users, cur) {
   const rest = [...extra].filter((x) => x && !up.includes(x.toUpperCase()) && !up.includes(toNorm(x))).sort((a, b) => toOrder(rule, a) - toOrder(rule, b) || a.localeCompare(b, 'vi', { numeric: true }));
   return base.concat(rest);
 }
-/** nhãn ô tổ trong danh sách chọn: "1" → "Tổ 1"; đội 2 tổ ghi zone: "128" → "Zone 128 · Tổ 1" */
-const toLabel = (rule, x) => { const k = toKeyOf(rule, x); if (!k) return x; if (ZONES.includes(toNorm(x))) return rule === 'to2' ? `Zone ${toNorm(x)} · Tổ ${k}` : x; return 'Tổ ' + k; };
+/** v4.1 – tên gọi tổ/zone: "1" → "Tổ 1", "2" → "Tổ 2"; "128" → "Zone 128", "34" → "Zone 34", "567" → "Zone 567", "AVI" → "Zone AVI"; khác giữ nguyên (FM-PPC …) */
+const toLabel = (rule, x) => { const s = toNorm(x); if (!s) return ''; if (ZONES.includes(s)) return 'Zone ' + s; if (/^0?\d$/.test(s)) return 'Tổ ' + Number(s); return String(x).trim(); };
 const firstName = (n) => String(n || '?').trim().split(/\s+/).pop();
 
 /* ---------- trạng thái ---------- */
@@ -299,7 +305,7 @@ function teamSelect(id, value, withAll = true) {
 
 async function loadMasterLocal() {
   const m = await DB.kvGet('master');
-  if (m) S.master = Object.assign(S.master, m);
+  if (m) { S.master = Object.assign(S.master, m); (S.master.users || []).forEach(fixRole); }
 }
 async function pullMaster(manual) {
   if (!S.token || !navigator.onLine || !apiUrl()) return false;
@@ -308,10 +314,11 @@ async function pullMaster(manual) {
     ['teams', 'zones', 'items', 'users', 'settings', 'my', 'shifts'].forEach((k) => { S.master[k] = j[k] || (k === 'settings' || k === 'shifts' ? {} : []); });
     S.master.zones.sort((a, b) => Math.min(...a.days) - Math.min(...b.days));
     S.master.teams.forEach((t) => { t.to_list = TO_LIST[t.to_rule] || []; });
+    S.master.users.forEach(fixRole);
     S.master.pulled_at = nowIso();
     S.pulledOnce = true;
     await DB.kvSet('master', S.master);
-    if (j.user) { S.user = Object.assign(S.user || {}, j.user); await saveSession(); renderNav(); }
+    if (j.user) { S.user = fixRole(Object.assign(S.user || {}, j.user)); await saveSession(); renderNav(); }
     await mergeMyAssignments();
     rerender();
     if (manual) toast('Đã cập nhật danh mục và phân công', 'ok');
@@ -376,7 +383,7 @@ async function doLogin(e) {
   try {
     const prev = S.user && S.user.vaeco_id;
     const j = await api('login', { vaeco_id: id, password: pw });
-    S.token = j.token; S.user = j.user;
+    S.token = j.token; S.user = fixRole(j.user);
     await saveSession();
     $('#loginPw').value = '';
     if (prev && prev !== S.user.vaeco_id) { S.dep = { date: null, branch: 'SAG', auto: true }; S.view = ''; }
@@ -432,7 +439,7 @@ async function changePassword(oldPw, newPw, newPw2) {
   const p = pwPolicy(newPw);
   if (p) throw new Error(p);
   const j = await api('changePassword', { old_password: oldPw, new_password: newPw });
-  S.token = j.token; S.user = j.user;
+  S.token = j.token; S.user = fixRole(j.user);
   await saveSession();
 }
 async function doPwForm(e) {
@@ -464,7 +471,7 @@ const NAV = [
   { v: 'deploy', label: 'Triển khai', short: 'Triển khai', icon: 'check', roles: ROLES },
   { v: 'lookup', label: 'Tra cứu', short: 'Tra cứu', icon: 'search', roles: ROLES },
   { v: 'stats', label: 'Thống kê', short: 'Thống kê', icon: 'chart', roles: ROLES },
-  { v: 'admin', label: 'Quản trị', short: 'Quản trị', icon: 'gear', roles: ['P1', 'P2', 'P3'] },
+  { v: 'admin', label: 'Quản trị', short: 'Quản trị', icon: 'gear', roles: ['P1', 'P2'] },
   { v: 'account', label: 'Tài khoản', short: 'Tài khoản', icon: 'user', roles: ROLES },
 ];
 const ICONS = {
@@ -478,26 +485,39 @@ const ICONS = {
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   sync: '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/>',
   out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+  cam: '<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.6l1.4-2h7l1.4 2h1.6A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
 
 function navItems() { return S.user ? NAV.filter((n) => n.roles.includes(S.user.role)) : []; }
 const defaultView = () => (isP4() ? 'deploy' : 'info');
+/** v4.1 – thanh dưới (điện thoại): 2 mục · CHỤP ẢNH ở chính giữa · 2 mục (mục cuối là "Thêm" nếu còn mục khác) */
+function navSplit() {
+  const items = navItems();
+  const pref = ['info', 'assign', 'deploy', 'lookup', 'stats', 'admin', 'account'];
+  const ord = items.slice().sort((a, b) => pref.indexOf(a.v) - pref.indexOf(b.v));
+  const main = ord.length <= 4 ? ord : ord.slice(0, 3);
+  return { main, rest: ord.filter((n) => !main.includes(n)) };
+}
 function renderNav() {
   if (!S.user) return;
   const items = navItems();
+  const camLabel = 'Chụp ảnh nhanh';
   $('#sideNav').innerHTML = items.map((n) => `<button class="sn ${S.view === n.v ? 'active' : ''}" data-view="${n.v}" type="button">${icon(n.icon)}<span>${n.label}</span></button>`).join('')
+    + `<button class="sn cam" data-cam="1" type="button" title="Chụp ảnh báo finding nhanh">${icon('cam')}<span>${camLabel}</span></button>`
     + `<div class="sn-foot">${esc(S.user.vaeco_id)} · ${esc(S.user.role)}<br>Phiên bản ${APP_VERSION}</div>`;
-  const main = items.length <= 5 ? items : items.filter((n) => ['info', 'assign', 'deploy', 'lookup'].includes(n.v));
-  const rest = items.filter((n) => !main.includes(n));
+  const { main, rest } = navSplit();
   const restActive = rest.some((n) => n.v === S.view);
-  $('#tabBar').innerHTML = main.map((n) => `<button class="tab ${S.view === n.v ? 'active' : ''}" data-view="${n.v}" type="button">${icon(n.icon)}<span>${n.short}</span></button>`).join('')
-    + (rest.length ? `<button class="tab ${restActive ? 'active' : ''}" data-more="1" type="button">${icon('more')}<span>Thêm</span></button>` : '');
-  $('#tabBar').style.setProperty('--tabs', main.length + (rest.length ? 1 : 0));
+  const tab = (n) => `<button class="tab ${S.view === n.v ? 'active' : ''}" data-view="${n.v}" type="button">${icon(n.icon)}<span>${n.short}</span></button>`;
+  const right = main.slice(2).map(tab).join('') + (rest.length ? `<button class="tab ${restActive ? 'active' : ''}" data-more="1" type="button">${icon('more')}<span>Thêm</span></button>` : '');
+  $('#tabBar').innerHTML = main.slice(0, 2).map(tab).join('')
+    + `<button class="tab cam" data-cam="1" type="button" aria-label="${camLabel} – báo finding"><span class="cam-ring">${icon('cam')}</span><span>Chụp ảnh</span></button>`
+    + right;
+  $('#tabBar').style.setProperty('--tabs', main.length + 1 + (rest.length ? 1 : 0));
   const u = S.user;
   $('#meBtn').textContent = firstName(u.full_name || u.vaeco_id).charAt(0).toUpperCase();
   $('#meBtn').title = `${u.full_name} · ${u.role}`;
-  $('#tbTeam').textContent = `${teamName(u.team)}${u.to ? ' · Tổ ' + u.to : ''}`;
+  $('#tbTeam').textContent = `${teamName(u.team)}${u.to ? ' · ' + toLabel(teamInfo(u.team).to_rule, u.to) : ''}`;
   if (typeof renderCamFab === 'function') renderCamFab();
   fireflies($('#sideNav'), 9);
   fireflies($('#tabBar'), 4);
@@ -575,8 +595,7 @@ function ffTick(t) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && FF.layers.length && !FF.raf) FF.raf = requestAnimationFrame(ffTick); });
 
 function openMoreMenu() {
-  const items = navItems();
-  const rest = items.length <= 5 ? [] : items.filter((n) => !['info', 'assign', 'deploy', 'lookup'].includes(n.v));
+  const { rest } = navSplit();
   openSheet({
     title: 'Thêm', body: `<div class="menu-list">${rest.map((n) => `<button class="menu-item" data-view="${n.v}" type="button">${icon(n.icon)}<span>${n.label}</span></button>`).join('')}
       <button class="menu-item" id="menuSync" type="button">${icon('sync')}<span>Đồng bộ ngay</span></button>

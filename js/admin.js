@@ -1,4 +1,4 @@
-/* QUẢN TRỊ (P1 toàn trung tâm · P2 quản P3/P4 trong đội · P3 quản P4 trong đội): Người dùng · Hạng mục */
+/* QUẢN TRỊ (v4.1: P1 chỉnh P1–P4 toàn trung tâm · P2 chỉnh P2–P4 trong đội · P3, P4 không chỉnh gì): Người dùng · Hạng mục */
 'use strict';
 
 const AD = { tab: 'users', users: null, q: '', role: '', team: '', line: '', br: 'SAG', month: null, multi: false, sel: new Set() };
@@ -7,10 +7,11 @@ const REL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 
 const inMyScope = (u) => isP1() || myTeams().includes(u.team) || myTeams().includes(u.home_team);
 
 RENDER.admin = function () {
-  const tabs = isP4() ? [] : S.user.role === 'P3' ? [['users', 'Người dùng']] : [['users', 'Người dùng'], ['items', 'Hạng mục']];
+  const tabs = isAdmin() ? [['users', 'Người dùng'], ['items', 'Hạng mục']] : [];
+  if (!tabs.length) { $('#view-admin').innerHTML = '<div class="empty"><b>Không có quyền quản trị</b><p class="muted small">Chỉ P1 và P2 chỉnh được người dùng.</p></div>'; return; }
   if (!tabs.some((t) => t[0] === AD.tab)) AD.tab = 'users';
   $('#view-admin').innerHTML = `
-    <div class="page-head"><div><h1>Quản trị</h1><p class="muted small">${isP1() ? 'P1 – quản trị toàn trung tâm' : S.user.role + ' – quản trị ' + esc(myTeams().map(teamName).join(', ')) + (S.user.role === 'P3' ? ' (P4_SAG ↔ P4_ATVSLD)' : ' (P3, P4)')}</p></div></div>
+    <div class="page-head"><div><h1>Quản trị</h1><p class="muted small">${isP1() ? 'P1 – quản trị toàn trung tâm' : S.user.role + ' – quản trị ' + esc(myTeams().map(teamName).join(', ')) + ' (P2, P3, P4)'}</p></div></div>
     <div class="seg big ${tabs.length < 2 ? 'hidden' : ''}" role="tablist">${tabs.map(([k, l]) => `<button class="${AD.tab === k ? 'on' : ''}" data-tab="${k}" role="tab" type="button">${l}</button>`).join('')}</div>
     <div id="adBody"></div>`;
   $$('#view-admin [data-tab]').forEach((b) => b.addEventListener('click', () => { AD.tab = b.dataset.tab; RENDER.admin(); }));
@@ -24,7 +25,7 @@ async function adUsers(reload) {
     if (!AD.users) box.innerHTML = '<p class="muted">Đang tải…</p>';
     try {
       await cached('listUsers', {}, (j) => {
-        AD.users = j.users;
+        AD.users = (j.users || []).map(fixRole);
         if (AD.tab !== 'users' || !$('#adBody')) return;
         const f = document.activeElement && document.activeElement.id === 'auQ';
         adUsers();
@@ -56,7 +57,7 @@ async function adUsers(reload) {
         <button class="ib ghost reload-ib" id="auSync" type="button" title="Đọc lại bảng chấm công" aria-label="Đọc lại bảng chấm công">${REL_ICON}</button>
       </div>
       <div class="role-counts">${ROLES.map((r) => `<button class="rc ${AD.role === r ? 'on' : ''}" data-rc="${r}" type="button"><span class="role-pill r-${r}">${esc(ROLE_SHORT[r])}</span><b>${cnt(r)}</b></button>`).join('')}<span class="small muted rc-total">${AD.users.length} tài khoản</span></div>
-      <p class="small muted">${isP1() ? 'P1 đặt được mọi cấp P1 → P4 (không tự đổi mình).' : S.user.role === 'P2' ? 'P2 đặt được P3, P4_ATVSLD, P4_SAG cho người trong đội mình.' : 'P3 chuyển được P4_SAG ↔ P4_ATVSLD trong đội mình.'} P4_SAG chỉ nhận SAG · P4_ATVSLD và P3 nhận cả SAG và ATVSLĐ · P1, P2 không nhận phân công. Mật khẩu mặc định khi tạo / đặt lại: <b>123456</b>.</p>
+      <p class="small muted">${isP1() ? 'P1 chỉnh được P1, P2, P3, P4 (không tự đổi quyền mình).' : 'P2 chỉnh được P2, P3, P4 trong đội mình (không tự đổi quyền mình).'} P3, P4 không chỉnh được gì. P4_SAG chỉ nhận SAG · P3 nhận cả SAG và ATVSLĐ · P1, P2 chỉ nhận phân công khi đồng thời thuộc P3. Mật khẩu mặc định khi tạo / đặt lại: <b>123456</b>.</p>
     </div>
     ${AD.multi ? bulkBar(list) : ''}
     <div class="u-list ${AD.multi ? 'multi' : ''}">${list.map((u) => `<button class="u-row ${u.active ? '' : 'off'} ${AD.sel.has(u.vaeco_id) ? 'sel' : ''}" data-u="${esc(u.vaeco_id)}" type="button" ${AD.multi && !selectable(u) ? 'disabled' : ''}>
@@ -91,11 +92,11 @@ async function adUsers(reload) {
 }
 
 /* ---------- chọn nhiều người → đổi quyền một lần ---------- */
-/** chỉ đổi được người có cấp thấp hơn mình, trong đội mình quản lý (P1: toàn trung tâm); không tự đổi mình */
+/** P1: mọi người · P2: P2, P3, P4 trong đội mình quản lý; không tự đổi mình */
 function selectable(u) {
   if (u.vaeco_id === S.user.vaeco_id) return false;
   if (isP1()) return true;
-  return inMyScope(u) && rankOf(u.role) > rankOf(S.user.role);
+  return inMyScope(u) && canSetRole(S.user.role, u.role);
 }
 const bulkRoles = () => (isP1() ? ROLES : rolesBelow(S.user.role));
 function bulkBar(list) {
@@ -106,7 +107,7 @@ function bulkBar(list) {
       <button class="link danger" id="bbNone" type="button">Bỏ chọn</button></div>
     <div class="bb-r"><span class="small muted">Đổi quyền thành</span>
       ${bulkRoles().map((r) => `<button class="btn small role-btn r-${r}" data-bulk="${r}" type="button" ${AD.sel.size ? '' : 'disabled'}>${esc(ROLE_SHORT[r])}</button>`).join('')}</div>
-    <p class="small muted bb-note">Bấm vào từng người để chọn. Người được đổi quyền sẽ phải đăng nhập lại để nhận quyền mới.${isP1() ? '' : ' Chỉ đổi được người cấp thấp hơn bạn trong đội mình.'}</p>
+    <p class="small muted bb-note">Bấm vào từng người để chọn. Người được đổi quyền sẽ phải đăng nhập lại để nhận quyền mới.${isP1() ? '' : ' Chỉ đổi được P2, P3, P4 trong đội mình.'}</p>
   </div>`;
 }
 function updateBulk() {
@@ -285,13 +286,13 @@ function roleChoices(u) {
   if (!u) return below;
   if (u.vaeco_id === me.vaeco_id) return [u.role];
   if (me.role === 'P1') return ROLES;
-  if (rankOf(u.role) > rankOf(me.role) && inMyScope(u)) return below;
+  if (canSetRole(me.role, u.role) && inMyScope(u)) return below;
   return [u.role];
 }
 function userForm(u) {
   const isNew = !u;
   const me = S.user;
-  const canEdit = isNew || me.role === 'P1' || (u.vaeco_id !== me.vaeco_id && inMyScope(u) && rankOf(u.role) > rankOf(me.role));
+  const canEdit = isAdmin() && (isNew || me.role === 'P1' || (u.vaeco_id !== me.vaeco_id && inMyScope(u) && canSetRole(me.role, u.role)));
   const self = u && u.vaeco_id === me.vaeco_id;
   const v = u || { vaeco_id: '', full_name: '', team: isP1() ? (AD.team || me.team) : me.team, to: '', job_title: '', phone: '', note: '', role: 'P4_SAG', line: '', chuc_vu: '', active: true };
   const roles = roleChoices(u);

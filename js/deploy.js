@@ -149,7 +149,7 @@ async function renderChecklist(ps) {
           <div class="cki-l">${/^Tổ/.test(a.zone || '') ? 'Tổ trực SAG hôm nay' : 'Zone trực SAG hôm nay'}</div>
           <div><span class="zone-badge">${esc(zoneLabel(a.zone) || 'Cả đội')}</span>${zoneDays(a.zone) ? ` <span class="muted small">(${esc(zoneDays(a.zone))})</span>` : ''}</div>
           ${a.to && a.zone && toKeyOf(teamInfo(a.team).to_rule, a.to) && toKeyOf(teamInfo(a.team).to_rule, a.to) !== zoneKey(a.zone).toUpperCase() ? `<div class="small warn-text">Bạn thuộc tổ ${esc(toLabel(teamInfo(a.team).to_rule, a.to))} – được phân công hỗ trợ ${esc(zoneLabel(a.zone))}</div>` : '<div class="small ok-text">✓ Đã khớp lịch trực SAG</div>'}
-        </div></div>` : `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🦺</span><div><div class="cki-l">Khu vực</div><b>${esc(teamName(a.team))}${a.zone ? ' · ' + esc(zoneLabel(a.zone)) : a.to ? ' · Tổ ' + esc(a.to) : ''}</b></div></div>`}
+        </div></div>` : `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🦺</span><div><div class="cki-l">Khu vực</div><b>${esc(teamName(a.team))}${a.zone ? ' · ' + esc(zoneLabel(a.zone)) : a.to ? ' · ' + esc(toLabel(teamInfo(a.team).to_rule, a.to)) : ''}</b></div></div>`}
         <div class="cki-people"><div class="cki-l">Người kiểm tra ${esc(BR[a.branch])} được phân công <span class="pill info">${people.length} nhân sự</span></div>
           <div class="chips">${people.map((x) => `<span class="pchip ${x.me ? 'me' : ''}">👤 ${esc(x.full_name)} – ${esc(x.vaeco_id)}</span>`).join('')}</div></div>
       </div>
@@ -612,7 +612,7 @@ function zaloText() {
   const L = [
     `📋 BÁO CÁO CHECKLIST ${BR[a.branch]} HẰNG NGÀY – ${teamName(a.team).toUpperCase()}`,
     `📅 Ngày: ${fmtDate(a.shift_date)} (${DOW[isoDow(a.shift_date)]})`,
-    a.branch === 'SAG' ? `🛡️ Trực SAG: ${zoneLabel(a.zone) || 'Cả đội'}` : `🦺 Khu vực: ${teamName(a.team)}${a.to ? ' · Tổ ' + a.to : ''}`,
+    a.branch === 'SAG' ? `🛡️ Trực SAG: ${zoneLabel(a.zone) || 'Cả đội'}` : `🦺 Khu vực: ${teamName(a.team)}${a.to ? ' · ' + toLabel(teamInfo(a.team).to_rule, a.to) : ''}`,
     `👷 Nhân sự phân công: ${people.map((x) => `${x.full_name} (${x.vaeco_id})`).join(', ')}`,
     `✍️ Người kiểm tra: ${signer}`,
     SEP,

@@ -1,0 +1,155 @@
+# CLAUDE.md – VAECO HAN · Checklist SAG & ATVSLĐ (bản 4.x)
+
+Tài liệu này dành cho người (hoặc Claude) tiếp quản việc sửa app. Đọc hết file này trước khi sửa. Người dùng là người Việt: **trả lời bằng tiếng Việt**.
+
+> Thông tin riêng (ID bảng tính, ID dự án Apps Script, tài khoản Netlify, quy trình cụ thể) **không nằm trong repo công khai này**. Chúng ở file `BAN_GIAO_RIENG.md` trong gói bàn giao mà chủ app giữ. Không bao giờ đưa ID bảng tính, danh sách nhân viên, mật khẩu vào repo (repo đang **công khai**).
+
+---
+
+## 1. App là gì
+
+PWA (web cài được như app, chạy được khi mất mạng) cho Trung tâm Bảo dưỡng Nội trường Hà Nội – VAECO:
+
+- **Phân công** kiểm tra SAG và ATVSLĐ theo ngày, dựa trên bảng chấm công tháng của từng đội.
+- **Triển khai**: người được giao điền checklist, ghi finding kèm ảnh, khắc phục.
+- **Báo nhanh** finding ngoài phiếu, **Thông tin chung** (lịch), **Tra cứu**, **Thống kê**, **Quản trị** người dùng/quyền/hạng mục.
+- **Thông báo đẩy**: khi được giao, 7:00 sáng ngày làm, 30 phút trước giờ vào ca.
+
+| Thành phần | Ở đâu |
+|---|---|
+| Web chính thức | https://vaeco-han-sag-atvsld.netlify.app (Netlify, tự triển khai khi nhánh `main` thay đổi) |
+| Repo | https://github.com/ndt1506-dot/vaeco-atvsld-sag (công khai). Nhánh `main` = bản chạy thật; `preview` = bản thử |
+| Bản thử (tùy chọn) | GitHub Pages https://ndt1506-dot.github.io/vaeco-atvsld-sag/ (bật/tắt ở Settings → Pages) |
+| Máy chủ | Google Apps Script Web App (1 file `apps-script/Code.gs`), chạy dưới tài khoản Google của chủ hệ thống |
+| Dữ liệu | Google Sheets + Google Drive của chủ hệ thống (xem mục 4) |
+
+## 2. Kiến trúc
+
+```
+Trình duyệt / điện thoại (PWA, không build)            Google Apps Script (Code.gs)             Google Sheets / Drive
+index.html + js/*.js + styles.css + sw.js  ── POST JSON ──▶  doPost → ROUTES[action]  ──▶  Sổ hệ thống, sổ tháng, ảnh
+IndexedDB (js/db.js) giữ phiếu/ảnh khi offline  ◀── JSON ──                                  File "Tổng hợp bảng chấm công" (chỉ đọc)
+Service worker (sw.js) cache app                                                               (tab LINKBCC → bảng chấm công từng đội)
+```
+
+- **Không có bước build**, không framework, không npm. Sửa file là xong; Netlify phát hành nguyên thư mục gốc (`netlify.toml`).
+- Mọi lời gọi: `fetch(API_URL, {method:'POST', body: JSON.stringify({action, token, cv: APP_VERSION, ...})})` (hàm `api()` trong `js/core.js`). Content-Type `text/plain` để tránh CORS preflight của Apps Script.
+- `API_URL` nằm trong `js/config.js` (URL Web App kết thúc `/exec`; URL không đổi khi triển khai phiên bản mới).
+- Đăng nhập: mã VAECO + mật khẩu → token ký HMAC (bí mật ở Script Properties `V3_TOKEN_SECRET`). `token_ver` trong USERS tăng khi đổi quyền → token cũ hết hạn, người đó phải đăng nhập lại.
+
+## 3. Bản đồ mã nguồn
+
+### Frontend (`js/`, nạp theo thứ tự trong `index.html`)
+| File | Vai trò |
+|---|---|
+| `config.js` | `API_URL`, tên đơn vị |
+| `core.js` | **Lõi**: `APP_VERSION`, trạng thái `S`, `api()`, `cached()`, đăng nhập, điều hướng (`VIEWS`, `go(view)`), `pullMaster()` (danh mục: đội, hạng mục, users, settings, `shifts`), vai trò (`ROLES`, `ROLE_RANK`, `rankOf`, `canTake`, `rolesBelow`, `myTeams`, `isP1/isMgr/isP4`), sắp xếp người (`personCmp`, `toOrder`, `toLabel`, `toKeyOf`), mã ca (`shiftInfo`, `shiftText`), helpers `$ $$ esc fold fmtDate…` |
+| `db.js` | IndexedDB: phiếu, kết quả, ảnh chờ gửi |
+| `main.js` | Khởi động, đăng ký service worker, tự nhận bản mới |
+| `info.js` | Thông tin chung (lịch tuần/tháng, thẻ phiếu) |
+| `assign.js` | **Phân công** (lưới người × ngày) – xem mục 6 |
+| `deploy.js` | Triển khai: checklist của mình + màn theo dõi cho quản lý |
+| `check.js` | Màn chấm checklist, nhiều finding/ảnh mỗi mục, khắc phục |
+| `quick.js` | Báo nhanh finding (nút máy ảnh nổi) |
+| `photo.js` | Nén ảnh, trình xem ảnh |
+| `reports.js` | Tra cứu, Thống kê, xuất CSV |
+| `admin.js` | Quản trị người dùng/quyền (theo cấp) |
+| `manage.js` | Quản trị hạng mục checklist, cài đặt |
+| `push.js` | Đăng ký Web Push |
+| `intro.js` | Màn giới thiệu lần đầu |
+| `sw.js` | Service worker; **tăng `VERSION`** mỗi lần phát hành để máy người dùng lấy bản mới |
+| `styles.css` | Toàn bộ CSS. Các khối cuối file có chú thích `/* v4 … */` là giao diện mới |
+
+### Máy chủ (`apps-script/Code.gs`, ~2.700 dòng, chia mục bằng `/* ===== TÊN MỤC ===== */`)
+HTTP (`doPost`, `ROUTES` = action → {fn, roles}) · Tiện ích · Xác thực · Đội/tổ trực · Sổ tổng nhân viên theo tháng (đọc bảng chấm công) · Phạm vi theo vai trò · Danh mục (`master_`) · Thông tin chung (`board_`) · Phân công (`grid_`, `saveAssign_`, `replaceAssign_`, `canAssign_`) · Phiếu · Ghi kết quả (`saveBatch_`) · Báo nhanh · Khắc phục · Tra cứu/Thống kê · Tài khoản (`listUsers_`, `saveUser_`, `setRoles_`, `addUsers_`…) · Hạng mục · Ảnh (Drive) · Thông báo đẩy (`pushMorning`, `shiftReminder`, `notifyNeedReplace_`) · Báo cáo tháng · Cài đặt (`setupV3`, `installTriggers`, `applyPhanCap_`/`apDungPhanCap`) · Dữ liệu ví dụ · Web Push crypto.
+
+Thêm một action API: viết hàm `xxx_(b, me)` rồi thêm dòng vào `ROUTES` với danh sách vai trò được gọi.
+
+## 4. Dữ liệu
+
+**Sổ hệ thống** `VAECO_SAG_ATVSLD_HE_THONG` (ID ở Script Properties `V3_CONFIG_ID`). Các tab (cột định nghĩa trong `CFG` đầu Code.gs; thêm cột mới vào `CFG` là tự thêm vào sheet):
+- `USERS`: một dòng/người. Cột quan trọng: `role` (P1…P4_SAG), `team`, `to` (zone/tổ), `line` (LUF/VNA – Đội 5), `chuc_vu`, `mgr_teams` (đội quản lý thêm), `atv` (P2/P1 đồng thời thuộc nhóm ATVSLĐ: `P3` hoặc `P4_ATVSLD`), `home_team/home_role` (khi đi tăng cường), `token_ver`, mật khẩu băm.
+- `TEAMS` (đội, `to_rule`), `HANG_MUC` (checklist), `SETTINGS` (key/value, gồm `linkbcc_id`, `scan_teams`), `THANG` (danh sách sổ tháng), `AUDIT_LOG`, `PUSH_SUBS`.
+- `PHAN_CAP`: **danh sách phân cấp chính thức** (vaeco_id, full_name, team, role, chuc_vu, line, ghi_chu). Sửa ở đây rồi chạy `apDungPhanCap` (mục 5). `DAU_MOI_P2`: cũ, không dùng nữa.
+
+**Sổ tháng** `VAECO_SAG_ATVSLD_<YYYY-MM>` (mỗi tháng một file, thư mục riêng trên Drive): `NGUON` (nguồn bảng chấm công đã đọc), `NHAN_VIEN` (quân số tháng + mã chấm công từng ngày), `PHAN_CONG`, `PHIEU`, `KET_QUA`, `PHAT_HIEN` (finding + ảnh + khắc phục), `BAO_CAO`.
+
+**Bảng chấm công**: file "Tổng hợp bảng chấm công" (ID = SETTINGS `linkbcc_id`; trong repo là chỗ giữ `'__LINKBCC_ID__'`). Tab `LINKBCC` liệt kê link bảng chấm công từng đội; tháng lẻ/chẵn ở hai file khác nhau. Máy chủ chỉ **đọc**.
+
+**Mã chấm công** → hằng `SHIFT_CODES` (mã → [1 đi làm/0 nghỉ, [[phút bắt đầu, phút kết thúc]], diễn giải]). Gửi về máy trong `master.shifts`. `isWorking_`/`workCode` quyết định ai phân công được; `shiftText_`/`shiftText` ra "20h-4h <8h>". Thêm mã mới: thêm vào `SHIFT_CODES`.
+
+**Ảnh**: Drive riêng của chủ hệ thống, thư mục `Anh_Finding/<YYYY-MM>/<đội>/<nhánh>`; app xem ảnh qua máy chủ (`getPhoto`).
+
+## 5. Phân cấp (v4) – luật quan trọng nhất
+
+| Cấp | Ai | Quyền |
+|---|---|---|
+| P1 | Lãnh đạo trung tâm (BGĐ – bị ẩn khỏi mọi danh sách), lãnh đạo PKT | Toàn trung tâm |
+| P2 | Đội trưởng/phó, zone manager, foreman, PPC | Đội mình (+ `mgr_teams`): phân công, theo dõi, quản trị P3/P4. **Không nhận phân công** trừ khi có `atv` |
+| P3 | Nhóm SAG & ATVSLĐ (từ v4.1 gồm cả nhóm P4_ATVSLD cũ) | Đội mình: phân công, làm SAG + ATVSLĐ. Không quản trị ai |
+| P4_SAG | Còn lại (mặc định cho người mới) | Chỉ nhận SAG |
+
+**v4.1 (12/2026)**: bỏ cấp `P4_ATVSLD` – dữ liệu cũ ghi P4_ATVSLD được đọc là P3 (`roleOf_` / `normRole`); hàm `chuyenP4AtvsldSangP3` ghi lại USERS + PHAN_CAP. P1/P2 có `atv` = P3 nhận cả SAG và ATVSLĐ. Quản trị: P1 chỉnh P1–P4; P2 chỉnh P2–P4 trong đội mình; P3, P4 không chỉnh gì (`canSetRole_` / `canSetRole`). Cấp, chức vụ, đội, tổ kế thừa tháng trước (P1–P3 không bị kéo đội/hạ cấp khi quét chấm công; tổ trống thì giữ tổ cũ). Lưới Phân công: nhóm ATVSLĐ → SAG → Quản lý đội; mọi người đều hiện lịch. Chụp ảnh nhanh nằm giữa thanh dưới (điện thoại) và cuối thanh bên (máy tính).
+
+- Nhận việc: `canTake_(role, branch, atv)` (server) = `canTake(role, branch, atv)` (client). Hai bên phải giống nhau.
+- Đổi quyền: chỉ đổi người **cấp thấp hơn mình**, trong đội mình (P1: mọi người). `checkRoleChange_`, `canEditUser_`, `assignableRoles_`.
+- **Nạp danh sách**: sửa tab `PHAN_CAP` → Apps Script chạy `apDungPhanCap`. Mỗi người lấy cấp cao nhất trong các dòng của mình; P1–P3 lấy đội từ danh sách (đội thứ hai trở đi vào `mgr_teams`); ai có dòng P3/P4_ATVSLD mà cấp cao nhất là P1/P2 thì được ghi `atv`; người không có trong danh sách → P4_SAG. Dòng chỉ có Line (không có role) chỉ cập nhật `line`. Kết quả ghi log: số người mỗi cấp + `chua_tim_thay`.
+- Đi tăng cường tạm thời: P2 → P4_SAG, P3 → P4_ATVSLD, nhớ `home_role` và trả lại khi về.
+- **Tương thích app cũ**: client gửi `cv` (phiên bản). Request không có `cv` (app ≤ 3.1.x) nhận role P4_* đổi thành `P3` (`legacyRoles_`) để không mất menu.
+
+## 6. Màn Phân công (`js/assign.js` + `grid_` trong Code.gs)
+
+- Lưới người × ngày của tháng, ô ghi mã chấm công. Rê chuột: giờ ca.
+- Bộ lọc: Tháng, Đội (P2/P3 chỉ đội mình), **Line** (chỉ Đội 5: LUF/VNA), Zone/Tổ, **Danh sách** (Tất cả / SAG / ATVSLĐ), Tìm.
+- Nút: Tất cả → `SAG` `ATVSLĐ`; danh sách SAG/ATVSLĐ → `+`. Luôn có `−` (xóa), `↶` (hoàn tác chưa lưu), `✓` (lưu, số thay đổi trên nút). Bấm lại ô vừa chọn = bỏ chọn.
+- **Nhóm** (`grpOf`): Quản lý đội (P1/P2 không `atv`) → Nhóm ATVSLĐ (P3, P4_ATVSLD, P2 có `atv`) → Nhóm SAG. Tên P3 viền đen, thành viên ATVSLĐ khác viền xám đậm.
+- **Thứ tự trong nhóm**: Line VNA → LUF → trống; rồi zone 128 → 34 → 567 → AVI (`toOrder`; FM-PPC đứng đầu ở nhóm quản lý, cuối ở nhóm khác); riêng nhóm quản lý: chức vụ Đội trưởng → Đội phó → Foreman → PPC → Zone manager (`cvRank`); cuối cùng tên A→Z.
+- Không còn trực zone theo thứ: ai **đi làm** (theo `SHIFT_CODES`) là giao được; nghỉ/học/đào tạo/dạy thì không.
+- **Ô đỏ**: người đã được giao nhưng nay nghỉ/đi tăng cường/rời đội → bắt buộc chọn người thay (`replaceAssign_`), quản lý đội được báo (`notifyNeedReplace_`).
+- `to_rule` của đội tự nhận từ bảng chấm công: đội ghi zone (128/34/567/AVI) → `zone` (Đội 1, 4, 5, 6); ghi Tổ 1/Tổ 2 → `to2` (Đội 2, 3); SCCT `to7`; PVBD/PKT `all`.
+
+## 7. Lịch tự động (trigger – tạo bằng `installTriggers`)
+
+| Hàm | Khi |
+|---|---|
+| `dailyRefresh` | 12:00 và 23:30: đọc lại bảng chấm công, cập nhật quân số, phát hiện ô cần thay |
+| `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
+| `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
+| `shiftReminder` | mỗi 15 phút: nhắc 30 phút trước giờ vào ca (ca bắt đầu sau 7:30), chống trùng bằng `V3_SHIFT_SENT` |
+
+## 8. Phát hành (đọc kỹ – mỗi lần Netlify triển khai tốn credit)
+
+**Phiên bản**: tăng cùng lúc `APP_VERSION` (`js/core.js`) và `VERSION` (`sw.js`); máy chủ: `VERSION` đầu `Code.gs`.
+
+**Frontend**
+1. Sửa trên nhánh `preview` (hoặc nhánh riêng). Nếu muốn chủ app xem trước: bật GitHub Pages từ nhánh `preview`.
+2. Khi được duyệt: gộp vào `main` (PR rồi Merge – **một** lần triển khai). Netlify tự đưa lên trong ~1 phút; mỗi lần ~15 credit (gói miễn phí ~300 credit/tháng). Gom nhiều sửa vào một lần gộp.
+3. `netlify.toml` có lệnh `ignore`: commit chỉ đổi `*.md` hoặc `apps-script/` **không** làm Netlify build.
+4. Có Git trên máy: `git push` bình thường. Chỉ có trình duyệt: trang "Upload files" của GitHub chỉ đưa được file của **một thư mục** mỗi lần → nhiều commit → nhiều lần build; nên đưa lên `preview` rồi gộp PR.
+
+**Máy chủ (Apps Script)** – chủ app phải làm hoặc cho phép:
+1. Mở dự án Apps Script (ID trong `BAN_GIAO_RIENG.md`), mở `Mã.gs`, thay toàn bộ bằng `apps-script/Code.gs`, thay `'__LINKBCC_ID__'` bằng ID thật (hoặc để nguyên nếu SETTINGS đã có `linkbcc_id`). Lưu (Ctrl+S).
+2. Triển khai → Quản lý các tùy chọn triển khai → ✏ → Phiên bản: **Phiên bản mới** → Triển khai. URL `/exec` giữ nguyên.
+3. Nếu đổi phân cấp/cột USERS: chạy `apDungPhanCap`. Nếu thêm trigger: chạy `installTriggers`. Thêm tab/cột: chạy `setupV3` (an toàn, không xóa dữ liệu).
+4. Máy chủ dùng chung cho mọi bản web đang chạy → giữ tương thích ngược (mục 5, `cv`).
+
+## 9. Kiểm thử
+
+- Nhanh: `node --check js/*.js`; với Code.gs: `cp apps-script/Code.gs /tmp/c.js && node --check /tmp/c.js`.
+- Đầy đủ: bộ giả lập trong gói bàn giao (`tests/`, **không ở repo** vì chứa dữ liệu nhân viên): `mock6.js` giả Google Sheets/Drive/Script và nạp Code.gs; `t11.js` kiểm tra luật phân cấp/ca (`node tests/t11.js` → 15 PASS); `server8.js` chạy web + API giả ở http://127.0.0.1:8095 để thử giao diện (đăng nhập bằng số mã, mật khẩu 123456). Một số test cũ (t1, t6, t9, t10) còn giả định luật v3 nên có FAIL là bình thường.
+- Sau khi phát hành: mở trang thật, tải lại 1–2 lần, xem "Phiên bản …" ở góc trái dưới.
+
+## 10. Quy tắc làm việc
+
+- Trả lời tiếng Việt, ngắn gọn; thiết kế giao diện hiện đại (tham khảo các khối `/* v4 */` trong styles.css).
+- **Không đẩy lên `main`/Netlify khi chủ app chưa đồng ý**, trừ khi họ nói "tải lên netlify luôn".
+- Không đưa ID bảng tính, danh sách nhân viên, mật khẩu, khóa vào repo công khai. Dữ liệu nhân viên chỉ nằm trong Google Sheets.
+- Không tự nhập mật khẩu, không tự cấp quyền OAuth cho tài khoản Google của chủ app.
+- Sửa luật quyền thì sửa **cả hai phía** (Code.gs và core.js/assign.js/admin.js).
+- Repo có thể có người khác cùng sửa (đã từng có tài khoản `quangdangg106-design`): luôn lấy bản mới nhất của `main` trước khi sửa và gộp cẩn thận.
+
+## 11. Việc còn mở
+
+- Hoàng Mạnh Tuấn (PKT) chưa có mã VAE trong PHAN_CAP → chưa được gán cấp.
+- Các test cũ t1/t6/t9/t10 chưa cập nhật theo luật v4.
+- README.md/TRIEN_KHAI.md cũ mô tả bản 2.x/3.x; tài liệu đúng là file này.

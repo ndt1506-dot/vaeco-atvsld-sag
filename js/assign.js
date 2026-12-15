@@ -1,8 +1,9 @@
 /* PHÂN CÔNG (P1 toàn trung tâm · P2, P3 đội mình): lưới giống bảng chấm công – người × ngày trong tháng.
-   Danh sách: Tất cả (bút SAG / ATVSLĐ) · SAG (chỉ người nhận SAG, bút +) · ATVSLĐ (chỉ P3 + P4_ATVSLD, bút +).
+   Danh sách: Tất cả (bút SAG / ATVSLĐ) · SAG (chỉ người nhận SAG, bút +) · ATVSLĐ (chỉ P3 và P1/P2 đồng thời thuộc P3, bút +).
    Nút − : bấm vào ô đã giao để xóa phân công · ↶ hoàn tác thay đổi chưa lưu · ✓ lưu. Bấm lại đúng ô vừa chọn để bỏ chọn (lỡ tay).
    Người đi làm (theo bảng mã chấm công) là phân công được; nghỉ, học, đào tạo, dạy → không. P1/P2 không nhận phân công.
-   Thứ tự: P1 → P2 → P3 (khung tên viền đen) → P4_ATVSLD (viền xám đậm) → P4_SAG; trong nhóm theo zone/tổ rồi tên A → Z.
+   Thứ tự (v4.1): Nhóm ATVSLĐ (P3, khung tên viền đen) → Nhóm SAG (P4_SAG) → Quản lý đội (P1/P2, chỉ xem lịch); trong nhóm theo zone/tổ rồi tên A → Z.
+   Lịch làm việc của mọi người (P1, P2, P3, P4_SAG) đều hiện; phần ngày rộng hơn phần tên, điện thoại thấy ít nhất 5 ngày.
    Ô ĐỎ: người đã được giao nhưng nay nghỉ / đi tăng cường / không còn trong quân số → bấm ô đỏ để chọn người thay cùng ngày. */
 'use strict';
 
@@ -10,6 +11,8 @@ const AS = { month: null, team: null, g: null, brush: null, ops: {}, q: '', to: 
 /** Thứ tự tổ: đội ghi zone theo zone 128 → 34 → 567 → AVI; đội khác tổ 1 → tổ 2 …; tổ khác (CB, FM-PPC …) xếp sau */
 function toRank(rule, to) { const k = toKeyOf(rule, to); if (!k) return 1000; return rule === 'zone' ? ['128', '34', '567', 'AVI'].indexOf(k) : Number(k); }
 const toText = (rule, k) => (k === '_' ? 'Khác' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k);
+/** ô Tổ/Zone trong lưới: "Zone" / "128" hai dòng cho gọn cột */
+const toCell = (rule, to) => { const l = toLabel(rule, to); const m = l.match(/^(Zone|Tổ)\s+(.+)$/); return m ? `<span class="to-k">${m[1]}</span><b class="to-v">${esc(m[2])}</b>` : `<b class="to-v">${esc(l)}</b>`; };
 const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ', DEL: 'Xóa' };
 /** P2 xếp theo chức vụ: Đội trưởng → Đội phó → Foreman → PPC → Zone manager → khác */
 function cvRank(cv) { const t = fold(cv); return /doi truong/.test(t) ? 0 : /doi pho/.test(t) ? 1 : /foreman/.test(t) ? 2 : /ppc/.test(t) ? 3 : /zone/.test(t) ? 4 : 5; }
@@ -22,11 +25,11 @@ const ICON = {
   reload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
 };
 const GROUP_LABEL = { QL: 'Quản lý đội', ATV: 'Nhóm ATVSLĐ', SAG: 'Nhóm SAG' };
-/** nhóm hiển thị: Quản lý đội (P1/P2) · Nhóm ATVSLĐ (P3, P4_ATVSLD và P2 đồng thời ở nhóm ATVSLĐ) · Nhóm SAG */
-const grpOf = (p) => { const r = p.role || 'P4_SAG'; if (r === 'P1' || r === 'P2') return /^P(3|4_ATVSLD)$/.test(p.atv || '') ? 'ATV' : 'QL'; return r === 'P4_SAG' ? 'SAG' : 'ATV'; };
-/** cấp trong nhóm ATVSLĐ (để kẻ khung tên): P3 viền đen, còn lại viền xám đậm */
-const subOf = (p) => (p.role === 'P1' || p.role === 'P2' ? p.atv || p.role : p.role || 'P4_SAG');
-const GRP_ORDER = { QL: 0, ATV: 1, SAG: 2 };
+/** nhóm hiển thị: Nhóm ATVSLĐ (P3 và P1/P2 đồng thời thuộc P3) · Nhóm SAG (P4_SAG) · Quản lý đội (P1/P2) */
+const grpOf = (p) => { const r = normRole(p.role) || 'P4_SAG'; if (r === 'P1' || r === 'P2') return normRole(p.atv) === 'P3' ? 'ATV' : 'QL'; return r === 'P4_SAG' ? 'SAG' : 'ATV'; };
+/** khung tên: P3 (kể cả P1/P2 thuộc P3) viền đen */
+const subOf = (p) => { const r = normRole(p.role) || 'P4_SAG'; return (r === 'P1' || r === 'P2') && normRole(p.atv) === 'P3' ? 'P3' : r; };
+const GRP_ORDER = { ATV: 0, SAG: 1, QL: 2 };
 const LINE_ORDER = { VNA: 0, LUF: 1 };
 
 function defaultAssignTeam() {
@@ -123,6 +126,7 @@ async function loadGrid(fresh) {
     await cached('grid', { team: AS.team, month: AS.month }, (g) => {
       if (!$('#asGrid') || AS.team + '|' + AS.month !== want) return;
       AS.g = g;
+      (g.people || []).forEach(fixRole); // máy chủ cũ còn trả P4_ATVSLD → P3
       for (const k of Object.keys(AS.ops)) if (!!g.asg[k] === AS.ops[k]) delete AS.ops[k]; // bản mới đã có đúng như đang sửa
       updateSaveBtn();
       drawInfo();
@@ -176,14 +180,14 @@ function cellState(p, d, i) {
   });
   const need = {};
   ['SAG', 'ATVSLD'].forEach((br) => { const r = (g.need || {})[`${d.date}|${br}|${p.id}`]; if (r && has[br] && !(opKey(d.date, br, p.id) in AS.ops)) need[br] = r; });
-  let why = '';
+  let why = '', ro = false;
   if (p.gone) why = 'Không còn trong quân số đội';
   else if (d.date < g.today) why = 'Ngày đã qua';
   else if (!p.user) why = 'Chưa có tài khoản';
   else if (awayCode(code)) why = `Đi tăng cường nơi khác (${code})`;
   else if (!workCode(code)) why = `Không đi làm (${code || 'trống'}${shiftInfo(code) ? ' – ' + shiftInfo(code)[2] : ''})`;
-  else if ((p.role === 'P1' || p.role === 'P2') && !canTake(p.role, 'SAG', p.atv)) why = `${p.role} không nhận phân công`;
-  return { code, has, locked, why, need };
+  else if ((p.role === 'P1' || p.role === 'P2') && !canTake(p.role, 'SAG', p.atv)) { why = `${p.role} không nhận phân công (chỉ xem lịch)`; ro = true; }
+  return { code, has, locked, why, need, ro };
 }
 
 function drawGrid() {
@@ -201,7 +205,7 @@ function drawGrid() {
         || (gx === 'QL' ? cvRank(x.chuc_vu) - cvRank(y.chuc_vu) : 0) || nameCmp(x.name, y.name); });
   const today = g.today;
   const head = g.days.map((d) => `<th class="d ${d.dow >= 6 ? 'wkend' : ''} ${d.date === today ? 'today' : ''}" title="${DOW[d.dow]} ${fmtDate(d.date)}"><b>${DOW_S[d.dow]}</b><span>${d.date.slice(8)}</span></th>`).join('');
-  const ncol = 6 + g.days.length;
+  const ncol = 3 + g.days.length + 2;
   let lastR = null, lastT = null, n = 0;
   const cnt = {};
   people.forEach((p) => { const r = grpOf(p); cnt[r] = (cnt[r] || 0) + 1; });
@@ -209,7 +213,7 @@ function drawGrid() {
     const r = grpOf(p), sub = subOf(p);
     let pre = '';
     let grp = '';
-    if (r !== lastR) { pre = `<tr class="grp-row r-${r}"><td class="s grp-cell" colspan="6"><span class="grp-pill r-${r}">${esc(GROUP_LABEL[r] || r)}</span><span class="grp-n">${cnt[r]} người</span></td><td class="grp-fill" colspan="${ncol - 6}"></td></tr>`; lastR = r; lastT = null; }
+    if (r !== lastR) { pre = `<tr class="grp-row r-${r}"><td class="s grp-cell" colspan="3"><span class="grp-pill r-${r}">${esc(GROUP_LABEL[r] || r)}</span><span class="grp-n">${cnt[r]} người</span></td><td class="grp-fill" colspan="${ncol - 3}"></td></tr>`; lastR = r; lastT = null; }
     const tk = (p.line || '') + '|' + (toKeyOf(rule, p.to) || '_');
     if (lastT !== null && tk !== lastT) grp = ' grp';
     lastT = tk;
@@ -220,16 +224,16 @@ function drawGrid() {
       const nd = Object.keys(c.need);
       const st = c.code ? shiftText(c.code) : '';
       const tip = `${p.name} · ${DOW[d.dow]} ${fmtDate(d.date)} · ${c.code || 'trống'}${st ? ' ' + st : ''}${c.has.SAG ? ' · SAG' : ''}${c.has.ATVSLD ? ' · ATVSLĐ' : ''}${nd.length ? ' · CẦN NGƯỜI THAY: ' + nd.map((b) => BRUSH[b] + ' – ' + c.need[b]).join('; ') + ' (bấm để chọn người thay)' : c.why ? ' · ' + c.why : ''}`;
-      return `<td class="c ${cls} ${nd.length ? 'need' : ''} ${c.why ? 'off' : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" data-tip="${esc(st)}" title="${esc(tip)}">${esc(c.code)}</td>`;
+      return `<td class="c ${cls} ${nd.length ? 'need' : ''} ${c.why ? (c.ro ? 'ro' : 'off') : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" data-tip="${esc(st)}" title="${esc(tip)}">${esc(c.code)}</td>`;
     }).join('');
     n++;
-    return `${pre}<tr class="pr g-${r} r-${esc(p.role || 'P4_SAG')}${grp}" data-id="${esc(p.id)}"><td class="s n">${n}</td><td class="s id">${esc(p.id)}</td><td class="s nm"><span class="nm-box r-${esc(sub)}">${esc(p.name)}</span>${p.line && g.lines && g.lines.length ? ` <small class="ln-mini">${esc(p.line)}</small>` : ''}${p.chuc_vu ? `<small class="cv-mini">${esc(p.chuc_vu)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.gone ? ' <small class="tc-mini gone" title="Không còn trong bảng chấm công của đội – phân công của người này cần thay">Không còn trong quân số</small>' : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${esc(p.to || '')}</td>
-      <td class="s num">${p.total === '' ? '' : esc(p.total)}</td><td class="s num ${Number(p.lack) > 0 ? 'bad' : ''}">${p.lack === '' ? '' : esc(p.lack)}</td>${cells}</tr>`;
+    return `${pre}<tr class="pr g-${r} r-${esc(p.role || 'P4_SAG')}${grp}" data-id="${esc(p.id)}"><td class="s n">${n}</td><td class="s nm" title="${esc(p.name + ' · ' + p.id + (p.total !== '' && p.total !== undefined ? ' · công ' + p.total : '') + (Number(p.lack) > 0 ? ' · thiếu ' + p.lack : ''))}"><span class="nm-box r-${esc(sub)}">${esc(p.name)}</span><small class="id-mini">${esc(p.id)}</small>${p.line && g.lines && g.lines.length ? ` <small class="ln-mini">${esc(p.line)}</small>` : ''}${p.chuc_vu ? `<small class="cv-mini">${esc(p.chuc_vu)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.gone ? ' <small class="tc-mini gone" title="Không còn trong bảng chấm công của đội – phân công của người này cần thay">Không còn trong quân số</small>' : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${toCell(rule, p.to)}</td>${cells}
+      <td class="s num">${p.total === '' || p.total === undefined ? '' : esc(p.total)}</td><td class="s num ${Number(p.lack) > 0 ? 'bad' : ''}">${p.lack === '' || p.lack === undefined ? '' : esc(p.lack)}</td></tr>`;
   }).join('');
   box.dataset.brush = AS.brush || '';
   box.innerHTML = people.length ? `<table class="ag">
-    <thead><tr><th class="s n">#</th><th class="s id">Mã VAECO</th><th class="s nm">Họ và Tên</th><th class="s to">Tổ</th>
-      <th class="s num" title="Tổng công ước tính">Công</th><th class="s num" title="Số công còn thiếu (ước tính)">Thiếu</th>${head}</tr></thead>
+    <thead><tr><th class="s n">#</th><th class="s nm">Họ và Tên</th><th class="s to">Tổ / Zone</th>${head}
+      <th class="s num" title="Tổng công ước tính">Công</th><th class="s num" title="Số công còn thiếu (ước tính)">Thiếu</th></tr></thead>
     <tbody>${body}</tbody></table>` : `<div class="empty"><b>Không có ai</b><p class="muted small">${AS.q ? 'Không khớp tìm kiếm.' : AS.list !== 'ALL' ? 'Đội chưa có ai trong danh sách ' + LIST_LABEL[AS.list] + '.' : 'Đội chưa có người trong bảng chấm công tháng này.'}</p></div>`;
   const tc = $('th.today', box);
   if (tc && !AS.scrolled) { AS.scrolled = true; const st = $('thead .s.to', box); box.scrollLeft = Math.max(0, tc.offsetLeft - (st ? st.offsetLeft + st.offsetWidth : 300) - 2 * tc.offsetWidth); }
@@ -300,7 +304,7 @@ function openReplace(from, d, br) {
     title: `Chọn người thay – ${BRUSH[br]} ${DOW[d.dow]} ${fmtDate(d.date)}`,
     meta: `${from.name} (${from.id}): ${reason}. Chọn một người đi làm ngày này để thay.`,
     body: cands.length ? `<div class="rp-list">${cands.map((x) => `<button class="rp-item" type="button" data-id="${esc(x.p.id)}">
-        <b>${esc(x.p.name)}</b><span class="muted small">${esc(x.p.id)} · ${esc(x.p.to || '—')} · ${esc(x.c.code)}${x.c.has[other] ? ' · đã có ' + BRUSH[other] : ''}${x.c.code ? ' ' + esc(shiftText(x.c.code)) : ''} · ${esc(ROLE_SHORT[x.p.role] || x.p.role || '')}</span></button>`).join('')}</div>`
+        <b>${esc(x.p.name)}</b><span class="muted small">${esc(x.p.id)} · ${esc(toLabel(g.team_info.to_rule, x.p.to) || '—')} · ${esc(x.c.code)}${x.c.has[other] ? ' · đã có ' + BRUSH[other] : ''}${x.c.code ? ' ' + esc(shiftText(x.c.code)) : ''} · ${esc(ROLE_SHORT[x.p.role] || x.p.role || '')}</span></button>`).join('')}</div>`
       : `<div class="empty"><b>Không có ai thay được</b><p class="muted small">Ngày này không còn ai đi làm, thuộc danh sách ${BRUSH[br]} và có tài khoản. Có thể xóa phân công bằng nút −.</p></div>`,
     foot: '<button class="btn ghost" type="button" data-x>Đóng</button>',
   });

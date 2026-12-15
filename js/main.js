@@ -27,7 +27,7 @@ async function boot() {
   const qd = new URLSearchParams(location.search).get('date');
   if (qd) { openDateFromPush(qd); history.replaceState(null, '', location.pathname); }
   const ses = await DB.kvGet('session');
-  if (ses) { S.token = ses.token; S.user = ses.user; }
+  if (ses) { S.token = ses.token; S.user = fixRole(ses.user); }
   bindGlobal();
   if (S.token && S.user) {
     if (S.user.must_change) showPwScreen();
@@ -75,8 +75,9 @@ function bindGlobal() {
     b.textContent = inp.type === 'password' ? 'Hiện' : 'Ẩn';
   }));
   const navClick = (e) => {
-    const b = e.target.closest('[data-view],[data-more]');
+    const b = e.target.closest('[data-view],[data-more],[data-cam]');
     if (!b) return;
+    if (b.dataset.cam) { if (typeof onCamFab === 'function') onCamFab(); return; }
     if (b.dataset.more) openMoreMenu(); else go(b.dataset.view);
   };
   $('#sideNav').addEventListener('click', navClick);

@@ -17,7 +17,7 @@
  * Cài lần đầu: chạy setupV3() từ trình soạn thảo.
  */
 
-const VERSION = '4.1.0';
+const VERSION = '4.1.1';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -405,10 +405,10 @@ function myTeams_(me) {
   String(me.mgr_teams || '').split(/[,;]/).map((x) => x.trim()).filter((x) => x).forEach((x) => { if (out.indexOf(x) < 0) out.push(x); });
   return out;
 }
-/** Nhánh người có cấp này được nhận: P3 nhận cả hai, P4_SAG chỉ SAG; P1/P2 không nhận phân công, trừ khi đồng thời thuộc P3 (atv) → nhận cả SAG và ATVSLĐ. */
+/** Nhánh người có cấp này được nhận (v4.1.1): P3 nhận cả hai; P4_SAG, P1, P2 nhận SAG; P1/P2 đồng thời thuộc P3 (atv) nhận cả SAG và ATVSLĐ. */
 function canTake_(role, br, atv) {
   role = roleOf_(role);
-  if ((role === 'P1' || role === 'P2') && /^P(3|4_ATVSLD)$/.test(String(atv || ''))) return true; // P2 đồng thời ở nhóm ATVSLĐ
+  if (role === 'P1' || role === 'P2') return /^P(3|4_ATVSLD)$/.test(String(atv || '')) || br === 'SAG'; // v4.1.1: P1/P2 nhận SAG; ATVSLĐ khi đồng thời thuộc P3
 
   if (role === 'P3') return true;
   if (role === 'P4_SAG') return br === 'SAG';
@@ -1161,7 +1161,7 @@ function canAssign_(t, st, users, team, id, date, br) {
   if (!p) return 'không có trong bảng chấm công ' + team;
   const u = users[id];
   if (!u || !truthy_(u.active)) return 'chưa có tài khoản đang dùng';
-  if (!canTake_(u.role, br, u.atv)) return roleOf_(u.role) === 'P4_SAG' ? 'chỉ thuộc danh sách SAG (P4_SAG) – không nhận ATVSLĐ' : roleOf_(u.role) + ' không nhận phân công';
+  if (!canTake_(u.role, br, u.atv)) return roleOf_(u.role) + ' không thuộc nhóm ATVSLĐ – chỉ nhận SAG';
   const code = p.codes[Number(date.slice(8, 10)) - 1] || '';
   if (!isWorking_(code)) return isAwayTC_(code) ? 'đi tăng cường (' + code + ')' : 'không đi làm (' + (code || 'trống') + ')';
   return '';

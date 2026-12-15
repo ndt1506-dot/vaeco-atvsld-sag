@@ -1345,10 +1345,13 @@ textarea, select, input { font-family: inherit; }
 
 /* ================= v4.1: Chụp ảnh nhanh nằm trong thanh điều hướng ================= */
 .cam-fab { display: none !important; } /* nút nổi cũ → chuyển vào navigation */
-.tabbar .tab.cam { position: relative; color: #F6D57A; }
-.tabbar .tab.cam .cam-ring { width: 40px; height: 40px; margin-top: 0; border-radius: 50%; display: grid; place-items: center;
-  background: linear-gradient(160deg, #F8DC86, #E9B949); color: #10364A; box-shadow: 0 4px 12px rgba(4, 30, 44, .35), 0 0 0 3px rgba(255, 255, 255, .85); }
+.tabbar .tab.cam { position: relative; color: #F6D57A; justify-content: center; }
+/* v4.1.1: nút chụp ảnh là một hình tròn nằm gọn trong thanh điều hướng */
+.tabbar .tab.cam .cam-ring { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: linear-gradient(160deg, #F8DC86, #E9B949); color: #10364A; border: 2px solid rgba(255, 240, 200, .9);
+  box-shadow: 0 2px 8px rgba(4, 30, 44, .35); }
 .tabbar .tab.cam .cam-ring svg { stroke: #10364A; width: 24px; height: 24px; }
+.tabbar .tab.cam .cam-lbl { display: none; }
 .tabbar .tab.cam:active .cam-ring { transform: scale(.93); }
 .tabbar.nav-deep .tab.cam.active::before, .tabbar .tab.cam::before { display: none; }
 .sidenav .sn.cam { margin-top: 10px; border: 1px dashed rgba(246, 213, 122, .55); color: #F6D57A; }

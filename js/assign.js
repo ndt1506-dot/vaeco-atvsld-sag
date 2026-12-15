@@ -1,7 +1,7 @@
 /* PHÂN CÔNG (P1 toàn trung tâm · P2, P3 đội mình): lưới giống bảng chấm công – người × ngày trong tháng.
    Danh sách: Tất cả (bút SAG / ATVSLĐ) · SAG (chỉ người nhận SAG, bút +) · ATVSLĐ (chỉ P3 và P1/P2 đồng thời thuộc P3, bút +).
    Nút − : bấm vào ô đã giao để xóa phân công · ↶ hoàn tác thay đổi chưa lưu · ✓ lưu. Bấm lại đúng ô vừa chọn để bỏ chọn (lỡ tay).
-   Người đi làm (theo bảng mã chấm công) là phân công được; nghỉ, học, đào tạo, dạy → không. P1/P2 không nhận phân công.
+   Người đi làm (theo bảng mã chấm công) là phân công được; nghỉ, học, đào tạo, dạy → không. P1/P2/P4_SAG nhận SAG; ATVSLĐ chỉ cho nhóm ATVSLĐ (P3, P1/P2 thuộc P3).
    Thứ tự (v4.1): Nhóm ATVSLĐ (P3, khung tên viền đen) → Nhóm SAG (P4_SAG) → Quản lý đội (P1/P2, chỉ xem lịch); trong nhóm theo zone/tổ rồi tên A → Z.
    Lịch làm việc của mọi người (P1, P2, P3, P4_SAG) đều hiện; phần ngày rộng hơn phần tên, điện thoại thấy ít nhất 5 ngày.
    Ô ĐỎ: người đã được giao nhưng nay nghỉ / đi tăng cường / không còn trong quân số → bấm ô đỏ để chọn người thay cùng ngày. */
@@ -186,7 +186,6 @@ function cellState(p, d, i) {
   else if (!p.user) why = 'Chưa có tài khoản';
   else if (awayCode(code)) why = `Đi tăng cường nơi khác (${code})`;
   else if (!workCode(code)) why = `Không đi làm (${code || 'trống'}${shiftInfo(code) ? ' – ' + shiftInfo(code)[2] : ''})`;
-  else if ((p.role === 'P1' || p.role === 'P2') && !canTake(p.role, 'SAG', p.atv)) { why = `${p.role} không nhận phân công (chỉ xem lịch)`; ro = true; }
   return { code, has, locked, why, need, ro };
 }
 
@@ -254,7 +253,7 @@ function onCellClick(e) {
   if (AS.brush === 'DEL') { eraseCell(td, p, d, i); return; }
   const c = c0;
   const br = brushBr();
-  if (!c.has[br] && !c.why && !canTake(p.role, br, p.atv)) { toast(`${p.name} thuộc nhóm SAG (P4_SAG) – không nhận ATVSLĐ`, 'warn'); return; }
+  if (!c.has[br] && !c.why && !canTake(p.role, br, p.atv)) { toast(`${p.name} (${p.role || 'P4_SAG'}) không thuộc nhóm ATVSLĐ – chỉ nhận SAG`, 'warn'); return; }
   const k = opKey(d.date, br, id);
   const orig = !!AS.g.asg[`${d.date}|${br}|${id}`];
   const next = !c.has[br];

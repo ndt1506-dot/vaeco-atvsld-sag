@@ -1,7 +1,7 @@
 /* Lõi ứng dụng: tiện ích, trạng thái, API, đăng nhập, điều hướng theo P1/P2/P3, đồng bộ, tài khoản */
 'use strict';
 
-const APP_VERSION = '4.1.0';
+const APP_VERSION = '4.1.1';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 /* v4.1: bỏ cấp P4_ATVSLD – mọi thành viên P4_ATVSLD cũ là P3 (normRole đổi dữ liệu cũ) */
 const ROLES = ['P1', 'P2', 'P3', 'P4_SAG'];
@@ -18,8 +18,8 @@ const ROLE_DESC = {
 };
 const ROLE_RANK = { P1: 1, P2: 2, P3: 3, P4_SAG: 4 };
 const rankOf = (r) => ROLE_RANK[normRole(r)] || 4;
-/** nhánh người có cấp này nhận được: P3 cả hai; P4_SAG chỉ SAG; P1/P2 không nhận phân công trừ khi đồng thời thuộc P3 (atv) → cả SAG và ATVSLĐ */
-const canTake = (role, br, atv) => { role = normRole(role); return ((role === 'P1' || role === 'P2') && normRole(atv) === 'P3') || role === 'P3' || (role === 'P4_SAG' && br === 'SAG') || (!role && br === 'SAG'); };
+/** nhánh người có cấp này nhận được (v4.1.1): P3 cả hai; P4_SAG, P1, P2 nhận SAG; P1/P2 đồng thời thuộc P3 (atv) → cả SAG và ATVSLĐ */
+const canTake = (role, br, atv) => { role = normRole(role); return ((role === 'P1' || role === 'P2') && (normRole(atv) === 'P3' || br === 'SAG')) || role === 'P3' || (role === 'P4_SAG' && br === 'SAG') || (!role && br === 'SAG'); };
 /** quản trị (v4.1): P1 chỉnh P1–P4 · P2 chỉnh P2–P4 trong đội · P3, P4 không chỉnh gì */
 const canSetRole = (me, r) => { me = normRole(me); return me === 'P1' || (me === 'P2' && rankOf(r) >= 2); };
 /** cấp mình được đặt cho người khác */
@@ -511,7 +511,7 @@ function renderNav() {
   const tab = (n) => `<button class="tab ${S.view === n.v ? 'active' : ''}" data-view="${n.v}" type="button">${icon(n.icon)}<span>${n.short}</span></button>`;
   const right = main.slice(2).map(tab).join('') + (rest.length ? `<button class="tab ${restActive ? 'active' : ''}" data-more="1" type="button">${icon('more')}<span>Thêm</span></button>` : '');
   $('#tabBar').innerHTML = main.slice(0, 2).map(tab).join('')
-    + `<button class="tab cam" data-cam="1" type="button" aria-label="${camLabel} – báo finding"><span class="cam-ring">${icon('cam')}</span><span>Chụp ảnh</span></button>`
+    + `<button class="tab cam" data-cam="1" type="button" aria-label="${camLabel} – báo finding"><span class="cam-ring">${icon('cam')}</span><span class="cam-lbl">Chụp ảnh</span></button>`
     + right;
   $('#tabBar').style.setProperty('--tabs', main.length + 1 + (rest.length ? 1 : 0));
   const u = S.user;

@@ -57,7 +57,7 @@ async function adUsers(reload) {
         <button class="ib ghost reload-ib" id="auSync" type="button" title="Đọc lại bảng chấm công" aria-label="Đọc lại bảng chấm công">${REL_ICON}</button>
       </div>
       <div class="role-counts">${ROLES.map((r) => `<button class="rc ${AD.role === r ? 'on' : ''}" data-rc="${r}" type="button"><span class="role-pill r-${r}">${esc(ROLE_SHORT[r])}</span><b>${cnt(r)}</b></button>`).join('')}<span class="small muted rc-total">${AD.users.length} tài khoản</span></div>
-      <p class="small muted">${isP1() ? 'P1 chỉnh được P1, P2, P3, P4 (không tự đổi quyền mình).' : 'P2 chỉnh được P2, P3, P4 trong đội mình (không tự đổi quyền mình).'} P3, P4 không chỉnh được gì. P4_SAG chỉ nhận SAG · P3 nhận cả SAG và ATVSLĐ · P1, P2 chỉ nhận phân công khi đồng thời thuộc P3. Mật khẩu mặc định khi tạo / đặt lại: <b>123456</b>.</p>
+      <p class="small muted">${isP1() ? 'P1 chỉnh được P1, P2, P3, P4 (không tự đổi quyền mình).' : 'P2 chỉnh được P2, P3, P4 trong đội mình (không tự đổi quyền mình).'} P3, P4 không chỉnh được gì. P4_SAG, P1, P2 nhận SAG · P3 (và P1/P2 thuộc P3) nhận cả SAG và ATVSLĐ. Mật khẩu mặc định khi tạo / đặt lại: <b>123456</b>.</p>
     </div>
     ${AD.multi ? bulkBar(list) : ''}
     <div class="u-list ${AD.multi ? 'multi' : ''}">${list.map((u) => `<button class="u-row ${u.active ? '' : 'off'} ${AD.sel.has(u.vaeco_id) ? 'sel' : ''}" data-u="${esc(u.vaeco_id)}" type="button" ${AD.multi && !selectable(u) ? 'disabled' : ''}>

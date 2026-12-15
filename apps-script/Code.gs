@@ -17,7 +17,7 @@
  * Cài lần đầu: chạy setupV3() từ trình soạn thảo.
  */
 
-const VERSION = '4.0.0';
+const VERSION = '4.1.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -30,10 +30,12 @@ const DEFAULT_PASSWORD = '123456';
 /* Phân cấp (v4):
  *  P1 – Ban Giám đốc, lãnh đạo PKT: toàn trung tâm (BGĐ ẩn khỏi mọi danh sách).
  *  P2 – đội trưởng/phó, zone manager, foreman, PPC: quản lý đội mình (phân công, theo dõi, quản trị P3/P4).
- *  P3 – đại diện SAG & ATVSLĐ của đội: phân công đội mình, tự làm SAG + ATVSLĐ được giao, quản trị P4.
- *  P4_ATVSLD – thành viên nhóm ATVSLĐ: nhận được cả ATVSLĐ và SAG.   P4_SAG – các thành viên còn lại: chỉ nhận SAG. */
-const ROLES = ['P1', 'P2', 'P3', 'P4_ATVSLD', 'P4_SAG'];
-const ROLE_RANK = { P1: 1, P2: 2, P3: 3, P4_ATVSLD: 4, P4_SAG: 5 };
+ *  P3 – nhóm SAG & ATVSLĐ của đội (gồm cả nhóm P4_ATVSLD cũ, v4.1): phân công đội mình, làm SAG + ATVSLĐ được giao. Không quản trị ai.
+ *  P4_SAG – các thành viên còn lại: chỉ nhận SAG.
+ *  Quản trị (v4.1): P1 chỉnh P1–P4 · P2 chỉnh P2–P4 trong đội mình · P3, P4 không chỉnh được gì.
+ *  P4_ATVSLD không còn: dữ liệu cũ ghi P4_ATVSLD được đọc là P3 (roleOf_). */
+const ROLES = ['P1', 'P2', 'P3', 'P4_SAG'];
+const ROLE_RANK = { P1: 1, P2: 2, P3: 3, P4_SAG: 4 };
 /* Bảng mã chấm công (theo hướng dẫn chấm công): mã → [1 = đi làm / 0 = nghỉ, [[giờ bắt đầu, giờ kết thúc] (phút trong ngày)], diễn giải] */
 const SHIFT_CODES = {"HC":[1,[[450, 990]],"Làm HC 7h30-16h30"],"OFF":[0,[],""],"C1_8":[1,[[780, 1260]],"Ca 1 từ 13-21h"],"C2_1":[1,[[840, 1320]],"Ca 2 từ 14-22h"],"C2_2":[1,[[900, 1380]],"Ca 2 từ 15-23h"],"C3_1":[1,[[1320, 360]],"Ca 3 từ 22-06h"],"HC+C2_2":[1,[[450, 990], [900, 1380]],"Hành chính+extend"],"HC+C3_1":[1,[[450, 990], [1320, 360]],"Hành chính+extend C3 22-6h"],"C2_2+C3_1":[1,[[900, 1380], [1320, 360]],"Ca 2 15-23h + extend"],"CS_4":[1,[[360, 1080]],"Ca 12h từ 6-18h"],"CC_5":[1,[[1080, 360]],"Ca 12h từ 18-06h"],"H1":[0,[],"Học"],"HN":[0,[],"Học nước ngoài, chấm công bổ sung"],"CTT":[0,[],"Tăng cường TT khác nhưng Off, ngày đi đường"],"CTN":[0,[],"Công tác hội họp hưởng công tác phí, hoặc NLĐ ctac tỉnh mà TT trả TNS"],"H1+C2_2":[1,[[900, 1380]],"Học+làm ca 2"],"H1+C3_1":[1,[[1320, 360]],"Học+làm ca 3"],"RO":[0,[],"Nghỉ không lương"],"H1_1":[0,[],"Học online, học trên tổng cty ko lấy vân tay"],"VT":[0,[],"Tham gia hội thao, văn nghệ, công đoàn trong tỉnh"],"VTN":[0,[],"Tham gia hội thao, văn nghệ, công đoàn ngoại tỉnh"],"D":[0,[],"Dạy ca hành chính"],"D+C2_2":[0,[[900, 1380]],"Dạy ca hành chính, làm thông ca 2"],"D+C3_1":[0,[[1320, 360]],"Dạy ca hành chính, làm ca 3"],"HC+D":[0,[[450, 990]],"Làm ca hành chính, dạy ca 2"],"DL":[1,[[450, 990]],"Vừa dạy vừa làm ca HC"],"OFFIX":[0,[],""],"H1/2":[1,[],"Học nửa buổi, tính làm thêm"],"H1_1/2":[1,[],"Học nửa buổi online, học trên tổng cty nửa buổi => tính làm thêm"],"B":[0,[],"Nghỉ bù, đội dky trên Bravo trước khi nghỉ"],"F":[0,[],"Nghỉ phép, đội dky trên Bravo trước khi nghỉ"],"HL":[1,[[450, 990]],"Học nửa buổi, làm nửa buổi"],"HL+C2_2":[1,[[900, 1380]],"Học nửa buổi, làm thông đến ca 2"],"LT":[0,[],"NLĐ làm thêm cả ngày, ko phân lịch làm việc"],"LTD":[0,[],"Giáo viên dạy dẫn đến thừa công"],"O1":[0,[],"Nghỉ ốm, có giấy xác nhận của cơ sở y tế"],"CS_6":[1,[[450, 1170]],"Ca 12h từ 7h30-19h30"],"CC_8":[1,[[1200, 480]],"Ca 12h từ 20h-8h"],"C1_6":[1,[[600, 1080]],"Ca 1 từ 10h-18h"],"D2+C3_1":[0,[[1320, 360]],"dạy ca 2, làm ca 3"],"H1+D":[0,[],"Học ca hành chính, dạy ca 2"],"C2_4":[1,[[990, 30]],"Ca 2 từ 16h30-24h30"],"C2_3":[1,[[960, 0]],"Ca 2 từ 16h-24h"],"OCC":[1,[],"Trực oncall ca chiều 12h"],"HC+OCC":[1,[[450, 990]],"Làm HC+Trực oncall ca chiều 12h"],"H1+OCC":[1,[],"Học +Trực oncall ca chiều 12h"],"OCS":[1,[],"Trực oncall ca sáng 12h"],"CS_4+OCC":[1,[[360, 1080]],"Làm CS + trực oncall ca chiều 12h"],"TOC":[1,[],"Trực oncall ca hành chính, 8h"],"TOC+C3_1":[1,[[1320, 360]],"Trực oncall ca hành chính, 8h+ làm ca 3 22h-06h"],"H1/2+C3_1":[1,[[1320, 360]],"Học nửa ngày+làm ca 3"],"D18":[1,[[780, 1260]],"Dạy ca 2 từ 13-21h"],"CS_7":[1,[[480, 1200]],"Ca 12h từ 8h-20h"],"CS_5":[1,[[420, 1140]],"Ca 12h từ 07-19h"],"C2_8":[1,[[1260, 300]],"Ca 2 từ 21h-05h"],"CC_1":[1,[[840, 120]],"Ca 12h từ 14h-02h"],"CC_4":[1,[[1020, 300]],"Ca 12h từ 17h-05h"],"CS_3":[1,[[300, 1020]],"Ca 12h từ 05h-17h"],"CC_5+LT":[1,[[1080, 360]],"trực chống bão YAGI"],"CS_9":[1,[[600, 1320]],"Ca 12h từ 10-22h"],"C1_4":[1,[[540, 1020]],"Ca từ 9h-17h"],"HOFF":[0,[],"OFF khi đang đi học"],"HC+2H":[1,[[450, 1110]],"Ca hành chính + làm thêm 2h"],"C1_3":[1,[[420, 960]],"Ca từ 7-16h"],"TCHC":[0,[],"Tăng cường TT khác làm ca 8h"],"TC12H":[0,[],"Tăng cường TT khác làm ca 12h"],"CC_2":[1,[[900, 180]],"Ca 12h từ 15h-03h"],"H1_1+C3_1":[1,[[1320, 360]],"Học ở TCty+làm ca 3"],"C2_6":[1,[[1080, 120]],"Ca 2 từ 18-2h sáng"],"C3_2":[1,[[1380, 420]],"Ca 3 từ 23h-7h sáng"],"C2_5":[1,[[1020, 60]],"Ca 2 từ 17-1h sáng"],"TS2":[0,[],"Nam nghỉ thai sản khi vợ sinh"],"C1_2":[1,[[360, 840]],"Ca 8h từ 6h-14h"],"C2_7":[1,[[1200, 240]],"Ca 8h từ 20h-4h"],"H2_1":[0,[],"Học ở nước ngoài"],"H_NB":[0,[],"Đào tạo nội bộ"],"CC_6":[1,[[1140, 420]],"Ca 12h từ 19h-07h"],"CC_7":[1,[[1170, 450]],"Ca 12h từ 19h30-07h30"],"R":[0,[],"Nghỉ việc riêng hưởng lương: hiếu hỷ"]};
 const BRANCH_LABEL = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
@@ -63,7 +65,7 @@ const SEED_ROLES = [
 const CFG = {
   USERS: ['vaeco_id', 'full_name', 'team', 'to', 'phone', 'role', 'active', 'manual', 'note', 'pw_salt', 'pw_hash', 'token_ver', 'failed',
     'locked_until', 'last_login', 'must_change', 'temp_password', 'month_seen', 'home_team', 'home_role', 'updated_by', 'updated_at',
-    'line', 'chuc_vu', 'mgr_teams'],
+    'line', 'chuc_vu', 'mgr_teams', 'atv'],
   TEAMS: ['code', 'name', 'sag', 'atvsld', 'to_rule', 'sort', 'active'],
   HANG_MUC: ['item_id', 'branch', 'team', 'stt', 'group', 'content', 'method', 'duration', 'section', 'sessions', 'photo_required',
     'sort', 'active', 'updated_by', 'updated_at'],
@@ -149,13 +151,13 @@ const ROUTES = {
   lookup: { fn: lookup_ },
   stats: { fn: stats_ },
   exportData: { fn: exportData_ },
-  listUsers: { fn: listUsers_, roles: ['P1', 'P2', 'P3'] },
-  saveUser: { fn: saveUser_, roles: ['P1', 'P2', 'P3'] },
-  setRoles: { fn: setRoles_, roles: ['P1', 'P2', 'P3'] },
-  userCandidates: { fn: userCandidates_, roles: ['P1', 'P2', 'P3'] },
-  addUsers: { fn: addUsers_, roles: ['P1', 'P2', 'P3'] },
-  resetPassword: { fn: resetPassword_, roles: ['P1', 'P2', 'P3'] },
-  unlockUser: { fn: unlockUser_, roles: ['P1', 'P2', 'P3'] },
+  listUsers: { fn: listUsers_, roles: ['P1', 'P2'] },
+  saveUser: { fn: saveUser_, roles: ['P1', 'P2'] },
+  setRoles: { fn: setRoles_, roles: ['P1', 'P2'] },
+  userCandidates: { fn: userCandidates_, roles: ['P1', 'P2'] },
+  addUsers: { fn: addUsers_, roles: ['P1', 'P2'] },
+  resetPassword: { fn: resetPassword_, roles: ['P1', 'P2'] },
+  unlockUser: { fn: unlockUser_, roles: ['P1', 'P2'] },
   saveItem: { fn: saveItem_, roles: ['P1', 'P2'] },
   pushKey: { fn: pushKey_ },
   pushSubscribe: { fn: pushSubscribe_ },
@@ -392,7 +394,7 @@ function checkPolicy_(pw, id) {
 }
 function roleOf_(r) {
   r = String(r || '').toUpperCase().trim().replace(/\s+/g, '');
-  if (r === 'P4A' || r === 'P4_ATVSLĐ') r = 'P4_ATVSLD';
+  if (r === 'P4A' || r === 'P4_ATVSLĐ' || r === 'P4_ATVSLD') r = 'P3'; // v4.1: nhóm P4_ATVSLD gộp vào P3
   if (r === 'P4S' || r === 'P4') r = 'P4_SAG';
   return ROLES.indexOf(r) >= 0 ? r : 'P4_SAG';
 }
@@ -403,20 +405,22 @@ function myTeams_(me) {
   String(me.mgr_teams || '').split(/[,;]/).map((x) => x.trim()).filter((x) => x).forEach((x) => { if (out.indexOf(x) < 0) out.push(x); });
   return out;
 }
-/** Nhánh người có cấp này được nhận: P3 + P4_ATVSLD nhận cả hai, P4_SAG chỉ SAG, P1/P2 không nhận phân công. */
-function canTake_(role, br) {
+/** Nhánh người có cấp này được nhận: P3 nhận cả hai, P4_SAG chỉ SAG; P1/P2 không nhận phân công, trừ khi đồng thời thuộc P3 (atv) → nhận cả SAG và ATVSLĐ. */
+function canTake_(role, br, atv) {
   role = roleOf_(role);
-  if (role === 'P3' || role === 'P4_ATVSLD') return true;
+  if ((role === 'P1' || role === 'P2') && /^P(3|4_ATVSLD)$/.test(String(atv || ''))) return true; // P2 đồng thời ở nhóm ATVSLĐ
+
+  if (role === 'P3') return true;
   if (role === 'P4_SAG') return br === 'SAG';
   return false;
 }
 function publicUser_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: false,
-    line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '' };
+    line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function userLite_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '',
-    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '' };
+    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function cacheUser_(u) { CacheService.getScriptCache().put('u3:' + u.vaeco_id, JSON.stringify(userLite_(u)), 180); }
 function dropUserCache_(id) { CacheService.getScriptCache().remove('u3:' + normId_(id)); }
@@ -849,25 +853,22 @@ function syncUsers_(ym, rows) {
     }
     if (!cur && String(u.month_seen || '') > ym) return; // không ghi đè bằng tháng cũ
     const temp = p.base && p.base !== p.team; // đang là quân số tạm thời ở đội khác
-    const changedTeam = u.team !== p.team && !truthy_(u.manual) && !dm[p.id];
+    // v4.1: chức vụ và đơn vị kế thừa từ tháng trước – P1/P2/P3 giữ đội đang ghi, chỉ P4 đi theo bảng chấm công
+    const changedTeam = u.team !== p.team && !truthy_(u.manual) && !dm[p.id] && rankOf_(u.role) > 3;
     if (changedTeam) {
       moved++;
       const back = u.home_team && p.team === u.home_team; // về lại đội gốc
       if (back) {
         if ((u.home_role === 'P2' || u.home_role === 'P3') && rankOf_(u.role) > rankOf_(u.home_role)) { u.role = u.home_role; u.token_ver = (Number(u.token_ver) || 0) + 1; }
         u.note = ('Về lại ' + p.team + ' ' + ymLabel_(ym) + '. ' + (u.note || '')).slice(0, 300);
-      } else if (roleOf_(u.role) === 'P2' || roleOf_(u.role) === 'P3') {
-        if (temp) u.home_role = roleOf_(u.role);
-        u.note = ('P2 của ' + u.team + ' – ' + (temp ? 'làm tạm thời ở ' : 'sang ') + p.team + ' ' + ymLabel_(ym) + '. ' + (u.note || '')).slice(0, 300);
-        u.role = roleOf_(u.role) === 'P3' ? 'P4_ATVSLD' : 'P4_SAG'; u.token_ver = (Number(u.token_ver) || 0) + 1;
       }
       u.team = p.team;
     }
-    if (!truthy_(u.manual)) {
+    if (!truthy_(u.manual) && rankOf_(u.role) > 3) {
       if (temp) u.home_team = p.base;
       else if (u.home_team && (p.team === u.home_team || !changedTeam)) { u.home_team = ''; u.home_role = ''; }
     }
-    if (!truthy_(u.manual)) { u.to = p.to; }
+    if (!truthy_(u.manual) && String(p.to || '').trim()) { u.to = p.to; } // tháng mới chưa ghi tổ → giữ tổ/zone tháng trước
     if (p.name) u.full_name = p.name;
     if (p.phone) u.phone = p.phone;
     u.month_seen = ym; u.updated_at = now_(); u._dirty = true;
@@ -1113,15 +1114,15 @@ function grid_(b, me) {
     .map((p) => ({ id: p.id, name: p.name, to: p.to, phone: p.phone, total: p.total, lack: p.lack, others: p.others, codes: p.codes.slice(0, daysIn_(ym)),
       temp: p.role === 'Tạm thời', part: p.role === 'Một phần tháng', home: p.home || '', cur: p.cur || '',
       user: !!(users[p.id] && truthy_(users[p.id].active)), role: users[p.id] ? roleOf_(users[p.id].role) : 'P4_SAG',
-      line: users[p.id] ? users[p.id].line || '' : '', chuc_vu: users[p.id] ? users[p.id].chuc_vu || '' : '' }))
+      line: users[p.id] ? users[p.id].line || '' : '', chuc_vu: users[p.id] ? users[p.id].chuc_vu || '' : '', atv: users[p.id] ? users[p.id].atv || '' : '' }))
     .filter((p) => !(users[p.id] && users[p.id].team === 'BGĐ'));
-  // P1/P2/P3 của đội không có tên trong bảng chấm công đội → vẫn hiện ở nhóm quản lý (không nhận phân công)
+  // v4.1: hiện lịch làm việc của mọi người thuộc đội (P1, P2, P3, P4_SAG) kể cả khi tên nằm ở bảng chấm công đội khác
   Object.keys(users).forEach((id) => {
     const u = users[id];
-    if (!truthy_(u.active) || u.team === 'BGĐ' || rankOf_(u.role) > 3 || myTeams_(u).indexOf(team) < 0 || people.some((p) => p.id === id)) return;
+    if (!truthy_(u.active) || u.team === 'BGĐ' || (rankOf_(u.role) > 3 && !st[id]) || myTeams_(u).indexOf(team) < 0 || people.some((p) => p.id === id)) return;
     const any = st[id];
     people.push({ id: id, name: u.full_name, to: u.to || (any ? any.to : ''), phone: u.phone || '', total: '', lack: '', others: '', codes: any ? any.codes.slice(0, daysIn_(ym)) : [],
-      temp: false, part: false, home: '', cur: any ? any.cur || any.team : '', guest: true, user: true, role: roleOf_(u.role), line: u.line || '', chuc_vu: u.chuc_vu || '' });
+      temp: false, part: false, home: '', cur: any ? any.cur || any.team : '', guest: true, user: true, role: roleOf_(u.role), line: u.line || '', chuc_vu: u.chuc_vu || '', atv: u.atv || '' });
   });
   const n = daysIn_(ym);
   const days = [];
@@ -1160,7 +1161,7 @@ function canAssign_(t, st, users, team, id, date, br) {
   if (!p) return 'không có trong bảng chấm công ' + team;
   const u = users[id];
   if (!u || !truthy_(u.active)) return 'chưa có tài khoản đang dùng';
-  if (!canTake_(u.role, br)) return roleOf_(u.role) === 'P4_SAG' ? 'chỉ thuộc danh sách SAG (P4_SAG) – không nhận ATVSLĐ' : roleOf_(u.role) + ' không nhận phân công';
+  if (!canTake_(u.role, br, u.atv)) return roleOf_(u.role) === 'P4_SAG' ? 'chỉ thuộc danh sách SAG (P4_SAG) – không nhận ATVSLĐ' : roleOf_(u.role) + ' không nhận phân công';
   const code = p.codes[Number(date.slice(8, 10)) - 1] || '';
   if (!isWorking_(code)) return isAwayTC_(code) ? 'đi tăng cường (' + code + ')' : 'không đi làm (' + (code || 'trống') + ')';
   return '';
@@ -1679,7 +1680,7 @@ function exportData_(b, me) {
 function userPub_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', role: roleOf_(u.role), active: truthy_(u.active),
     phone: u.phone || '', note: u.note || '', manual: truthy_(u.manual), last_login: u.last_login || '',
-    home_team: u.home_team || '', home_role: u.home_role || '', line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '',
+    home_team: u.home_team || '', home_role: u.home_role || '', line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '',
     locked: !!(u.locked_until && new Date(u.locked_until).getTime() > Date.now()), updated_at: u.updated_at || '' };
 }
 function listUsers_(b, me) {
@@ -1703,18 +1704,19 @@ function listUsers_(b, me) {
   });
   return { ok: true, users: rows, month: ym, roster_known: !!has, default_password: DEFAULT_PASSWORD };
 }
-/** Cấp quản trị: P1 quản P2–P4 toàn trung tâm · P2 quản P3, P4 trong đội · P3 quản P4_ATVSLD/P4_SAG trong đội. Không tự đổi mình. */
-function assignableRoles_(me) { return ROLES.filter((r) => rankOf_(r) > rankOf_(me.role)); }
+/** Cấp quản trị (v4.1): P1 chỉnh P1, P2, P3, P4 toàn trung tâm · P2 chỉnh P2, P3, P4 trong đội mình · P3, P4 không chỉnh được gì. Không tự đổi quyền mình. */
+function canSetRole_(me, role) { const m = roleOf_(me.role); return m === 'P1' || (m === 'P2' && rankOf_(role) >= 2); }
+function assignableRoles_(me) { return ROLES.filter((r) => canSetRole_(me, r)); }
 function checkRoleChange_(me, u, newRole) {
   const cur = roleOf_(u.role);
   if (newRole === cur) return;
   if (normId_(u.vaeco_id) === normId_(me.vaeco_id)) throw new Error('Không tự thay đổi quyền của chính mình');
-  if (rankOf_(cur) <= rankOf_(me.role) || rankOf_(newRole) <= rankOf_(me.role)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ đổi được giữa các cấp ' + assignableRoles_(me).join(', '));
+  if (!canSetRole_(me, cur) || !canSetRole_(me, newRole)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ đổi được giữa các cấp ' + assignableRoles_(me).join(', '));
 }
 function canEditUser_(me, u) {
   if (u.team === 'BGĐ') return false;
-  if (rankOf_(u.role) <= rankOf_(me.role)) return false;
-  return me.role === 'P1' || ((me.role === 'P2' || me.role === 'P3') && myTeams_(me).indexOf(u.team) >= 0);
+  if (!canSetRole_(me, u.role)) return false;
+  return me.role === 'P1' || (me.role === 'P2' && (myTeams_(me).indexOf(u.team) >= 0 || (u.home_team && myTeams_(me).indexOf(u.home_team) >= 0)));
 }
 function saveUser_(b, me) {
   const x = b.user || {};
@@ -1732,7 +1734,7 @@ function saveUser_(b, me) {
     if (!team || !teamInfo_(team) || team === 'BGĐ') throw new Error('Chọn đội / phòng');
     const newRole = roleOf_(x.role || (u && u.role) || 'P4_SAG');
     if (isNew) {
-      if (rankOf_(newRole) <= rankOf_(me.role)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ tạo được tài khoản ' + assignableRoles_(me).join(', '));
+      if (!canSetRole_(me, newRole)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ tạo được tài khoản ' + assignableRoles_(me).join(', '));
       if (!x.full_name) throw new Error('Nhập họ tên');
       u = { vaeco_id: id, role: newRole, active: true, manual: true }; t.rows.push(u);
     } else checkRoleChange_(me, u, newRole);
@@ -1762,7 +1764,7 @@ function saveUser_(b, me) {
 function setRoles_(b, me) {
   const role = roleOf_(b.role);
   if (ROLES.indexOf(String(b.role)) < 0) throw new Error('Chọn quyền ' + ROLES.join(', '));
-  if (rankOf_(role) <= rankOf_(me.role)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ đổi được thành ' + assignableRoles_(me).join(', '));
+  if (!canSetRole_(me, role)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ đổi được thành ' + assignableRoles_(me).join(', '));
   const ids = uniqIds_(b.ids || []);
   if (!ids.length) throw new Error('Chưa chọn ai');
   if (ids.length > 500) throw new Error('Tối đa 500 người mỗi lần');
@@ -1810,7 +1812,7 @@ function userCandidates_(b, me) {
  *  P1 chọn đội và quyền tùy ý; P2 chỉ thêm P3 vào đội mình. */
 function addUsers_(b, me) {
   const role = roleOf_(b.role || 'P4_SAG');
-  if (rankOf_(role) <= rankOf_(me.role)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ thêm được tài khoản ' + assignableRoles_(me).join(', '));
+  if (!canSetRole_(me, role)) throw new Error('FORBIDDEN: ' + me.role + ' chỉ thêm được tài khoản ' + assignableRoles_(me).join(', '));
   const list = (b.users || []).slice(0, 500);
   if (!list.length) throw new Error('Chưa chọn ai');
   const lock = LockService.getScriptLock();
@@ -1828,10 +1830,10 @@ function addUsers_(b, me) {
       let u = map[id];
       if (u) {
         if (truthy_(u.active)) { skipped.push({ id: id, error: 'Đã có tài khoản (' + (u.team || '') + ')' }); return; }
-        if (!canEditUser_(me, u) && !(me.role !== 'P1' && rankOf_(u.role) > rankOf_(me.role))) { skipped.push({ id: id, error: 'Tài khoản thuộc ' + (u.team || '') + ' – nhờ P1 mở lại' }); return; }
+        if (!canEditUser_(me, u) && !canSetRole_(me, u.role)) { skipped.push({ id: id, error: 'Tài khoản thuộc ' + (u.team || '') + ' – nhờ P1 mở lại' }); return; }
         u.active = true;
         if (u.team !== team) { u.team = team; u.manual = true; }
-        if (roleOf_(u.role) !== role && rankOf_(u.role) > rankOf_(me.role)) { u.role = role; u.token_ver = (Number(u.token_ver) || 0) + 1; }
+        if (roleOf_(u.role) !== role && canSetRole_(me, u.role) && normId_(u.vaeco_id) !== normId_(me.vaeco_id)) { u.role = role; u.token_ver = (Number(u.token_ver) || 0) + 1; }
         u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
         reactivated.push(id); return;
       }
@@ -2272,13 +2274,14 @@ function applyPhanCap_() {
       id = hit.length === 1 ? hit[0] : '';
     }
     if (!id) { miss.push(r.full_name + ' (' + team + ')'); return; }
-    const w = want[id] = want[id] || { role: '', teams: [], chuc_vu: '', line: '', name: r.full_name };
+    const w = want[id] = want[id] || { role: '', teams: [], chuc_vu: '', line: '', name: r.full_name, atv: '' };
     const role = String(r.role || '').trim() ? roleOf_(r.role) : '';
     if (role) {
       if (!w.role || rankOf_(role) < rankOf_(w.role)) { w.role = role; if (rankOf_(role) <= 3) w.teams = [team]; if (r.chuc_vu) w.chuc_vu = r.chuc_vu; }
       else if (role === w.role && rankOf_(role) <= 3 && w.teams.indexOf(team) < 0) w.teams.push(team);
     }
     if (r.line) w.line = String(r.line).toUpperCase();
+    if (role === 'P3') w.atv = 'P3'; // dòng P3 (kể cả P4_ATVSLD cũ) → P1/P2 đồng thời thuộc P3
   });
   let changed = 0, added = 0;
   const bump = (u) => { u.token_ver = (Number(u.token_ver) || 0) + 1; };
@@ -2290,7 +2293,7 @@ function applyPhanCap_() {
       u = { vaeco_id: id, full_name: w.name, team: w.teams[0], role: w.role, active: true, manual: false, must_change: true, updated_by: 'PHAN_CAP', updated_at: now_(), _dirty: true };
       t.rows.push(u); map[id] = u; added++;
     }
-    const before = JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu]);
+    const before = JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]);
     if (w.role) {
       if (roleOf_(u.role) !== w.role) bump(u);
       u.role = w.role;
@@ -2299,7 +2302,8 @@ function applyPhanCap_() {
     }
     if (w.chuc_vu) u.chuc_vu = w.chuc_vu;
     if (w.line) u.line = w.line;
-    if (JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu]) !== before) { u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++; }
+    u.atv = w.role && rankOf_(w.role) <= 2 ? w.atv : '';
+    if (JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]) !== before) { u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++; }
   });
   // không có cấp trong bảng → P4_SAG (kể cả P2/P3 cũ)
   t.rows.forEach((u) => {
@@ -2307,7 +2311,7 @@ function applyPhanCap_() {
     if (!id || (want[id] && want[id].role)) return;
     if (roleOf_(u.role) !== 'P4_SAG' || String(u.role) !== 'P4_SAG') {
       if (roleOf_(u.role) !== 'P4_SAG') bump(u);
-      u.role = 'P4_SAG'; u.mgr_teams = ''; u.home_role = ''; u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++;
+      u.role = 'P4_SAG'; u.mgr_teams = ''; u.atv = ''; u.home_role = ''; u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++;
     }
   });
   save_(t);
@@ -2321,6 +2325,33 @@ function applyPhanCap_() {
 }
 /** Chạy tay trong trình soạn thảo sau khi sửa tab PHAN_CAP. */
 function apDungPhanCap() { const r = applyPhanCap_(); Logger.log(JSON.stringify(r)); return r; }
+/** v4.1 – chạy MỘT LẦN sau khi dán bản này: ghi lại P4_ATVSLD → P3 trong USERS (role, atv, home_role) và tab PHAN_CAP.
+ *  Không bắt ai đăng nhập lại (máy chủ đã tự đọc P4_ATVSLD là P3). Chạy lại nhiều lần cũng không sao. */
+function chuyenP4AtvsldSangP3() {
+  const old = (v) => /^P4_?(ATVSL[DĐ]|A)$/i.test(String(v || '').trim());
+  const t = cfg_('USERS');
+  let users = 0;
+  t.rows.forEach((u) => {
+    let d = false;
+    ['role', 'atv', 'home_role'].forEach((k) => { if (old(u[k])) { u[k] = 'P3'; d = true; } });
+    if (d) { u.updated_by = 'V4.1'; u.updated_at = now_(); u._dirty = true; users++; }
+  });
+  if (users) save_(t);
+  let pc = 0;
+  try {
+    const q = cfg_('PHAN_CAP');
+    q.rows.forEach((r) => { if (old(r.role)) { r.role = 'P3'; r._dirty = true; pc++; } });
+    if (pc) save_(q);
+  } catch (e) { Logger.log('PHAN_CAP: ' + e); }
+  MEMO.pin = null;
+  const cache = CacheService.getScriptCache();
+  const keys = t.rows.filter((u) => u.vaeco_id).map((u) => 'u3:' + normId_(u.vaeco_id));
+  for (let i = 0; i < keys.length; i += 100) cache.removeAll(keys.slice(i, i + 100));
+  audit_(SYS, 'chuyenP4AtvsldSangP3', '', 'USERS ' + users + ' · PHAN_CAP ' + pc);
+  const r = { users: users, phan_cap: pc };
+  Logger.log(JSON.stringify(r));
+  return r;
+}
 function installTriggers() {
   ScriptApp.getProjectTriggers().filter((t) => ['hourlyRefresh', 'weeklyRefresh', 'newMonthCheck', 'monthClose', 'pushMorning', 'pushSchedule', 'periodClose', 'yearClose'].indexOf(t.getHandlerFunction()) >= 0)
     .forEach((t) => ScriptApp.deleteTrigger(t));

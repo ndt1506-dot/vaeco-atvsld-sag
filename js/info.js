@@ -155,7 +155,7 @@ function drawPhieuSheet(pid, j) {
     </div>`;
   }).join('');
   $('#sheetTitle').textContent = `${BR[a.branch]} · ${a.full_name}`;
-  $('#sheetMeta').textContent = `${DOW[isoDow(a.shift_date)]} ${fmtDate(a.shift_date)} · ${teamName(a.team)}${a.zone ? ' · ' + zoneLabel(a.zone) : a.to ? ' · Tổ ' + a.to : ''}`;
+  $('#sheetMeta').textContent = `${DOW[isoDow(a.shift_date)]} ${fmtDate(a.shift_date)} · ${teamName(a.team)}${a.zone ? ' · ' + zoneLabel(a.zone) : a.to ? ' · ' + toLabel(teamInfo(a.team).to_rule, a.to) : ''}`;
   $('#sheetBody').innerHTML = `
     <div class="kv">
       <div><span>Trạng thái</span><b class="${a.state === 'finding' ? 'bad' : a.state === 'good' ? 'ok-text' : ''}">${esc(stateText(a))}</b></div>

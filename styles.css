@@ -1342,3 +1342,45 @@ textarea, select, input { font-family: inherit; }
   .ag .s.to { left: 190px; }
   .ag .s.nm .cv-mini { max-width: 148px; }
 }
+
+/* ================= v4.1: Chụp ảnh nhanh nằm trong thanh điều hướng ================= */
+.cam-fab { display: none !important; } /* nút nổi cũ → chuyển vào navigation */
+.tabbar .tab.cam { position: relative; color: #F6D57A; }
+.tabbar .tab.cam .cam-ring { width: 40px; height: 40px; margin-top: 0; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(160deg, #F8DC86, #E9B949); color: #10364A; box-shadow: 0 4px 12px rgba(4, 30, 44, .35), 0 0 0 3px rgba(255, 255, 255, .85); }
+.tabbar .tab.cam .cam-ring svg { stroke: #10364A; width: 24px; height: 24px; }
+.tabbar .tab.cam:active .cam-ring { transform: scale(.93); }
+.tabbar.nav-deep .tab.cam.active::before, .tabbar .tab.cam::before { display: none; }
+.sidenav .sn.cam { margin-top: 10px; border: 1px dashed rgba(246, 213, 122, .55); color: #F6D57A; }
+.sidenav .sn.cam:hover { background: rgba(246, 213, 122, .12); color: #FFE7A3; }
+.sidenav .sn.cam svg { stroke: currentColor; }
+@media print { .tab.cam, .sn.cam { display: none !important; } }
+
+/* ================= v4.1: lưới Phân công – phần ngày rộng hơn phần tên, điện thoại thấy ≥ 5 ngày ================= */
+.ag .s.n { left: 0; width: 30px; min-width: 30px; }
+.ag .s.nm { left: 30px; width: 200px; min-width: 200px; max-width: 200px; }
+.ag .s.nm .cv-mini { max-width: 186px; }
+.ag .s.to { left: 230px; width: 56px; min-width: 56px; max-width: 56px; text-align: center; line-height: 1.1; padding: 3px 2px; }
+.ag .s.to .to-k { display: block; font-size: 9.5px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.ag .s.to .to-v { display: block; font-size: 12px; color: var(--ink); white-space: normal; word-break: break-word; }
+.ag .s.num { position: static; }
+.ag thead th.d, .ag td.c { min-width: 48px; width: 48px; }
+.ag .id-mini { display: block; font-size: 10px; color: #8A979F; font-weight: 500; margin: 1px 0 0 2px; font-variant-numeric: tabular-nums; }
+/* Quản lý đội: vẫn hiện rõ lịch làm việc, chỉ không giao được */
+.ag tr.g-QL td.c { color: #3E4B53; }
+.ag td.c.ro { background: #F7F9FA; color: #3E4B53; cursor: default; }
+.ag td.c.ro:hover { outline: 1px solid #C9D3D9; }
+@media (max-width: 700px) {
+  .ag { font-size: 11px; }
+  .ag .s.n { display: none; }
+  .ag .s.nm { left: 0; width: 108px; min-width: 108px; max-width: 108px; padding: 4px 4px 4px 6px; }
+  .ag .s.nm .nm-box { padding: 0 4px; line-height: 16px; font-size: 11.5px; }
+  .ag .s.nm .cv-mini, .ag .s.nm .ln-mini, .ag .s.nm .tc-mini { font-size: 9.5px; max-width: 98px; padding: 0 5px; }
+  .ag .s.nm .id-mini { font-size: 9.5px; }
+  .ag .s.to { left: 108px; width: 42px; min-width: 42px; max-width: 42px; }
+  .ag .s.to .to-k { font-size: 8.5px; }
+  .ag .s.to .to-v { font-size: 11px; }
+  .ag thead th.d, .ag td.c { min-width: max(36px, calc((100vw - 182px) / 5)); width: max(36px, calc((100vw - 182px) / 5)); }
+  .ag td.c { font-size: 10px; padding: 0 1px; }
+  .ag tr.grp-row td.grp-cell { left: 0; }
+}

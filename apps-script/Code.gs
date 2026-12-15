@@ -17,7 +17,7 @@
  * Cài lần đầu: chạy setupV3() từ trình soạn thảo.
  */
 
-const VERSION = '4.1.1';
+const VERSION = '4.1.2';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -647,6 +647,12 @@ function readTimesheet_(sid) {
   const vals = sh.getDataRange().getDisplayValues();
   return parseTimesheet_(vals);
 }
+/** Chuỗi trông như mã chấm công (để nhận ô ghi lệch cột); không nhận LT/LTD vì cột làm thêm giờ có thể ghi các mã này */
+function shiftLike_(s) {
+  const k = String(s || '').toUpperCase().replace(/\s+/g, '');
+  if (!k || /^LTD?$/.test(k)) return false;
+  return k.split('+').every((t) => SHIFT_CODES[t] || /^(HC|OFF|OFFIX(ED)?|C\d_\d+|CS_\d+|CC_\d+|H\d(_\d)?|D\d*|[A-Z0-9]+_?TC|TC12[HL]|CTT|VTN?)$/.test(t));
+}
 function num_(s) { const n = Number(String(s || '').replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? '' : n; }
 function parseTimesheet_(vals) {
   const month = Number(String((vals[0] || [])[1] || '').trim()) || 0;
@@ -673,7 +679,15 @@ function parseTimesheet_(vals) {
     if (!/^VAE\d+$/.test(id) || seen[id]) continue;
     seen[id] = 1;
     const codes = [];
-    for (let d = 1; d <= 31; d++) codes.push(dayCol[d] !== undefined ? String(vals[r][dayCol[d]] || '').trim() : '');
+    for (let d = 1; d <= 31; d++) {
+      let c = dayCol[d] !== undefined ? String(vals[r][dayCol[d]] || '').trim() : '';
+      // v4.1.2: có dòng (vd FM-PPC Đội 5) ghi lệch sang trái – mã của ngày d nằm ở cột ngay sau ô "Chấm công" của ngày d-1
+      if (!c && dayCol[d] !== undefined && dayCol[d - 1] !== undefined) {
+        const s = String(vals[r][dayCol[d - 1] + 1] || '').trim();
+        if (s && dayCol[d - 1] + 1 !== dayCol[d] && shiftLike_(s)) c = s;
+      }
+      codes.push(c);
+    }
     people.push({ id: id, name: String(vals[r][nameCol] || '').replace(/\s*-\s*B\d.*$/, '').replace(/\s+/g, ' ').trim(),
       to: String(vals[r][toCol] || '').trim(), phone: phoneCol >= 0 ? String(vals[r][phoneCol] || '').trim() : '',
       total: totalCol >= 0 ? num_(vals[r][totalCol]) : '', lack: lackCol >= 0 ? num_(vals[r][lackCol]) : '', codes: codes });

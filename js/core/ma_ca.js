@@ -1,0 +1,80 @@
+/* core/ma_ca.js – Mã chấm công (giờ ca) và thứ tự sắp xếp người, tổ/zone. (tách từ core.js, v4.2) */
+'use strict';
+
+/* ---------- bảng mã chấm công (máy chủ gửi trong master.shifts): mã → [đi làm?, [[bắt đầu, kết thúc] phút], diễn giải] ---------- */
+const shiftInfo = (code) => { const k = String(code || '').toUpperCase().replace(/\s+/g, ''); return k && S.master && S.master.shifts ? S.master.shifts[k] || null : null; };
+const hmText = (m) => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mi = m % 60; return h + 'h' + (mi ? pad(mi) : ''); };
+/** '20h-4h <8h>' */
+function shiftText(code) {
+  const i = shiftInfo(code);
+  let rr = i && i[1].length ? i[1] : [];
+  if (!rr.length) String(code || '').toUpperCase().split('+').forEach((t) => { const j = shiftInfo(t); if (j) rr = rr.concat(j[1]); });
+  if (!rr.length) return i ? i[2] : '';
+  return rr.map((r) => { const d = (((r[1] - r[0]) % 1440) + 1440) % 1440 || 1440; return `${hmText(r[0])}-${hmText(r[1])} <${d / 60}h>`; }).join(' + ');
+}
+/** Nhãn trực: máy chủ v3 trả sẵn 'Zone 128' / 'Tổ 2' */
+const zoneLabel = (to) => (!to ? '' : /^(Zone|Tổ)\s/.test(to) ? to : `Zone ${to}`);
+const zoneKey = (z) => String(z || '').replace(/^(Zone|Tổ)\s+/, '');
+const TO_LIST = { zone: ['128', '34', '567', 'AVI'], to2: ['1', '2'], to7: ['1', '2', '3', '4', '5', '6', '7'], all: [] };
+const teamInfo = (code) => (S.master.teams || []).find((t) => t.code === code) || { code, name: code, sag: false, atvsld: false, to_rule: 'all', to_list: [] };
+const teamName = (code) => teamInfo(code).name || code;
+/* ---------- thứ tự danh sách người: P1 → P2 → P3; P1/P2: tổ FM-PPC trước; rồi zone 128 → 34 → 567 → AVI (P3: FM-PPC sau AVI)
+   (đội khác: tổ 1 → 2 …), tổ khác xếp sau; cùng tổ thì theo TÊN A → Z (rồi họ, tên đệm) ---------- */
+const ROLE_ORDER = { P1: 0, P2: 1, P3: 2, P4_SAG: 3 };
+/** chuẩn hóa ô Tổ: "Tổ 2" → "2", "Zone 128" → "128", chữ hoa */
+const toNorm = (to) => String(to || '').trim().toUpperCase().replace(/^(T[ỔO]|ZONE)\s*/, '').trim();
+const ZONES = ['128', '34', '567', 'AVI'];
+/** khóa luân phiên (giống máy chủ): zone; đội 2 tổ – 128 + AVI = Tổ 1, 34 + 567 = Tổ 2; SCCT 1–7; chữ khác → '' (không luân phiên) */
+function toKeyOf(rule, to) {
+  const s = toNorm(to);
+  const z = ZONES.includes(s) ? s : '';
+  if (rule === 'zone') return z;
+  if (rule === 'to2') { if (z) return z === '128' || z === 'AVI' ? '1' : '2'; return /^0?[12]$/.test(s) ? String(Number(s)) : ''; }
+  if (rule === 'to7') return /^0?[1-7]$/.test(s) ? String(Number(s)) : '';
+  return '';
+}
+function toOrder(rule, to, role) {
+  const s = toNorm(to);
+  if (s === 'FM-PPC' || s === 'FMPPC') return rankOf(role) >= 3 ? 999 : -1; // P1/P2: FM-PPC lên đầu; P3/P4: sau các zone/tổ
+  const z = ZONES.indexOf(s);
+  if (z >= 0 && rule !== 'all') return z; // đội ghi zone: 128 → 34 → 567 → AVI
+  if ((rule === 'to2' || rule === 'to7') && /^\d+$/.test(s)) return Number(s);
+  return 1000;
+}
+/** đội này đang ghi tổ theo zone? (Đội 1, 4, 6 ghi zone dù chia 2 tổ) */
+const teamUsesZones = (team, users) => (users || []).some((u) => u.team === team && ZONES.includes(toNorm(u.to)));
+/** so sánh 2 người; get(x) trả { role, team, to, name } */
+function personCmp(get, byTeam) {
+  return (x, y) => {
+    const a = get(x), b = get(y);
+    return (ROLE_ORDER[normRole(a.role)] ?? 3) - (ROLE_ORDER[normRole(b.role)] ?? 3)
+      || (byTeam ? String(a.team || '').localeCompare(String(b.team || ''), 'vi') : 0)
+      || toOrder(teamInfo(a.team).to_rule, a.to, a.role) - toOrder(teamInfo(b.team).to_rule, b.to, b.role)
+      || String(a.to || '').localeCompare(String(b.to || ''), 'vi', { numeric: true })
+      || nameCmp(a.name, b.name);
+  };
+}
+/** xếp tên kiểu Việt Nam: theo TÊN (chữ cuối) trước, rồi họ và tên đệm; bỏ phần ghi chú trong ngoặc như "(ZM)" */
+function nameKey(n) {
+  const w = String(n || '').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/);
+  const ten = w.pop() || '';
+  return [ten, w.join(' ')];
+}
+function nameCmp(a, b) {
+  const x = nameKey(a), y = nameKey(b);
+  return x[0].localeCompare(y[0], 'vi') || x[1].localeCompare(y[1], 'vi') || String(a || '').localeCompare(String(b || ''), 'vi');
+}
+/** các lựa chọn tổ cho 1 đội: tổ theo quy tắc của đội + FM-PPC + các tổ đang có người trong đội */
+function toChoices(team, users, cur) {
+  const rule = teamInfo(team).to_rule;
+  const base = rule === 'zone' || (rule === 'to2' && teamUsesZones(team, users)) ? ['FM-PPC', '128', '34', '567', 'AVI'] : (TO_LIST[rule] || []).slice();
+  const extra = new Set();
+  (users || []).forEach((u) => { if (u.team === team && u.to) extra.add(String(u.to).trim()); });
+  if (cur) extra.add(String(cur).trim());
+  const up = base.map((x) => x.toUpperCase());
+  const rest = [...extra].filter((x) => x && !up.includes(x.toUpperCase()) && !up.includes(toNorm(x))).sort((a, b) => toOrder(rule, a) - toOrder(rule, b) || a.localeCompare(b, 'vi', { numeric: true }));
+  return base.concat(rest);
+}
+/** v4.1 – tên gọi tổ/zone: "1" → "Tổ 1", "2" → "Tổ 2"; "128" → "Zone 128", "34" → "Zone 34", "567" → "Zone 567", "AVI" → "Zone AVI"; khác giữ nguyên (FM-PPC …) */
+const toLabel = (rule, x) => { const s = toNorm(x); if (!s) return ''; if (ZONES.includes(s)) return 'Zone ' + s; if (/^0?\d$/.test(s)) return 'Tổ ' + Number(s); return String(x).trim(); };
+const firstName = (n) => String(n || '?').trim().split(/\s+/).pop();

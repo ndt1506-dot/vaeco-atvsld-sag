@@ -33,32 +33,40 @@ Service worker (sw.js) cache app                                                
 ```
 
 - **Không có bước build**, không framework, không npm. Sửa file là xong; Netlify phát hành nguyên thư mục gốc (`netlify.toml`).
-- Mọi lời gọi: `fetch(API_URL, {method:'POST', body: JSON.stringify({action, token, cv: APP_VERSION, ...})})` (hàm `api()` trong `js/core.js`). Content-Type `text/plain` để tránh CORS preflight của Apps Script.
+- Mọi lời gọi: `fetch(API_URL, {method:'POST', body: JSON.stringify({action, token, cv: APP_VERSION, ...})})` (hàm `api()` trong `js/core/api.js`). Content-Type `text/plain` để tránh CORS preflight của Apps Script.
 - `API_URL` nằm trong `js/config.js` (URL Web App kết thúc `/exec`; URL không đổi khi triển khai phiên bản mới).
 - Đăng nhập: mã VAECO + mật khẩu → token ký HMAC (bí mật ở Script Properties `V3_TOKEN_SECRET`). `token_ver` trong USERS tăng khi đổi quyền → token cũ hết hạn, người đó phải đăng nhập lại.
 
 ## 3. Bản đồ mã nguồn
 
-### Frontend (`js/`, nạp theo thứ tự trong `index.html`)
+### Frontend (`js/`, nạp theo thứ tự trong `index.html`; từ v4.2 chia thư mục)
+Không có bước build: mỗi file là một thẻ `<script>`, dùng chung biến toàn cục. **Thứ tự nạp quan trọng** (file sau dùng được hàm của file trước khi chạy lệnh ngay lúc nạp). Thêm/đổi tên file phải sửa cả `index.html` **và** danh sách `ASSETS` trong `sw.js`.
 | File | Vai trò |
 |---|---|
 | `config.js` | `API_URL`, tên đơn vị |
-| `core.js` | **Lõi**: `APP_VERSION`, trạng thái `S`, `api()`, `cached()`, đăng nhập, điều hướng (`VIEWS`, `go(view)`), `pullMaster()` (danh mục: đội, hạng mục, users, settings, `shifts`), vai trò (`ROLES`, `ROLE_RANK`, `rankOf`, `canTake`, `rolesBelow`, `myTeams`, `isP1/isMgr/isP4`), sắp xếp người (`personCmp`, `toOrder`, `toLabel`, `toKeyOf`), mã ca (`shiftInfo`, `shiftText`), helpers `$ $$ esc fold fmtDate…` |
-| `db.js` | IndexedDB: phiếu, kết quả, ảnh chờ gửi |
+| `lib/db.js` | IndexedDB: phiếu, kết quả, ảnh chờ gửi |
+| `core/quyen.js` | `APP_VERSION`, `ROLES`, `normRole`, `canTake`, `canSetRole`, `rolesBelow`, `myTeams` – **luật quyền phía máy**, phải khớp `apps-script/10_xac_thuc_quyen.gs` |
+| `core/tien_ich.js` | `$ $$ esc fold fmtDate…`, `isP1/isMgr/isP4` |
+| `core/ma_ca.js` | Mã ca (`shiftInfo`, `shiftText`), zone/tổ (`zoneLabel`, `toKeyOf`, `toLabel`), thứ tự người (`personCmp`, `toOrder`) |
+| `core/api.js` | Trạng thái `S`, `api()`, `cached()` |
+| `core/giao_dien.js` | toast, sheet, `confirmBox`, nút Quay lại |
+| `core/dang_nhap.js` | `pullMaster()`, đăng nhập, bắt đổi mật khẩu |
+| `core/dieu_huong.js` | `VIEWS`, `go(view)` theo vai trò, hiệu ứng thanh điều hướng |
+| `core/dong_bo.js` | Mạng / đồng bộ phiếu chờ gửi |
+| `core/tai_khoan.js` | Màn Tài khoản, CSV, thẻ trạng thái phiếu |
+| `lib/photo.js`, `lib/push.js`, `lib/intro.js` | Nén/xem ảnh · đăng ký Web Push · màn giới thiệu (nạp sớm trong `<head>`) |
+| `views/info.js` | Thông tin chung (lịch tuần/tháng) |
+| `views/deploy.js` | Triển khai: việc của tôi + theo dõi (P1/P2) |
+| `views/checklist.js` | Màn chấm checklist, nhiều finding/ảnh mỗi mục, khắc phục, nộp, ký tên |
+| `views/assign.js` | **Phân công** – mục 6 |
+| `views/quick.js` | Báo nhanh (nút máy ảnh) |
+| `views/reports.js` | Tra cứu, Thống kê, CSV |
+| `views/admin.js` | Quản trị người dùng/quyền + hạng mục |
 | `main.js` | Khởi động, đăng ký service worker, tự nhận bản mới |
-| `info.js` | Thông tin chung (lịch tuần/tháng, thẻ phiếu) |
-| `assign.js` | **Phân công** (lưới người × ngày) – xem mục 6 |
-| `deploy.js` | Triển khai: checklist của mình + màn theo dõi cho quản lý |
-| `check.js` | **Không còn nạp** trong index.html/sw.js (đời v1–v2, sẽ xóa ở bước dọn frontend). Đừng sửa file này |
-| `quick.js` | Báo nhanh finding (nút máy ảnh nổi) |
-| `photo.js` | Nén ảnh, trình xem ảnh |
-| `reports.js` | Tra cứu, Thống kê, xuất CSV |
-| `admin.js` | Quản trị người dùng/quyền (theo cấp) |
-| `manage.js` | **Không còn nạp** trong index.html/sw.js (đời v1–v2, sẽ xóa ở bước dọn frontend). Đừng sửa file này |
-| `push.js` | Đăng ký Web Push |
-| `intro.js` | Màn giới thiệu lần đầu |
-| `sw.js` | Service worker; **tăng `VERSION`** mỗi lần phát hành để máy người dùng lấy bản mới |
-| `styles.css` | Toàn bộ CSS. Các khối cuối file có chú thích `/* v4 … */` là giao diện mới |
+| `sw.js` (gốc) | Service worker; **tăng `VERSION`** mỗi lần phát hành |
+| `styles.css` | Toàn bộ CSS. Khối cuối có chú thích `/* v4 … */` là giao diện mới (v4.2 đã bỏ CSS của màn cũ) |
+
+v4.2 đã xóa `js/check.js`, `js/manage.js` (màn v1–v2 không còn nạp) và hàm trực zone theo thứ (`dutyOf`, `dutyText`, `dutyZone`, `zoneDays`).
 
 ### Máy chủ (`apps-script/*.gs`, từ v4.2 chia theo nghiệp vụ)
 Apps Script cho một dự án có nhiều file `.gs`; mọi file dùng chung tên hàm/hằng số như một file. Chỉ cần dán lại file đã sửa.
@@ -123,7 +131,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Đi tăng cường tạm thời: P2 → P4_SAG, P3 → P4_ATVSLD, nhớ `home_role` và trả lại khi về.
 - **Tương thích app cũ**: client gửi `cv` (phiên bản). Request không có `cv` (app ≤ 3.1.x) nhận role P4_* đổi thành `P3` (`legacyRoles_`) để không mất menu.
 
-## 6. Màn Phân công (`js/assign.js` + `grid_` trong `31_phan_cong.gs`)
+## 6. Màn Phân công (`js/views/assign.js` + `grid_` trong `31_phan_cong.gs`)
 
 - Lưới người × ngày của tháng, ô ghi mã chấm công. Rê chuột: giờ ca.
 - Bộ lọc: Tháng, Đội (P2/P3 chỉ đội mình), **Line** (chỉ Đội 5: LUF/VNA), Zone/Tổ, **Danh sách** (Tất cả / SAG / ATVSLĐ), Tìm.
@@ -145,7 +153,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 ## 8. Phát hành (đọc kỹ – mỗi lần Netlify triển khai tốn credit)
 
-**Phiên bản**: tăng cùng lúc `APP_VERSION` (`js/core.js`) và `VERSION` (`sw.js`); máy chủ: `VERSION` trong `00_cau_hinh.gs` + `ver_…_()` cuối file đã sửa.
+**Phiên bản**: tăng cùng lúc `APP_VERSION` (`js/core/quyen.js`) và `VERSION` (`sw.js`); máy chủ: `VERSION` trong `00_cau_hinh.gs` + `ver_…_()` cuối file đã sửa.
 
 **Frontend**
 1. Sửa trên nhánh `preview` (hoặc nhánh riêng). Nếu muốn chủ app xem trước: bật GitHub Pages từ nhánh `preview`.
@@ -163,7 +171,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 ## 9. Kiểm thử
 
-- Nhanh: `node --check js/*.js`; máy chủ: `for f in apps-script/*.gs; do cp $f /tmp/c.js && node --check /tmp/c.js || echo LỖI $f; done`. Bộ giả lập `tests/mock6.js` (cũ) nạp 1 file `Code.gs`: từ v4.2 ghép lại bằng `cat apps-script/*.gs > /tmp/Code.gs` rồi trỏ mock vào file đó.
+- Nhanh: `for f in $(find js -name '*.js') sw.js; do node --check $f || echo LỖI $f; done`; máy chủ: `for f in apps-script/*.gs; do cp $f /tmp/c.js && node --check /tmp/c.js || echo LỖI $f; done`. Bộ giả lập `tests/mock6.js` (cũ) nạp 1 file `Code.gs`: từ v4.2 ghép lại bằng `cat apps-script/*.gs > /tmp/Code.gs` rồi trỏ mock vào file đó.
 - Đầy đủ: bộ giả lập trong gói bàn giao (`tests/`, **không ở repo** vì chứa dữ liệu nhân viên): `mock6.js` giả Google Sheets/Drive/Script và nạp Code.gs; `t11.js` kiểm tra luật phân cấp/ca (`node tests/t11.js` → 15 PASS); `server8.js` chạy web + API giả ở http://127.0.0.1:8095 để thử giao diện (đăng nhập bằng số mã, mật khẩu 123456). Một số test cũ (t1, t6, t9, t10) còn giả định luật v3 nên có FAIL là bình thường.
 - Sau khi phát hành: mở trang thật, tải lại 1–2 lần, xem "Phiên bản …" ở góc trái dưới.
 
@@ -173,12 +181,12 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - **Không đẩy lên `main`/Netlify khi chủ app chưa đồng ý**, trừ khi họ nói "tải lên netlify luôn".
 - Không đưa ID bảng tính, danh sách nhân viên, mật khẩu, khóa vào repo công khai. Dữ liệu nhân viên chỉ nằm trong Google Sheets.
 - Không tự nhập mật khẩu, không tự cấp quyền OAuth cho tài khoản Google của chủ app.
-- Sửa luật quyền thì sửa **cả hai phía** (`10_xac_thuc_quyen.gs` và core.js/assign.js/admin.js).
+- Sửa luật quyền thì sửa **cả hai phía** (`10_xac_thuc_quyen.gs` và `js/core/quyen.js`, `js/views/assign.js`, `js/views/admin.js`).
 - Repo có thể có người khác cùng sửa (đã từng có tài khoản `quangdangg106-design`): luôn lấy bản mới nhất của `main` trước khi sửa và gộp cẩn thận.
 
 ## 11. Việc còn mở
 
 - Hoàng Mạnh Tuấn (PKT) chưa có mã VAE trong PHAN_CAP → chưa được gán cấp.
 - Các test cũ t1/t6/t9/t10 chưa cập nhật theo luật v4.
-- Kế hoạch tái cấu trúc (12/2026): bước 1 chia máy chủ thành nhiều file (v4.2.0, xong trên nhánh `claude/v4.2.0-chia-code-gs`); bước 2 dọn/chia frontend (`js/check.js`, `js/manage.js` không còn nạp, hàm trực zone trong core.js, CSS trùng); bước 3 test so luật quyền hai bên; bước 4 sổ phân tích PHAN_TICH.
+- Kế hoạch tái cấu trúc (12/2026): bước 1 chia máy chủ (v4.2.0, đã triển khai phiên bản 19 ngày 16/12); bước 2 dọn/chia frontend (v4.2.0, nhánh `claude/v4.2.0-chia-code-gs`); còn lại: gom các khối CSS khai báo trùng (v4 ghi đè bản cũ), bước 3 test so luật quyền hai bên; bước 4 sổ phân tích PHAN_TICH.
 - README.md/TRIEN_KHAI.md cũ mô tả bản 2.x/3.x; tài liệu đúng là file này.

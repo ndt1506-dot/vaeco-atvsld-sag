@@ -18,7 +18,7 @@
 </head>
 <body>
 <!-- Hoạt cảnh mở app (chạy trước khi giao diện hiện ra) -->
-<script src="js/intro.js"></script>
+<script src="js/lib/intro.js"></script>
 
 <!-- ============ ĐĂNG NHẬP ============ -->
 <section id="loginScreen" class="auth hidden" aria-label="Đăng nhập">
@@ -133,17 +133,27 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<!-- v4.2: core/ = lõi (nạp đúng thứ tự này), lib/ = thư viện nhỏ, views/ = từng màn hình -->
 <script src="js/config.js"></script>
-<script src="js/db.js"></script>
-<script src="js/core.js"></script>
-<script src="js/photo.js"></script>
-<script src="js/push.js"></script>
-<script src="js/info.js"></script>
-<script src="js/deploy.js"></script>
-<script src="js/assign.js"></script>
-<script src="js/reports.js"></script>
-<script src="js/admin.js"></script>
-<script src="js/quick.js"></script>
+<script src="js/lib/db.js"></script>
+<script src="js/core/quyen.js"></script>
+<script src="js/core/tien_ich.js"></script>
+<script src="js/core/ma_ca.js"></script>
+<script src="js/core/api.js"></script>
+<script src="js/core/giao_dien.js"></script>
+<script src="js/core/dang_nhap.js"></script>
+<script src="js/core/dieu_huong.js"></script>
+<script src="js/core/dong_bo.js"></script>
+<script src="js/core/tai_khoan.js"></script>
+<script src="js/lib/photo.js"></script>
+<script src="js/lib/push.js"></script>
+<script src="js/views/info.js"></script>
+<script src="js/views/deploy.js"></script>
+<script src="js/views/checklist.js"></script>
+<script src="js/views/assign.js"></script>
+<script src="js/views/reports.js"></script>
+<script src="js/views/admin.js"></script>
+<script src="js/views/quick.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

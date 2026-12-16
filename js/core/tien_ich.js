@@ -1,0 +1,30 @@
+/* core/tien_ich.js – Tiện ích dùng chung: esc, ngày giờ, định dạng, rút gọn quyền isP1/isMgr. (tách từ core.js, v4.2) */
+'use strict';
+
+/* ---------- tiện ích ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** [[chữ]] → nhấn mạnh đỏ đậm (theo mẫu checklist) */
+const rich = (s) => esc(s).replace(/\[\[(.+?)\]\]/g, '<em class="hl">$1</em>');
+const plain = (s) => String(s ?? '').replace(/\[\[(.+?)\]\]/g, '$1');
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const isoDow = (s) => { const d = new Date(s + 'T12:00:00').getDay(); return d === 0 ? 7 : d; };
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const truthy = (v) => v === true || /^(true|1|x|yes|có|co)$/i.test(String(v ?? '').trim());
+/** dd/mm/yy */
+const fmtDate = (s) => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return d ? `${d}/${m}/${y.slice(2)}` : s; };
+const fmtDM = (s) => { if (!s) return ''; const [, m, d] = String(s).slice(0, 10).split('-'); return `${d}/${m}`; };
+const fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return String(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)}`; };
+const fmtHM = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const pct = (v) => (v === null || v === undefined || isNaN(v) ? '—' : `${Math.round(v * 1000) / 10}%`);
+const nowIso = () => new Date().toISOString();
+const uniq = (a) => [...new Set(a.filter((x) => x !== undefined && x !== null && x !== ''))];
+/** Mã nhân viên: chỉ cần nhập số, bỏ qua VAE và số 0 ở đầu → 'VAE' + 5 chữ số */
+const vaeId = (v) => { const s = String(v || '').replace(/\s+/g, '').toUpperCase(); const m = s.match(/^(?:VAE)?0*(\d+)$/); return m ? 'VAE' + m[1].padStart(5, '0') : s; };
+const isP1 = () => S.user && S.user.role === 'P1';
+const isMgr = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2' || S.user.role === 'P3');
+const isP4 = () => S.user && S.user.role === 'P4_SAG';
+const isAdmin = () => S.user && (S.user.role === 'P1' || S.user.role === 'P2');

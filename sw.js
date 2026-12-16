@@ -1,8 +1,8 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-sag-atvsld-v4.2.2';
+const VERSION = 'vaeco-sag-atvsld-v4.3.0';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/config.js', './js/lib/db.js', './js/core/quyen.js', './js/core/tien_ich.js', './js/core/ma_ca.js', './js/core/api.js', './js/core/giao_dien.js', './js/core/dang_nhap.js', './js/core/dieu_huong.js', './js/core/dong_bo.js', './js/core/tai_khoan.js', './js/lib/photo.js', './js/lib/push.js', './js/views/info.js', './js/views/deploy.js', './js/views/checklist.js', './js/views/assign.js', './js/views/reports.js', './js/views/admin.js', './js/views/quick.js', './js/main.js',
+  './js/config.js', './js/lib/db.js', './js/core/quyen.js', './js/core/tien_ich.js', './js/core/ma_ca.js', './js/core/api.js', './js/core/giao_dien.js', './js/core/dang_nhap.js', './js/core/dieu_huong.js', './js/core/dong_bo.js', './js/core/tai_khoan.js', './js/lib/photo.js', './js/lib/push.js', './js/views/info.js', './js/views/deploy.js', './js/views/checklist.js', './js/views/assign.js', './js/views/bieu_do.js', './js/views/reports.js', './js/views/admin.js', './js/views/quick.js', './js/main.js',
   './img/logo.svg', './img/logo-mark.svg', './icons/favicon-48.png', './img/vae-metal.webp', './img/sag-atvsld-gold.svg', './img/bg-streaks.svg', './js/lib/intro.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './fonts/roboto/roboto-latin-400-normal.woff2', './fonts/roboto/roboto-vietnamese-400-normal.woff2', './fonts/roboto/roboto-latin-500-normal.woff2', './fonts/roboto/roboto-vietnamese-500-normal.woff2', './fonts/roboto/roboto-latin-700-normal.woff2', './fonts/roboto/roboto-vietnamese-700-normal.woff2',
 ];

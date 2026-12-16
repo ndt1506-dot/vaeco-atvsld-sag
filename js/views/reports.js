@@ -114,7 +114,6 @@ function drawStats(j) {
   if (!box) return;
   RP.sData = j;
   const k = j.kpi;
-  const maxDay = Math.max(1, ...j.days.map((d) => d.phieu));
   const tile = (label, val, sub, cls = '') => `<div class="kpi ${cls}"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   box.innerHTML = `
     <p class="small muted">${fmtDate(j.from)} → ${fmtDate(j.to)}</p>
@@ -124,14 +123,13 @@ function drawStats(j) {
       ${tile('Tỉ lệ NIL FINDING', pct(k.compliance), `${k.nil} NIL · ${k.finding} FINDING`, 'ok')}
       ${tile('Finding đang mở', k.open, `${k.closed}/${k.findings} đã khắc phục (${pct(k.closure)})`, k.open ? 'bad' : '')}
     </div>
+    <div class="card"><h3>Tiến độ nộp phiếu theo ngày</h3><div id="bdNgay"></div></div>
     <div class="grid-2">
-      <div class="card"><h3>Theo ngày</h3>
-        <div class="bars">${j.days.map((d) => `<div class="bar-row"><span>${fmtDM(d.date)}</span>
-          <div class="bar"><i style="width:${(d.submitted / maxDay) * 100}%" class="b-ok"></i><i style="width:${((d.phieu - d.submitted) / maxDay) * 100}%" class="b-todo"></i></div>
-          <small>${d.submitted}/${d.phieu}${d.finding ? ` · <b class="bad">${d.finding}F</b>` : ''}</small></div>`).join('') || '<p class="muted">Chưa có dữ liệu.</p>'}</div>
-        <p class="small muted"><span class="lgd st-good">Đã nộp</span> <span class="lgd st-todo">Chưa nộp</span></p></div>
-      <div class="card"><h3>Theo tổ</h3>${tbl(['Đội', 'Tổ', 'Phiếu', 'Đã nộp', 'NIL', 'FINDING'], j.tos.map((t) => [esc(teamName(t.team)), esc(t.to), t.phieu, t.submitted, t.nil, t.finding ? `<b class="bad">${t.finding}</b>` : 0]))}</div>
-      <div class="card"><h3>Hạng mục hay có finding</h3>${tbl(['Nhánh', 'Hạng mục', 'Finding', 'Đang mở'], j.items.slice(0, 15).map((t) => [BR[t.branch] || t.branch, esc(t.group || t.item_id), t.findings, t.open ? `<b class="bad">${t.open}</b>` : 0]))}</div>
+      <div class="card"><h3>Finding theo ngày</h3><div id="bdFNgay"></div></div>
+      <div class="card"><h3>Tỉ lệ nộp theo tổ</h3><p class="small muted">Tổ nộp ít nhất ở trên cùng.</p>${BD.ngang(j.tos.filter((t) => t.phieu).sort((a, c) => a.submitted / a.phieu - c.submitted / c.phieu).map((t) => ({ label: teamName(t.team) + ' · ' + t.to, value: t.phieu ? t.submitted / t.phieu : 0, tip: `${t.submitted}/${t.phieu} phiếu đã nộp` })), { max: 1, fmt: (r) => pct(r.value) })}</div>
+      <div class="card"><h3>Hạng mục hay có finding</h3>${BD.ngang(j.items.slice(0, 10).map((t) => ({ label: (t.group || t.item_id) + ' · ' + (BR[t.branch] || t.branch), value: t.findings, part: t.open, tip: `${t.findings} finding, ${t.open} đang mở` })), { fmt: (r) => r.part ? `${r.value} <small class="bad">(${r.part} mở)</small>` : r.value, legend: [['bd-ok', 'Đã khắc phục'], ['bd-f', 'Đang mở']] })}</div>
+      <div class="card"><h3>Theo tổ – bảng chi tiết</h3>${tbl(['Đội', 'Tổ', 'Phiếu', 'Đã nộp', 'NIL', 'FINDING'], j.tos.map((t) => [esc(teamName(t.team)), esc(t.to), t.phieu, t.submitted, t.nil, t.finding ? `<b class="bad">${t.finding}</b>` : 0]))}</div>
+      <div class="card"><h3>Hạng mục – bảng chi tiết</h3>${tbl(['Nhánh', 'Hạng mục', 'Finding', 'Đang mở'], j.items.slice(0, 15).map((t) => [BR[t.branch] || t.branch, esc(t.group || t.item_id), t.findings, t.open ? `<b class="bad">${t.open}</b>` : 0]))}</div>
       <div class="card"><h3>Theo người kiểm tra</h3>${tbl(['Người', 'Tổ', 'Phiếu', 'Đã nộp', 'FINDING'], j.people.slice(0, 40).map((p) => [`${esc(p.full_name)}<br><small class="muted">${esc(p.vaeco_id)}</small>`, esc(p.to), p.phieu, p.submitted, p.finding]))}</div>
     </div>
     <div class="card"><h3>Finding đang mở</h3>
@@ -144,9 +142,18 @@ function drawStats(j) {
       <button class="btn outline" data-x="phieu" type="button">Danh sách phiếu</button>
       <button class="btn outline" data-x="findings" type="button">Finding</button>
       <button class="btn outline" data-x="ketqua" type="button">Kết quả từng mục</button></div></div>`;
+  drawDayCharts(j);
   bindBoardCards(box, j.open);
   $$('#stRes [data-x]').forEach((b) => b.addEventListener('click', () => exportCsv(b.dataset.x, RP.s)));
 }
+/** Biểu đồ theo ngày vẽ theo bề rộng thật của thẻ (chữ không bị co nhỏ trên điện thoại); vẽ lại khi xoay / đổi cỡ màn. */
+function drawDayCharts(j) {
+  const a = $('#bdNgay'), b = $('#bdFNgay');
+  if (!a || !b) return;
+  a.innerHTML = BD.ngay(j.days, Math.max(280, a.clientWidth));
+  b.innerHTML = BD.findingNgay(j.days, Math.max(280, b.clientWidth));
+}
+window.addEventListener('resize', () => { clearTimeout(drawDayCharts.t); drawDayCharts.t = setTimeout(() => { if (RP.sData && $('#bdNgay')) drawDayCharts(RP.sData); }, 200); });
 function tbl(head, rows) {
   if (!rows.length) return '<p class="muted">Chưa có dữ liệu.</p>';
   return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;

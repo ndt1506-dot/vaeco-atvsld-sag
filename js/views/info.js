@@ -78,6 +78,7 @@ function drawBoard(j) {
   const box = $('#infoBoard');
   if (!box) return;
   INFO.data = j;
+  INFO.tiles = {};
   const today = ymd();
   const yday = addDays(today, -1);
   const last = j.days.length ? j.days[j.days.length - 1].date : addDays(j.monday, 6);
@@ -88,7 +89,7 @@ function drawBoard(j) {
   const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row">${esc(t.name)}</th>${j.days.map((d) => {
     const cards = j.cells[t.code + '|' + d.date] || [];
     const duty = d.duty[t.code];
-    return `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.map((c) => (c.quick ? quickCard(c) : boardCard(c))).join('')}</td>`;
+    return `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${personTiles(cards).map(personTile).join('')}</td>`;
   }).join('')}</tr>`).join('');
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
@@ -97,6 +98,130 @@ function drawBoard(j) {
   const corner = $('.mx-corner', box);
   if (w && target) w.scrollLeft = Math.max(0, target.offsetLeft - (corner ? corner.offsetWidth : 0));
   bindBoardCards(box, Object.values(j.cells).flat().filter((c) => c.quick));
+  $$('[data-pd]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openPersonDay(INFO.tiles[b.dataset.pd]); }));
+  dragPan(w);
+}
+
+/* ================= v4.4.0 – MỖI NGƯỜI MỘT Ô (mẫu chủ app 12/2026) =================
+ * Một người trong một ngày của một đội = một ô: tiêu đề vị trí (Zone 128 …), tên + mã ca,
+ * rồi từng nhánh ATVSLĐ / SAG: trạng thái phiếu, "n Finding ___ m Khắc phục", "n Báo nhanh ___ m Khắc phục".
+ * Bấm ô → bảng chi tiết: finding, ảnh, khắc phục của người đó trong ngày. */
+const BR_ORDER = ['ATVSLD', 'SAG'];
+/** Gom thẻ phiếu + finding báo nhanh của 1 ô lịch (đội × ngày) theo người */
+function personTiles(cards) {
+  const by = new Map();
+  cards.forEach((c) => {
+    const id = String(c.quick ? c.reported_by : c.vaeco_id || '').toUpperCase();
+    if (!by.has(id)) by.set(id, { key: '', id, name: '', team: c.team, date: c.shift_date, asg: [], quick: [] });
+    const p = by.get(id);
+    if (c.quick) { p.quick.push(c); p.name = p.name || c.reported_name || c.reported_by; } else { p.asg.push(c); p.name = c.full_name || p.name; }
+  });
+  const list = [...by.values()];
+  list.forEach((p) => {
+    p.key = `${p.team}|${p.date}|${p.id}`;
+    const src = p.asg[0] || p.quick[0] || {};
+    p.vt = viTriLabel(src) || teamName(p.team);
+    p.code = (p.asg.find((a) => a.work_code) || {}).work_code || '';
+    (INFO.tiles = INFO.tiles || {})[p.key] = p;
+  });
+  const rule = (p) => teamInfo(p.team).to_rule;
+  return list.sort((x, y) => toOrder(rule(x), (x.asg[0] || x.quick[0] || {}).to) - toOrder(rule(y), (y.asg[0] || y.quick[0] || {}).to)
+    || x.vt.localeCompare(y.vt, 'vi', { numeric: true }) || nameCmp(x.name, y.name));
+}
+/** Số liệu 1 nhánh của 1 người: phiếu (nếu được phân công) + báo nhanh */
+function branchSum(p, b) {
+  const a = p.asg.find((x) => x.branch === b) || null;
+  const q = p.quick.filter((x) => x.branch === b);
+  const fin = a ? a.finding : 0, finFix = a ? Math.max(0, a.finding - (a.open_findings || 0)) : 0;
+  const qFix = q.filter((x) => x.fix_status === 'CLOSED').length;
+  const st = !a ? 'Không phân công – chỉ báo nhanh' : a.state === 'good' ? 'All good' : a.status === 'submitted' ? 'Đã nộp' : a.done > 0 ? `Đang làm ${a.done}/${a.total || '?'}` : 'Chưa làm';
+  return { a, q, fin, finFix, qn: q.length, qFix, st, open: (fin - finFix) + (q.length - qFix) };
+}
+/** Màu viền ô: còn finding mở → đỏ; mọi phiếu đã nộp → xanh; đang làm → vàng; chưa làm → xám */
+function tileState(p) {
+  const s = BR_ORDER.map((b) => branchSum(p, b));
+  if (s.some((x) => x.open > 0)) return 'st-finding';
+  if (!p.asg.length) return 'st-good';
+  if (p.asg.every((a) => a.status === 'submitted')) return 'st-good';
+  return p.asg.some((a) => a.done > 0) ? 'st-doing' : 'st-todo';
+}
+const pdRow = (n, lbl, fix) => `<div class="pt-row"><span>${n} ${lbl}</span><i aria-hidden="true"></i><span>${fix} Khắc phục</span></div>`;
+function personTile(p) {
+  const secs = BR_ORDER.filter((b) => p.asg.some((a) => a.branch === b) || p.quick.some((f) => f.branch === b)).map((b) => {
+    const x = branchSum(p, b);
+    return `<div class="pt-br"><div class="pt-bh"><b class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</b><span class="pt-st ${x.a && x.a.state === 'good' ? 'ok' : ''}">${esc(x.st)}</span></div>
+      ${x.fin ? pdRow(x.fin, 'Finding', x.finFix) : ''}${x.qn ? pdRow(x.qn, 'Báo nhanh', x.qFix) : ''}</div>`;
+  }).join('');
+  return `<button class="ptile ${tileState(p)}" data-pd="${esc(p.key)}" type="button" title="${esc(p.name + ' · ' + p.vt + (p.code ? ' · ca ' + p.code : ''))} – bấm để xem chi tiết">
+    <div class="pt-h">${esc(p.vt)}</div>
+    <div class="pt-nm"><b>${esc(p.name)}</b>${p.code ? `<span>${esc(p.code)}</span>` : ''}</div>${secs}</button>`;
+}
+/** Bảng chi tiết 1 người trong 1 ngày: từng nhánh – phiếu (finding + ảnh tải từ máy chủ) và báo nhanh */
+async function openPersonDay(p) {
+  if (!p) return;
+  const shift = p.code ? ` · Ca ${p.code}${shiftText(p.code) ? ' (' + shiftText(p.code) + ')' : ''}` : '';
+  const body = BR_ORDER.filter((b) => p.asg.some((a) => a.branch === b) || p.quick.some((f) => f.branch === b)).map((b) => {
+    const x = branchSum(p, b);
+    return `<section class="pd-sec"><div class="pd-h"><span class="tag ${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><b>${esc(x.st)}</b>
+        ${x.a ? `<button class="btn ghost small" data-ph-open="${esc(x.a.asg_id)}" type="button">Xem cả phiếu</button>` : ''}</div>
+      ${x.a && x.fin ? `<div class="pd-fin" data-load="${esc(x.a.asg_id)}"><p class="muted small">Đang tải finding…</p></div>` : x.a ? '<p class="muted small">Không có finding trong phiếu.</p>' : ''}
+      ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f, true)).join('')}` : ''}</section>`;
+  }).join('');
+  openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)} · ${p.vt}${shift}`, body, wide: true });
+  const n = sheetN;
+  const sb = $('#sheetBody');
+  const wire = (root) => {
+    hydrateThumbs(root);
+    $$('img[data-ph]', root).forEach((img) => img.addEventListener('click', () => openViewer(JSON.parse(img.dataset.ph))));
+  };
+  wire(sb);
+  $$('[data-ph-open]', sb).forEach((bt) => bt.addEventListener('click', () => openPhieuSheet(bt.dataset.phOpen)));
+  $$('[data-qf]', sb).forEach((bt) => bt.addEventListener('click', () => { const f = p.quick.find((x) => x.finding_id === bt.dataset.qf); if (f) openQuickFinding(f); }));
+  for (const box of $$('[data-load]', sb)) {
+    try {
+      const j = await api('phieuDetail', { phieu_id: box.dataset.load });
+      if (sheetN !== n) return;
+      const fs = j.findings || [];
+      box.innerHTML = fs.length ? fs.map((f) => finBox(f, false)).join('') : '<p class="muted small">Không có finding.</p>';
+      wire(box);
+    } catch (e) { if (sheetN === n) box.innerHTML = `<p class="bad small">${esc(e.message)}</p>`; }
+  }
+}
+/** Khung 1 finding (chỉ xem): hạng mục, mô tả, ảnh, khắc phục */
+function finBox(f, quick) {
+  const ph = finPhotos(f), fp = parseFixPhotos(f.fix_photos_json);
+  const th = (list, alt) => (list.length ? `<div class="thumbs">${list.map((x) => `<img class="thumb" data-fid="${esc(x.file_id)}" data-ph='${esc(JSON.stringify(x))}' alt="${alt}">`).join('')}</div>` : '');
+  return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
+    <div class="fc-h"><b>${esc(f.item_group || f.item_id || '')}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${f.buoi === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
+      <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span><span class="muted small">${fmtTime(f.reported_at)}</span></div>
+    <p>${esc(f.note || '(không mô tả)')}</p>${th(ph, 'Ảnh finding')}
+    ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)}` : ''}</p>` : ''}${fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div>${th(fp, 'Ảnh khắc phục')}` : ''}
+    ${quick ? `<div class="row-btns"><button class="btn ghost small" data-qf="${esc(f.finding_id)}" type="button">Chi tiết / khắc phục</button></div>` : ''}</div>`;
+}
+
+/* ================= v4.4.0 – KÉO NGANG BẰNG CHUỘT (máy tính) =================
+ * Giữ chuột trái trên lịch rồi kéo để cuộn ngang/dọc như kéo trên điện thoại. Kéo quá 6px thì không tính là bấm vào ô. */
+function dragPan(el) {
+  if (!el || el.dataset.pan) return;
+  el.dataset.pan = '1';
+  let st = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('input,select,textarea')) return;
+    st = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop, id: e.pointerId };
+    dragPan.moved = false;
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (!dragPan.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    if (!dragPan.moved) { dragPan.moved = true; el.classList.add('panning'); try { el.setPointerCapture(st.id); } catch (err) { /* bỏ qua */ } }
+    el.scrollLeft = st.l - dx; el.scrollTop = st.t - dy;
+    e.preventDefault();
+  });
+  const end = () => { if (!st) return; st = null; el.classList.remove('panning'); setTimeout(() => { dragPan.moved = false; }, 0); };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  // kéo xong thì chặn cú bấm ngay sau đó (không mở nhầm ô)
+  el.addEventListener('click', (e) => { if (dragPan.moved) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
 /** Thẻ 1 phiếu (người được phân công) */
@@ -157,7 +282,7 @@ function drawPhieuSheet(pid, j) {
     </div>`;
   }).join('');
   $('#sheetTitle').textContent = `${BR[a.branch]} · ${a.full_name}`;
-  $('#sheetMeta').textContent = `${DOW[isoDow(a.shift_date)]} ${fmtDate(a.shift_date)} · ${teamName(a.team)}${a.zone ? ' · ' + zoneLabel(a.zone) : a.to ? ' · ' + toLabel(teamInfo(a.team).to_rule, a.to) : ''}`;
+  $('#sheetMeta').textContent = `${DOW[isoDow(a.shift_date)]} ${fmtDate(a.shift_date)} · ${teamName(a.team)}${viTriLabel(a) ? ' · ' + viTriLabel(a) : ''}`;
   $('#sheetBody').innerHTML = `
     <div class="kv">
       <div><span>Trạng thái</span><b class="${a.state === 'finding' ? 'bad' : a.state === 'good' ? 'ok-text' : ''}">${esc(stateText(a))}</b></div>

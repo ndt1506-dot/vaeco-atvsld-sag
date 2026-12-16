@@ -136,7 +136,7 @@ function drawStats(j) {
       ${j.open.length ? `<div class="f-list">${j.open.map((f) => `<button class="f-row" ${f.phieu_id ? `data-asg="${esc(f.phieu_id)}"` : `data-fq="${esc(f.finding_id)}"`} type="button">
         <span class="tag ${f.branch === 'SAG' ? 'sag' : 'atv'}">${BR[f.branch]}</span>
         <span>${f.phieu_id ? '' : '<span class="pill bad">Báo nhanh</span> '}<b>${esc(f.item_group || f.item_id)}</b> · ${esc(String(f.note || '').slice(0, 140))}<br>
-        <small class="muted">${fmtDate(f.shift_date)}${f.buoi && f.buoi !== 'X' ? (f.buoi === 'S' ? ' sáng' : ' chiều') : ''} · ${esc(teamName(f.team))}${f.zone ? ' · ' + esc(zoneLabel(f.zone)) : f.to ? ' · ' + esc(toLabel(teamInfo(f.team).to_rule, f.to)) : ''} · ${esc(f.reported_name || f.reported_by)}</small></span></button>`).join('')}</div>`
+        <small class="muted">${fmtDate(f.shift_date)}${f.buoi && f.buoi !== 'X' ? (f.buoi === 'S' ? ' sáng' : ' chiều') : ''} · ${esc(teamName(f.team))}${viTriLabel(f) ? ' · ' + esc(viTriLabel(f)) : ''} · ${esc(f.reported_name || f.reported_by)}</small></span></button>`).join('')}</div>`
         : '<p class="ok-text">Không có finding đang mở.</p>'}</div>
     <div class="card"><h3>Xuất dữ liệu (CSV, mở bằng Excel)</h3><div class="row-btns">
       <button class="btn outline" data-x="phieu" type="button">Danh sách phiếu</button>

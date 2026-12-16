@@ -77,4 +77,14 @@ function toChoices(team, users, cur) {
 }
 /** v4.1 – tên gọi tổ/zone: "1" → "Tổ 1", "2" → "Tổ 2"; "128" → "Zone 128", "34" → "Zone 34", "567" → "Zone 567", "AVI" → "Zone AVI"; khác giữ nguyên (FM-PPC …) */
 const toLabel = (rule, x) => { const s = toNorm(x); if (!s) return ''; if (ZONES.includes(s)) return 'Zone ' + s; if (/^0?\d$/.test(s)) return 'Tổ ' + Number(s); return String(x).trim(); };
+/** v4.4.0 – vị trí của 1 phân công / finding để hiển thị: người thuộc zone (128, 34, 567, AVI) → "Zone …" (không bao giờ "Tổ 34");
+ *  không thì nhãn máy chủ ghi sẵn (zone) hoặc tổ của người ("Tổ 1", "Tổ 2", FM-PPC …). Có cột vi_tri (sau này) thì dùng trước. */
+function viTriLabel(x) {
+  if (!x) return '';
+  if (x.vi_tri) return toLabel('', x.vi_tri);
+  const s = toNorm(x.to);
+  if (ZONES.includes(s)) return 'Zone ' + s;
+  if (x.zone) return zoneLabel(x.zone);
+  return x.to ? toLabel(teamInfo(x.team).to_rule, x.to) : '';
+}
 const firstName = (n) => String(n || '?').trim().split(/\s+/).pop();

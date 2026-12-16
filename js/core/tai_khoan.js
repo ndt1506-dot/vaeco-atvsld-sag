@@ -15,7 +15,7 @@ RENDER.account = async function () {
         <div class="profile">
           <div class="avatar lg">${esc(firstName(u.full_name).charAt(0))}</div>
           <div><h3>${esc(u.full_name)}</h3>
-            <div class="muted">${esc(u.vaeco_id)} · ${esc(teamName(u.team))}${u.to ? ' · Tổ ' + esc(u.to) : ''}${u.job_title ? ' · ' + esc(u.job_title) : ''}</div>
+            <div class="muted">${esc(u.vaeco_id)} · ${esc(teamName(u.team))}${u.to ? ' · ' + esc(toLabel(teamInfo(u.team).to_rule, u.to)) : ''}${u.job_title ? ' · ' + esc(u.job_title) : ''}</div>
             <span class="role-pill r-${esc(u.role)}">${esc(ROLE_LABEL[u.role] || u.role)}</span>${u.chuc_vu ? `<span class="muted small"> · ${esc(u.chuc_vu)}</span>` : ''}
             <p class="small muted">${esc(ROLE_DESC[u.role] || '')}</p></div>
         </div>

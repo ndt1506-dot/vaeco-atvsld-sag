@@ -61,14 +61,14 @@ function renderMyWork(list) {
     return `<button class="work-card ${d === today ? 'today' : ''}" data-open="${d}" type="button">
       <div class="wc-date"><b>${d === today ? 'Hôm nay' : DOW[isoDow(d)]}</b><span>${fmtDate(d)}</span></div>
       <div class="wc-body">${ps.map((p) => `<div class="wc-line"><span class="tag ${p.asg.branch === 'SAG' ? 'sag' : 'atv'}">${BR[p.asg.branch]}</span>
-        ${p.asg.zone ? `<b>${esc(zoneLabel(p.asg.zone))}</b>` : `<b>${esc(teamName(p.asg.team))}</b>`}
+        <b>${esc(viTriLabel(p.asg) || teamName(p.asg.team))}</b>
         ${phieuPill(p)}</div>`).join('')}</div>
       <span class="wc-go" aria-hidden="true">›</span></button>`;
   };
   $('#view-deploy').innerHTML = `
     <div class="hero-band">
       <div><div class="hb-kicker">Triển khai</div><h1>Việc của tôi</h1>
-        <p class="hb-sub">${esc(S.user.full_name)} · ${esc(teamName(S.user.team))}${S.user.to ? ' · Tổ ' + esc(S.user.to) : ''}</p></div>
+        <p class="hb-sub">${esc(S.user.full_name)} · ${esc(teamName(S.user.team))}${S.user.to ? ' · ' + esc(toLabel(teamInfo(S.user.team).to_rule, S.user.to)) : ''}</p></div>
       <button class="btn gold" id="dpReload" type="button">Tải lại phân công</button>
     </div>
     <div id="pushBanner"></div>

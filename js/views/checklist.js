@@ -31,10 +31,9 @@ async function renderChecklist(ps) {
       </div>
       <div class="card ck-info">
         ${a.branch === 'SAG' ? `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🛡</span><div>
-          <div class="cki-l">${/^Tổ/.test(a.zone || '') ? 'Tổ trực SAG hôm nay' : 'Zone trực SAG hôm nay'}</div>
-          <div><span class="zone-badge">${esc(zoneLabel(a.zone) || 'Cả đội')}</span></div>
-          ${a.to && a.zone && toKeyOf(teamInfo(a.team).to_rule, a.to) && toKeyOf(teamInfo(a.team).to_rule, a.to) !== zoneKey(a.zone).toUpperCase() ? `<div class="small warn-text">Bạn thuộc tổ ${esc(toLabel(teamInfo(a.team).to_rule, a.to))} – được phân công hỗ trợ ${esc(zoneLabel(a.zone))}</div>` : '<div class="small ok-text">✓ Đã khớp lịch trực SAG</div>'}
-        </div></div>` : `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🦺</span><div><div class="cki-l">Khu vực</div><b>${esc(teamName(a.team))}${a.zone ? ' · ' + esc(zoneLabel(a.zone)) : a.to ? ' · ' + esc(toLabel(teamInfo(a.team).to_rule, a.to)) : ''}</b></div></div>`}
+          <div class="cki-l">Vị trí kiểm tra SAG</div>
+          <div><span class="zone-badge">${esc(viTriLabel(a) || 'Cả đội')}</span></div>
+        </div></div>` : `<div class="cki-zone"><span class="cki-ic" aria-hidden="true">🦺</span><div><div class="cki-l">Khu vực</div><b>${esc(teamName(a.team))}${viTriLabel(a) ? ' · ' + esc(viTriLabel(a)) : ''}</b></div></div>`}
         <div class="cki-people"><div class="cki-l">Người kiểm tra ${esc(BR[a.branch])} được phân công <span class="pill info">${people.length} nhân sự</span></div>
           <div class="chips">${people.map((x) => `<span class="pchip ${x.me ? 'me' : ''}">👤 ${esc(x.full_name)} – ${esc(x.vaeco_id)}</span>`).join('')}</div></div>
       </div>
@@ -58,7 +57,7 @@ async function renderChecklist(ps) {
           <li>Khi tick <b>FINDING</b>, nhập mô tả cụ thể và đính kèm ảnh chụp hiện trường để xử lý và báo cáo.</li>
           <li>Phần <b>Khắc phục</b> không bắt buộc khi nộp phiếu; có thể quay lại điền nội dung, thêm ảnh và bấm <b>Đã khắc phục</b> sau.</li></ul></div>
         ${signHtml(ph)}
-        <div class="small muted right">Biểu mẫu điện tử SAG & ATVSLĐ – ${esc(teamName(a.team))} (VAECO)<br>${esc(BR[a.branch])} | ${fmtDate(date)} (${DOW[isoDow(date)]})${a.zone ? ' | ' + esc(zoneLabel(a.zone)) : ''} | ${esc(a.full_name)} – ${esc(a.vaeco_id)}</div>
+        <div class="small muted right">Biểu mẫu điện tử SAG & ATVSLĐ – ${esc(teamName(a.team))} (VAECO)<br>${esc(BR[a.branch])} | ${fmtDate(date)} (${DOW[isoDow(date)]})${viTriLabel(a) ? ' | ' + esc(viTriLabel(a)) : ''} | ${esc(a.full_name)} – ${esc(a.vaeco_id)}</div>
       </div>
       <div class="action-bar no-print ${ro ? 'n3' : ''}">
         <button class="btn white" id="ckZalo" type="button"><span class="wide-only">Copy</span>Zalo</button>
@@ -497,7 +496,7 @@ function zaloText() {
   const L = [
     `📋 BÁO CÁO CHECKLIST ${BR[a.branch]} HẰNG NGÀY – ${teamName(a.team).toUpperCase()}`,
     `📅 Ngày: ${fmtDate(a.shift_date)} (${DOW[isoDow(a.shift_date)]})`,
-    a.branch === 'SAG' ? `🛡️ Trực SAG: ${zoneLabel(a.zone) || 'Cả đội'}` : `🦺 Khu vực: ${teamName(a.team)}${a.to ? ' · ' + toLabel(teamInfo(a.team).to_rule, a.to) : ''}`,
+    a.branch === 'SAG' ? `🛡️ Vị trí SAG: ${viTriLabel(a) || 'Cả đội'}` : `🦺 Khu vực: ${teamName(a.team)}${viTriLabel(a) ? ' · ' + viTriLabel(a) : ''}`,
     `👷 Nhân sự phân công: ${people.map((x) => `${x.full_name} (${x.vaeco_id})`).join(', ')}`,
     `✍️ Người kiểm tra: ${signer}`,
     SEP,
@@ -607,3 +606,32 @@ async function copyZalo() {
     $('#zaloTa').select();
   }
 }
+
+/* ================= v4.4.0 – CHECKLIST MẪU (nút "Checklist SAG & ATVSLĐ" trên thanh đầu) =================
+ * Xem danh sách hạng mục SAG / ATVSLĐ đang dùng (tab HANG_MUC, đã tải trong master) – chỉ xem, không chấm. */
+const TPL = { branch: 'SAG', team: '' };
+function openChecklistTemplate() {
+  if (!S.user || !S.master) return;
+  TPL.team = TPL.team || S.user.team;
+  const teams = (S.master.teams || []).filter((t) => t.sag || t.atvsld);
+  const sec = (items, extra, title) => {
+    const l = items.filter((i) => (extra ? i.section === 'extra' : i.section !== 'extra'));
+    if (!l.length) return '';
+    return `<h3>${title}</h3><div class="tbl-wrap"><table class="tbl tpl-tbl"><thead><tr><th>#</th><th>Hạng mục</th><th>Nội dung kiểm tra</th></tr></thead>
+      <tbody>${l.map((i, n) => `<tr><td>${i.stt || n + 1}</td><td><b>${esc(i.group || '')}</b></td><td>${esc(i.content || '')}${i.method ? `<div class="muted small">${esc(i.method)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  };
+  const draw = () => {
+    const items = itemsOf(TPL.branch, TPL.team);
+    $('#sheetTitle').textContent = `Checklist mẫu ${BR[TPL.branch]}`;
+    $('#sheetMeta').textContent = teamName(TPL.team);
+    $('#sheetBody').innerHTML = `<div class="tpl-bar"><div class="seg">${['SAG', 'ATVSLD'].map((b) => `<button class="seg-b ${TPL.branch === b ? 'on' : ''}" data-tb="${b}" type="button">${BR[b]}</button>`).join('')}</div>
+      ${isP1() ? `<select class="input tpl-team" id="tplTeam">${teams.map((t) => `<option value="${esc(t.code)}" ${t.code === TPL.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}</div>
+      ${items.length ? sec(items, false, 'Hạng mục hằng ngày') + sec(items, true, 'Hạng mục phát sinh') : '<p class="muted">Chưa có hạng mục cho đội này.</p>'}`;
+    $$('#sheetBody [data-tb]').forEach((b) => b.addEventListener('click', () => { TPL.branch = b.dataset.tb; draw(); }));
+    const ts = $('#tplTeam');
+    if (ts) ts.addEventListener('change', () => { TPL.team = ts.value; draw(); });
+  };
+  openSheet({ title: 'Checklist mẫu', wide: true });
+  draw();
+}
+(function bindTpl() { const b = $('#tplBtn'); if (b) b.addEventListener('click', openChecklistTemplate); })();

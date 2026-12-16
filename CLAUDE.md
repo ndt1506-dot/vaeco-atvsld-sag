@@ -205,3 +205,12 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Cài một lần: caiKhoPhanTich() (dựng mọi tháng + lịch 01:00). Chạy tay: xayKhoPhanTich() (tháng này, + tháng trước nếu ngày 1–3), xayKhoPhanTichTatCa().
 - Thêm cột: thêm vào PT_SHEETS + factsThang_, rồi chạy xayKhoPhanTichTatCa() (tiêu đề cũ phải sửa tay hoặc xóa tab để tạo lại).
 
+
+## Thông báo đẩy & Thông tin chung (web 4.4.0 / máy chủ 4.3.0, 12/2026)
+- Lời thông báo (60_thong_bao.gs: brsText_, caText_, dayLine_): tiêu đề "Bạn được phân công kiểm tra SAG / ATVSLĐ / SAG & ATVSLĐ"; dòng "Thứ 4 (16/12/26) · Đội 5 · Ca HC (7h30-16h30 <9h>)"; 7:00 "Bạn có lịch kiểm tra … vào ca HC hôm nay"; trước ca (90_cai_dat.gs shiftReminder) cùng kiểu.
+- Dòng tên miền trên thông báo do Android/Chrome tự ghi – app không đổi được.
+- Logo nhỏ thanh trạng thái: icons/badge-96.png (trắng + nền trong suốt; Android chỉ dùng độ trong suốt).
+- Nhãn vị trí: zone 128/34/567/AVI luôn là "Zone …" (toLabel_ máy chủ, viTriLabel máy); chỉ số tổ 1–7 mới là "Tổ …".
+- Thông tin chung: mỗi người/ngày/đội một ô (personTiles/personTile/openPersonDay trong js/views/info.js); kéo lịch bằng chuột (dragPan).
+- Nút "Checklist SAG & ATVSLĐ" trên thanh đầu: xem hạng mục mẫu (openChecklistTemplate, cuối checklist.js).
+- Việc sau: ô "vị trí kiểm tra" riêng trong Phân công (phân chéo tổ/đội) – chủ app chọn để bước sau.

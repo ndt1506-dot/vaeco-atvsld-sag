@@ -183,7 +183,7 @@ function openQuickFinding(f) {
   const photos = finPhotos(f);
   openSheet({
     title: `Báo nhanh · ${f.item_group || f.item_id}`,
-    meta: `${DOW[isoDow(f.shift_date)]} ${fmtDate(f.shift_date)} · ${teamName(f.team)}${f.zone ? ' · ' + zoneLabel(f.zone) : ''}`,
+    meta: `${DOW[isoDow(f.shift_date)]} ${fmtDate(f.shift_date)} · ${teamName(f.team)}${viTriLabel(f) ? ' · ' + viTriLabel(f) : ''}`,
     wide: true,
     body: `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
       <div class="fc-h"><span class="tag ${f.branch === 'SAG' ? 'sag' : 'atv'}">${BR[f.branch] || f.branch}</span>

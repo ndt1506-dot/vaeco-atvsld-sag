@@ -216,7 +216,7 @@ function drawPicker() {
       : ADD.rows.length ? ADD.rows.map((r, i) => `<label class="u-row ap-row ${addable(r) ? '' : 'dis'} ${ADD.sel.has(r.id) ? 'sel' : ''}">
           <input type="checkbox" class="ap-cb" data-i="${i}" ${ADD.sel.has(r.id) ? 'checked' : ''} ${addable(r) ? '' : 'disabled'}>
           <span class="u-check" aria-hidden="true">${ADD.sel.has(r.id) ? '✓' : ''}</span>
-          <span class="u-main"><b>${esc(r.name || '(chưa có tên)')}</b><small>${esc(r.id)}${r.team ? ' · ' + esc(teamName(r.team)) : ''}${r.to ? ' · Tổ ' + esc(r.to) : ''}</small></span>
+          <span class="u-main"><b>${esc(r.name || '(chưa có tên)')}</b><small>${esc(r.id)}${r.team ? ' · ' + esc(teamName(r.team)) : ''}${r.to ? ' · ' + esc(toLabel(teamInfo(r.team).to_rule, r.to)) : ''}</small></span>
           <span class="pill ${ADD_ST[r.status][1]}">${ADD_ST[r.status][0]}</span></label>`).join('')
       : ADD.src === 'roster' ? `<div class="empty"><b>Không còn ai để thêm</b><p class="muted small">Mọi người trong bảng chấm công tháng này${isP1() ? '' : ' của đội'} đã có tài khoản. Người ngoài bảng chấm công: chọn "Dán danh sách".</p></div>`
       : '<p class="muted small">Dán danh sách rồi bấm "Đọc danh sách" – mỗi người hiện thành một dòng để tick.</p>'}</div>`;

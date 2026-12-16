@@ -71,8 +71,9 @@ function assignmentPushes_(changes) {
       const brs = brsText_(g.add);
       const lines = dayLines_(g.add, brs);
       msgs.push({ to: p, tag: 'asg-' + p + '-' + g.add[0].shift_date, url: './?date=' + g.add[0].shift_date,
-        title: 'Bạn được phân công kiểm tra ' + brs,
-        body: lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '') + '\nApp sẽ nhắc lại lúc 7:00 sáng ngày làm và 30 phút trước giờ vào ca.' });
+        // v4.3.1: tiêu đề ngắn để thông báo thu gọn vẫn đọc được; câu đầy đủ là dòng đầu nội dung
+        title: 'Phân công ' + brs,
+        body: 'Bạn được phân công kiểm tra ' + brs + '\n' + lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '') + '\nApp sẽ nhắc lại lúc 7:00 sáng ngày làm và 30 phút trước giờ vào ca.' });
     }
     if (g.del.length) msgs.push({ to: p, tag: 'asg-del-' + p + '-' + g.del[0].shift_date, title: 'Đã hủy phân công', body: g.del.slice(0, 6).map(asgLine_).join('\n'), url: './' });
   });
@@ -125,8 +126,8 @@ function pushMorning() {
       const a0 = by[p][0];
       // v4.3.0: "Bạn có lịch kiểm tra SAG & ATVSLĐ vào ca HC hôm nay"
       return { to: p, tag: 'morning-' + today, url: './?date=' + today,
-        title: 'Bạn có lịch kiểm tra ' + brs + (a0.work_code ? ' vào ca ' + a0.work_code : '') + ' hôm nay',
-        body: dayLine_(today, a0.team, a0.work_code) + '\nThực hiện trong giờ ca. Mở app để điền checklist.' };
+        title: 'Hôm nay kiểm tra ' + brs,
+        body: 'Bạn có lịch kiểm tra ' + brs + (a0.work_code ? ' vào ca ' + a0.work_code : '') + ' hôm nay\n' + dayLine_(today, a0.team, a0.work_code) + '\nThực hiện trong giờ ca. Mở app để điền checklist.' };
     });
     const r = pushSend_(msgs);
     Logger.log('Nhắc lịch ' + today + ': ' + msgs.length + ' người, ' + r.sent + ' thiết bị nhận');
@@ -142,4 +143,4 @@ function pushSchedule() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_60_thong_bao_() { return '4.3.0'; }
+function ver_60_thong_bao_() { return '4.3.1'; }

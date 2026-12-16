@@ -78,8 +78,8 @@ function shiftReminder() {
   const msgs = Object.keys(by).map((p) => {
     const a = by[p][0];
     const brs = brsText_(by[p]); // v4.3.0: cùng kiểu lời với thông báo phân công (60_thong_bao.gs)
-    return { to: p, tag: 'shift-' + today, url: './?date=' + today, title: 'Sắp vào ca ' + a.work_code + ' – bạn có lịch kiểm tra ' + brs,
-      body: dayLine_(today, a.team, a.work_code) + '\nĐiền checklist trong giờ ca.' };
+    return { to: p, tag: 'shift-' + today, url: './?date=' + today, title: 'Sắp vào ca ' + a.work_code + ' – ' + brs,
+      body: 'Bạn có lịch kiểm tra ' + brs + ' ca ' + a.work_code + ' hôm nay\n' + dayLine_(today, a.team, a.work_code) + '\nĐiền checklist trong giờ ca.' };
   });
   return msgs.length ? pushSend_(msgs) : { sent: 0 };
 }
@@ -218,4 +218,4 @@ function quetMatKhauMacDinh_(apply) {
     return r;
   } finally { lock.releaseLock(); }
 }
-function ver_90_cai_dat_() { return '4.3.0'; }
+function ver_90_cai_dat_() { return '4.3.1'; }

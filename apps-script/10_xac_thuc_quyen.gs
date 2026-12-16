@@ -63,12 +63,12 @@ function canTake_(role, br, atv) {
   return false;
 }
 function publicUser_(u) {
-  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: false,
+  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: truthy_(u.must_change),
     line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function userLite_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '',
-    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
+    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, must_change: truthy_(u.must_change), line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function cacheUser_(u) { CacheService.getScriptCache().put('u3:' + u.vaeco_id, JSON.stringify(userLite_(u)), 180); }
 function dropUserCache_(id) { CacheService.getScriptCache().remove('u3:' + normId_(id)); }
@@ -86,7 +86,8 @@ function findUser_(id) {
   const n = num(want);
   return { t: t, u: t.rows.find((r) => normId_(r.vaeco_id) === want) || (n ? t.rows.find((r) => num(r.vaeco_id) === n) : undefined) };
 }
-function auth_(body) {
+/** v4.2.1: allowMust = true cho lệnh changePassword / me (vẫn dùng được khi đang bị bắt đổi mật khẩu). */
+function auth_(body, allowMust) {
   const m = String(body.token || '').split('.');
   if (m.length !== 5 || m[0] !== 'v3') throw new Error('AUTH: Vui lòng đăng nhập');
   const payload = m.slice(1, 4).join('.');
@@ -99,6 +100,8 @@ function auth_(body) {
   if (!u || !u.vaeco_id) throw new Error('AUTH: Tài khoản không tồn tại');
   if (!truthy_(u.active)) throw new Error('AUTH: Tài khoản đã bị vô hiệu hóa');
   if (Number(u.token_ver) !== Number(m[2])) throw new Error('AUTH: Mật khẩu hoặc quyền đã thay đổi, vui lòng đăng nhập lại');
+  // v4.2.1: còn dùng mật khẩu mặc định → chặn mọi thao tác, app (mọi phiên bản) tự mở màn Đổi mật khẩu khi nhận mã MUST_CHANGE
+  if (truthy_(u.must_change) && !allowMust) throw new Error('MUST_CHANGE: Bạn đang dùng mật khẩu mặc định. Hãy đặt mật khẩu mới để tiếp tục.');
   u.role = roleOf_(u.role);
   return u;
 }
@@ -124,6 +127,7 @@ function login_(b) {
       return u.failed >= MAX_FAILED ? { ok: false, error: 'Sai mật khẩu ' + MAX_FAILED + ' lần. Tài khoản bị khóa ' + LOCK_MINUTES + ' phút.' } : bad;
     }
     u.failed = 0; u.locked_until = ''; u.last_login = now_(); u._dirty = true;
+    u.must_change = pw === DEFAULT_PASSWORD; // v4.2.1: đăng nhập bằng 123456 → bắt đổi mật khẩu ngay
     save_(f.t);
     cacheUser_(u);
     return { ok: true, token: makeToken_(u), user: publicUser_(u) };
@@ -160,4 +164,4 @@ function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
 function assertTeam_(me, team) { if (me.role !== 'P1' && myTeams_(me).indexOf(team) < 0) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình')); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_10_xac_thuc_quyen_() { return '4.2.0'; }
+function ver_10_xac_thuc_quyen_() { return '4.2.1'; }

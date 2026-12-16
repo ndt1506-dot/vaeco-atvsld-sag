@@ -187,4 +187,35 @@ function installTriggers() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.2.0'; }
+/**
+ * v4.2.1 – Chạy tay MỘT LẦN trong trình soạn Apps Script (tài khoản chủ).
+ * Tìm tài khoản còn dùng mật khẩu mặc định 123456 (hoặc chưa có mật khẩu) và đánh dấu bắt đổi mật khẩu.
+ * Người đang đăng nhập sẵn sẽ được hỏi đổi mật khẩu ở thao tác kế tiếp (sau tối đa ~3 phút do bộ nhớ đệm).
+ * kiemTraMatKhauMacDinh() chỉ đếm, không sửa gì; danhDauMatKhauMacDinh() đếm và đánh dấu.
+ */
+function kiemTraMatKhauMacDinh() { return quetMatKhauMacDinh_(false); }
+function danhDauMatKhauMacDinh() { return quetMatKhauMacDinh_(true); }
+function quetMatKhauMacDinh_(apply) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const t = cfg_('USERS');
+    const ids = [];
+    const r = { tong_dang_dung: 0, mat_khau_mac_dinh: 0, chua_co_mat_khau: 0, theo_cap: {}, da_danh_dau: 0 };
+    t.rows.forEach((u) => {
+      if (!u.vaeco_id || !truthy_(u.active)) return;
+      r.tong_dang_dung++;
+      const noPw = !u.pw_hash;
+      const def = noPw || hashPw_(DEFAULT_PASSWORD, u.pw_salt) === u.pw_hash;
+      if (!def) return;
+      if (noPw) r.chua_co_mat_khau++; else r.mat_khau_mac_dinh++;
+      const role = roleOf_(u.role);
+      r.theo_cap[role] = (r.theo_cap[role] || 0) + 1;
+      if (apply && !noPw && !truthy_(u.must_change)) { u.must_change = true; u._dirty = true; ids.push(u.vaeco_id); r.da_danh_dau++; }
+    });
+    if (apply && r.da_danh_dau) { save_(t); ids.forEach(dropUserCache_); audit_(SYS, 'danhDauMatKhauMacDinh', '', r); }
+    Logger.log(JSON.stringify(r));
+    return r;
+  } finally { lock.releaseLock(); }
+}
+function ver_90_cai_dat_() { return '4.2.1'; }

@@ -190,3 +190,8 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Các test cũ t1/t6/t9/t10 chưa cập nhật theo luật v4.
 - Kế hoạch tái cấu trúc (12/2026): bước 1 chia máy chủ (v4.2.0, đã triển khai phiên bản 19 ngày 16/12); bước 2 dọn/chia frontend (v4.2.0, nhánh `claude/v4.2.0-chia-code-gs`); còn lại: gom các khối CSS khai báo trùng (v4 ghi đè bản cũ), bước 3 test so luật quyền hai bên; bước 4 sổ phân tích PHAN_TICH.
 - README.md/TRIEN_KHAI.md cũ mô tả bản 2.x/3.x; tài liệu đúng là file này.
+
+## Mật khẩu mặc định (v4.2.1)
+- Đăng nhập bằng 123456 → máy chủ đặt must_change = TRUE, mọi lệnh (trừ changePassword, me) trả mã MUST_CHANGE → app (mọi phiên bản từ v1.3) tự mở màn "Đặt mật khẩu mới". Đổi xong thì hết chặn.
+- Người đang đăng nhập sẵn mà vẫn dùng 123456: chạy tay kiemTraMatKhauMacDinh() (chỉ đếm) rồi danhDauMatKhauMacDinh() (đánh dấu) trong 90_cai_dat.gs.
+- P1/P2 đặt lại mật khẩu vẫn về 123456; người đó đăng nhập lần sau sẽ bị bắt đổi.

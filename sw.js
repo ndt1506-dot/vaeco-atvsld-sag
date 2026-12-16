@@ -1,5 +1,5 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-sag-atvsld-v4.4.0';
+const VERSION = 'vaeco-sag-atvsld-v4.4.1';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/config.js', './js/lib/db.js', './js/core/quyen.js', './js/core/tien_ich.js', './js/core/ma_ca.js', './js/core/api.js', './js/core/giao_dien.js', './js/core/dang_nhap.js', './js/core/dieu_huong.js', './js/core/dong_bo.js', './js/core/tai_khoan.js', './js/lib/photo.js', './js/lib/push.js', './js/views/info.js', './js/views/deploy.js', './js/views/checklist.js', './js/views/assign.js', './js/views/bieu_do.js', './js/views/reports.js', './js/views/admin.js', './js/views/quick.js', './js/main.js',
@@ -33,7 +33,8 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'VAECO · SAG & ATVSLĐ', {
     body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag,
-    icon: './icons/icon-192.png', badge: './icons/badge-96.png', lang: 'vi',
+    // v4.4.1: bỏ 'icon' – Android hiện nó thành logo lớn bên phải thông báo (chủ app yêu cầu bỏ); logo app bên trái và badge vẫn giữ
+    badge: './icons/badge-96.png', lang: 'vi',
     data: { url: d.url || './' },
   }));
 });

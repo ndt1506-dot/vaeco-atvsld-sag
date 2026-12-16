@@ -200,3 +200,8 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chạy `node tests/so_luat_quyen.test.js` sau MỌI lần sửa quyền (js/core/quyen.js, admin/info/quick, apps-script/10_xac_thuc_quyen.gs, 50_tai_khoan.gs, routes_).
 - Test nạp code thật hai bên, so ~480 tổ hợp: canTake, canSetRole/rolesBelow, rankOf, myTeams, sửa tài khoản, đóng finding, menu ↔ lệnh. Thoát mã 1 nếu có chỗ lệch chưa ghi lý do trong DA_BIET.
 
+## Sổ phân tích (v4.2.2, apps-script/70_phan_tich.gs)
+- Sổ riêng mỗi năm VAECO_SAG_ATVSLD_PHAN_TICH_<năm> (thư mục gốc), chỉ ĐỌC sổ tháng. Bảng F_PHIEU, F_HANG_MUC_NGAY, F_PHAT_HIEN, F_CHAM_CONG (cột thang ghi dạng chữ) + D_NGAY, D_DOI, D_HANG_MUC, D_NHAN_SU (không mật khẩu / SĐT), D_MA_CONG.
+- Cài một lần: caiKhoPhanTich() (dựng mọi tháng + lịch 01:00). Chạy tay: xayKhoPhanTich() (tháng này, + tháng trước nếu ngày 1–3), xayKhoPhanTichTatCa().
+- Thêm cột: thêm vào PT_SHEETS + factsThang_, rồi chạy xayKhoPhanTichTatCa() (tiêu đề cũ phải sửa tay hoặc xóa tab để tạo lại).
+

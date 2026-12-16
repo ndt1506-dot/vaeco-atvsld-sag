@@ -101,8 +101,9 @@ function filesInfo_() {
   chk('51_hang_muc', () => ver_51_hang_muc_());
   chk('60_thong_bao', () => ver_60_thong_bao_());
   chk('61_web_push', () => ver_61_web_push_());
+  chk('70_phan_tich', () => ver_70_phan_tich_());
   chk('90_cai_dat', () => ver_90_cai_dat_());
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.2.0'; }
+function ver_01_http_() { return '4.2.2'; }

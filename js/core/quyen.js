@@ -1,7 +1,7 @@
 /* core/quyen.js – Vai trò và luật quyền phía máy (ROLES, canTake, canSetRole, myTeams…). Sửa luật quyền thì sửa cả apps-script/10_xac_thuc_quyen.gs. (tách từ core.js, v4.2) */
 'use strict';
 
-const APP_VERSION = '4.3.0';
+const APP_VERSION = '4.4.0';
 const BR = { SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 /* v4.1: bỏ cấp P4_ATVSLD – mọi thành viên P4_ATVSLD cũ là P3 (normRole đổi dữ liệu cũ) */
 const ROLES = ['P1', 'P2', 'P3', 'P4_SAG'];

@@ -32,7 +32,29 @@ function pushSend_(msgs) {
   save_(t);
   return { sent: sent, failed: failed, devices: reqs.length };
 }
-function asgLine_(a) { const s = shiftText_(a.work_code); return DOW_VN[isoDow_(a.shift_date)] + ' ' + fmtVn_(a.shift_date) + ' · ' + BRANCH_LABEL[a.branch] + (a.work_code ? ' · ca ' + a.work_code + (s ? ' ' + s : '') : '') + ' · ' + a.team; }
+/* v4.3.0 – lời thông báo theo mẫu chủ app (12/2026):
+ *  tiêu đề "Bạn được phân công kiểm tra SAG & ATVSLĐ", dòng ngày "Thứ 4 (16/12/26) · Đội 5 · Ca HC (7h30-16h30 <9h>)". */
+/** Các nhánh trong danh sách phân công → "SAG", "ATVSLĐ" hoặc "SAG & ATVSLĐ" (SAG luôn đứng trước). */
+function brsText_(list) {
+  const s = {};
+  list.forEach((a) => { s[a.branch] = 1; });
+  return ['SAG', 'ATVSLD'].filter((b) => s[b]).map((b) => BRANCH_LABEL[b]).join(' & ');
+}
+/** "Ca HC (7h30-16h30 <9h>)"; không có mã ca → ''. */
+function caText_(code) { if (!code) return ''; const s = shiftText_(code); return 'Ca ' + code + (s ? ' (' + s + ')' : ''); }
+/** "Thứ 4 (16/12/26) · Đội 5 · Ca HC (7h30-16h30 <9h>)"; brs (nếu có) chen sau ngày. */
+function dayLine_(date, team, code, brs) {
+  const ca = caText_(code);
+  return DOW_VN[isoDow_(date)] + ' (' + fmtVn_(date) + ')' + (brs ? ' · ' + brs : '') + (team ? ' · ' + team : '') + (ca ? ' · ' + ca : '');
+}
+function asgLine_(a) { return dayLine_(a.shift_date, a.team, a.work_code, BRANCH_LABEL[a.branch]); }
+/** Gom các lượt phân công theo ngày + đội → mỗi ngày một dòng; ghi nhánh trong dòng chỉ khi khác tiêu đề. */
+function dayLines_(list, titleBrs) {
+  const by = {}, keys = [];
+  list.forEach((a) => { const k = a.shift_date + '|' + a.team; if (!by[k]) { by[k] = []; keys.push(k); } by[k].push(a); });
+  keys.sort();
+  return keys.map((k) => { const g = by[k], b = brsText_(g); return dayLine_(g[0].shift_date, g[0].team, g[0].work_code, b === titleBrs ? '' : b); });
+}
 function assignmentPushes_(changes) {
   const today = ymd_();
   const by = {};
@@ -46,10 +68,11 @@ function assignmentPushes_(changes) {
     const g = by[p];
     if (g.add.length) {
       g.add.sort((x, y) => (x.shift_date < y.shift_date ? -1 : 1));
-      const brs = g.add.map((a) => BRANCH_LABEL[a.branch]).filter((v, i, arr) => arr.indexOf(v) === i).join(' và ');
+      const brs = brsText_(g.add);
+      const lines = dayLines_(g.add, brs);
       msgs.push({ to: p, tag: 'asg-' + p + '-' + g.add[0].shift_date, url: './?date=' + g.add[0].shift_date,
-        title: g.add.length === 1 ? 'Bạn được phân công kiểm tra ' + brs : 'Bạn được phân công ' + g.add.length + ' lượt kiểm tra',
-        body: g.add.slice(0, 6).map(asgLine_).join('\n') + (g.add.length > 6 ? '\n…' : '') + '\nApp nhắc lại lúc 7:00 sáng ngày làm và 30 phút trước giờ vào ca.' });
+        title: 'Bạn được phân công kiểm tra ' + brs,
+        body: lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '') + '\nApp sẽ nhắc lại lúc 7:00 sáng ngày làm và 30 phút trước giờ vào ca.' });
     }
     if (g.del.length) msgs.push({ to: p, tag: 'asg-del-' + p + '-' + g.del[0].shift_date, title: 'Đã hủy phân công', body: g.del.slice(0, 6).map(asgLine_).join('\n'), url: './' });
   });
@@ -98,11 +121,12 @@ function pushMorning() {
     mrows_(ymOf_(today), 'PHAN_CONG').filter((a) => truthy_(a.active) && a.shift_date === today && !off[a.asg_id]) // người hôm nay nghỉ không nhắc
       .forEach((a) => { const p = normId_(a.vaeco_id); (by[p] = by[p] || []).push(a); });
     const msgs = Object.keys(by).map((p) => {
-      const brs = by[p].map((a) => BRANCH_LABEL[a.branch]).filter((v, i, arr) => arr.indexOf(v) === i).join(' và ');
+      const brs = brsText_(by[p]);
       const a0 = by[p][0];
-      const s = shiftText_(a0.work_code);
-      return { to: p, tag: 'morning-' + today, url: './?date=' + today, title: 'Hôm nay bạn kiểm tra ' + brs,
-        body: DOW_VN[isoDow_(today)] + ' ' + fmtVn_(today) + (a0.work_code ? ' · ca ' + a0.work_code + (s ? ' ' + s : '') : '') + ' · ' + a0.team + '\nThực hiện trong giờ ca. Mở app để điền checklist.' };
+      // v4.3.0: "Bạn có lịch kiểm tra SAG & ATVSLĐ vào ca HC hôm nay"
+      return { to: p, tag: 'morning-' + today, url: './?date=' + today,
+        title: 'Bạn có lịch kiểm tra ' + brs + (a0.work_code ? ' vào ca ' + a0.work_code : '') + ' hôm nay',
+        body: dayLine_(today, a0.team, a0.work_code) + '\nThực hiện trong giờ ca. Mở app để điền checklist.' };
     });
     const r = pushSend_(msgs);
     Logger.log('Nhắc lịch ' + today + ': ' + msgs.length + ' người, ' + r.sent + ' thiết bị nhận');
@@ -118,4 +142,4 @@ function pushSchedule() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_60_thong_bao_() { return '4.2.0'; }
+function ver_60_thong_bao_() { return '4.3.0'; }

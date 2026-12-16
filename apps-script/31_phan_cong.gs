@@ -53,7 +53,14 @@ function grid_(b, me) {
 }
 
 /** Nhãn tổ/zone của người: 'Zone 128', 'Tổ 2' … */
-function toLabel_(rule, to) { const k = toKey_(rule, to); return k ? (rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k) : String(to || ''); }
+/* v4.3.0: zone 128/34/567/AVI luôn ghi "Zone …" (kể cả đội chia 2 tổ – trước đây zone 34 bị ghi thành "Tổ 2");
+ *  chỉ số tổ 1–7 mới ghi "Tổ …"; chữ khác (FM-PPC …) giữ nguyên. */
+function toLabel_(rule, to) {
+  const s = toNorm_(to);
+  if (['128', '34', '567', 'AVI'].indexOf(s) >= 0) return 'Zone ' + s;
+  const k = toKey_(rule, to);
+  return k ? 'Tổ ' + k : String(to || '');
+}
 /** Có giao được nhánh br ngày date cho người id ở đội không? → '' nếu được, ngược lại lý do. */
 function canAssign_(t, st, users, team, id, date, br) {
   if (date < ymd_()) return 'ngày đã qua';
@@ -176,4 +183,4 @@ function refreshRoster_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_31_phan_cong_() { return '4.2.0'; }
+function ver_31_phan_cong_() { return '4.3.0'; }

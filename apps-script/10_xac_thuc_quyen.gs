@@ -54,9 +54,11 @@ function myTeams_(me) {
   return out;
 }
 /** Nhánh người có cấp này được nhận (v4.1.1): P3 nhận cả hai; P4_SAG, P1, P2 nhận SAG; P1/P2 đồng thời thuộc P3 (atv) nhận cả SAG và ATVSLĐ. */
+/** Cột atv có nghĩa "đồng thời thuộc P3" – y hệt normRole(atv) === 'P3' bên app (v4.2.2: nhận cả P4_ATVSLĐ, P4A cũ). */
+function atvP3_(atv) { const a = String(atv || ''); return a === 'P3' || /^P4_?(ATVSL[DĐ]|A)$/i.test(a); }
 function canTake_(role, br, atv) {
   role = roleOf_(role);
-  if (role === 'P1' || role === 'P2') return /^P(3|4_ATVSLD)$/.test(String(atv || '')) || br === 'SAG'; // v4.1.1: P1/P2 nhận SAG; ATVSLĐ khi đồng thời thuộc P3
+  if (role === 'P1' || role === 'P2') return atvP3_(atv) || br === 'SAG'; // v4.1.1: P1/P2 nhận SAG; ATVSLĐ khi đồng thời thuộc P3
 
   if (role === 'P3') return true;
   if (role === 'P4_SAG') return br === 'SAG';
@@ -164,4 +166,4 @@ function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
 function assertTeam_(me, team) { if (me.role !== 'P1' && myTeams_(me).indexOf(team) < 0) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình')); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_10_xac_thuc_quyen_() { return '4.2.1'; }
+function ver_10_xac_thuc_quyen_() { return '4.2.2'; }

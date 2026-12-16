@@ -195,3 +195,8 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Đăng nhập bằng 123456 → máy chủ đặt must_change = TRUE, mọi lệnh (trừ changePassword, me) trả mã MUST_CHANGE → app (mọi phiên bản từ v1.3) tự mở màn "Đặt mật khẩu mới". Đổi xong thì hết chặn.
 - Người đang đăng nhập sẵn mà vẫn dùng 123456: chạy tay kiemTraMatKhauMacDinh() (chỉ đếm) rồi danhDauMatKhauMacDinh() (đánh dấu) trong 90_cai_dat.gs.
 - P1/P2 đặt lại mật khẩu vẫn về 123456; người đó đăng nhập lần sau sẽ bị bắt đổi.
+
+## Test so luật quyền (v4.2.2)
+- Chạy `node tests/so_luat_quyen.test.js` sau MỌI lần sửa quyền (js/core/quyen.js, admin/info/quick, apps-script/10_xac_thuc_quyen.gs, 50_tai_khoan.gs, routes_).
+- Test nạp code thật hai bên, so ~480 tổ hợp: canTake, canSetRole/rolesBelow, rankOf, myTeams, sửa tài khoản, đóng finding, menu ↔ lệnh. Thoát mã 1 nếu có chỗ lệch chưa ghi lý do trong DA_BIET.
+

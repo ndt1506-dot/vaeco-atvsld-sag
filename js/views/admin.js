@@ -292,7 +292,8 @@ function roleChoices(u) {
 function userForm(u) {
   const isNew = !u;
   const me = S.user;
-  const canEdit = isAdmin() && (isNew || me.role === 'P1' || (u.vaeco_id !== me.vaeco_id && inMyScope(u) && canSetRole(me.role, u.role)));
+  // BGĐ: máy chủ không cho sửa (canEditUser_) nên app cũng khóa form
+  const canEdit = isAdmin() && (isNew || (u.team !== 'BGĐ' && (me.role === 'P1' || (u.vaeco_id !== me.vaeco_id && inMyScope(u) && canSetRole(me.role, u.role)))));
   const self = u && u.vaeco_id === me.vaeco_id;
   const v = u || { vaeco_id: '', full_name: '', team: isP1() ? (AD.team || me.team) : me.team, to: '', job_title: '', phone: '', note: '', role: 'P4_SAG', line: '', chuc_vu: '', active: true };
   const roles = roleChoices(u);

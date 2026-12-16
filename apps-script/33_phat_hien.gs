@@ -116,7 +116,7 @@ function updateFinding_(b, me) {
   const f = t && t.rows.find((x) => x.finding_id === fid);
   if (!f) throw new Error('Không tìm thấy finding');
   const mine = normId_(f.reported_by) === normId_(me.vaeco_id);
-  if (!mine && !canManageTeam_(me, f.team)) throw new Error('FORBIDDEN: Chỉ người báo hoặc P1/P2 của đội được cập nhật');
+  if (!mine && !canManageTeam_(me, f.team)) throw new Error('FORBIDDEN: Chỉ người báo hoặc P1/P2/P3 của đội được cập nhật');
   const st = b.fix_status === 'CLOSED' ? 'CLOSED' : 'OPEN';
   if (st === 'CLOSED' && f.fix_status !== 'CLOSED') { f.closed_at = now_(); f.closed_by = me.vaeco_id; }
   if (st === 'OPEN') { f.closed_at = ''; f.closed_by = ''; }
@@ -135,4 +135,4 @@ function updateFinding_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_33_phat_hien_() { return '4.2.0'; }
+function ver_33_phat_hien_() { return '4.2.2'; }

@@ -134,13 +134,15 @@ function drawPhieuSheet(pid, j) {
   const allItems = items.concat(extraIds.map((id) => { const r = j.records.find((x) => x.item_id === id); return { item_id: id, stt: '', group: r.item_group, content: '', section: 'daily' }; }));
   const isMine = S.user.vaeco_id === a.vaeco_id;
   const canMgr = isP1() || (S.user.role === 'P2' && myTeams().includes(a.team));
+  // v4.2.2: đóng / mở lại finding – P1, P2, P3 của đội (như canManageTeam_ máy chủ); mở lại phiếu vẫn chỉ P1/P2 (canMgr)
+  const canFix = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(a.team));
   const cell = (it, b) => {
     const r = R[it.item_id + '_' + b];
     const s = r ? r.status : '';
     return `<td class="${s === 'FINDING' ? 'c-f' : s === 'NIL' ? 'c-n' : 'c-e'}">${s === 'FINDING' ? 'FINDING' : s === 'NIL' ? 'NIL' : '–'}</td>`;
   };
   const finHtml = (j.findings || []).map((f) => {
-    const can = canMgr || f.reported_by === S.user.vaeco_id;
+    const can = canFix || f.reported_by === S.user.vaeco_id;
     const photos = finPhotos(f);
     return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}" data-fid="${esc(f.finding_id)}">
       <div class="fc-h"><b>${esc(f.item_group || f.item_id)}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${f.buoi === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}

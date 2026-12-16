@@ -77,7 +77,7 @@ for (const meR of CAP) for (const uR of CAP) for (const uTeam of DOI) for (const
 }
 
 /* 5. Đóng / mở lại finding – nút trong Thông tin chung & Báo nhanh (canMgr || người báo) ↔ updateFinding_ (người báo || canManageTeam_) */
-const canMgrInfo = bieuThuc('js/views/info.js', 'canMgr');
+const canMgrInfo = bieuThuc('js/views/info.js', 'canFix');
 const canMgrQuick = bieuThuc('js/views/quick.js', 'canMgr');
 for (const meR of CAP) for (const fTeam of ['Đội 1', 'Đội 2']) for (const mine of [false, true]) {
   const me = { vaeco_id: 'VAE00001', role: meR, team: 'Đội 1', mgr_teams: '' };
@@ -88,6 +88,17 @@ for (const meR of CAP) for (const fTeam of ['Đội 1', 'Đội 2']) for (const 
   soCa += 2;
   so('đóng finding (Báo nhanh)', `${meR} Đội 1, finding ${fTeam}${mine ? ', tự báo' : ''}`, aQ, b);
   so('đóng finding (Thông tin chung)', `${meR} Đội 1, finding ${fTeam}${mine ? ', tự báo' : ''}`, aI, b);
+}
+
+/* 5b. Mở lại phiếu đã nộp – nút trong Thông tin chung (canMgr) ↔ reopenPhieu_ (lệnh chỉ P1/P2 + assertTeam_) */
+const canMgrReopen = bieuThuc('js/views/info.js', 'canMgr');
+for (const meR of CAP) for (const pTeam of ['Đội 1', 'Đội 2']) {
+  const me = { vaeco_id: 'VAE00001', role: meR, team: 'Đội 1', mgr_teams: '' };
+  asUser(me);
+  const a = !!C_(`((a) => ${canMgrReopen})({team:${JSON.stringify(pTeam)}})`);
+  let b = S_('routes_()').reopenPhieu.roles.includes(meR);
+  if (b) { try { S_(`assertTeam_(${JSON.stringify(me)}, ${JSON.stringify(pTeam)})`); } catch (e) { b = false; } }
+  soCa++; so('mở lại phiếu', `${meR} Đội 1, phiếu ${pTeam}`, a, b);
 }
 
 /* 6. Menu app ↔ lệnh máy chủ có giới hạn cấp */

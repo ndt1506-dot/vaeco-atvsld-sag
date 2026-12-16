@@ -177,7 +177,8 @@ function quickListHtml(list) {
 
 /** Chi tiết 1 finding báo nhanh (từ Thông tin chung / Thống kê) */
 function openQuickFinding(f) {
-  const canMgr = isP1() || (S.user.role === 'P2' && myTeams().includes(f.team));
+  // v4.2.2: P1, P2, P3 của đội đóng / mở lại được (như canManageTeam_ máy chủ)
+  const canMgr = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(f.team));
   const can = canMgr || f.reported_by === S.user.vaeco_id;
   const photos = finPhotos(f);
   openSheet({

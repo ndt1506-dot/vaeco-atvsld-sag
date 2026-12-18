@@ -214,3 +214,8 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Thông tin chung: mỗi người/ngày/đội một ô (personTiles/personTile/openPersonDay trong js/views/info.js); kéo lịch bằng chuột (dragPan).
 - Nút "Checklist SAG & ATVSLĐ" trên thanh đầu: xem hạng mục mẫu (openChecklistTemplate, cuối checklist.js).
 - Việc sau: ô "vị trí kiểm tra" riêng trong Phân công (phân chéo tổ/đội) – chủ app chọn để bước sau.
+
+## Ô trống "Chưa phân" / "Không áp dụng" (web 4.5.0 / máy chủ 4.4.0, 12/2026 – ý anh Sơn)
+- Lịch Thông tin chung: ô đội × ngày không có phân công → "Chưa phân" (viền vàng nét đứt nếu ngày ≤ hôm nay + 2; xa hơn viền mờ) hoặc "Không áp dụng" (xám sọc + lý do: Không có tàu bay / Đội nghỉ / Khác + ghi chú bắt buộc).
+- Máy chủ: tab `KHONG_AP_DUNG` ở sổ hệ thống (tự tạo, CFG), lệnh `setNA` {team, dates[], reason, note | clear} – P1 mọi đội, P2/P3 đội mình (`assertTeam_`); `board_` trả thêm `na` {"đội|ngày": {...}}. Hàm ở `30_danh_muc.gs`.
+- App (js/views/info.js `naCell`, `openNA`, `saveNA`, `undoNA`): máy chủ cũ không trả `na` → chỉ hiện "Chưa phân", không bấm được. Có ô "áp dụng cho các ngày trống liền sau" và thanh Hoàn tác.

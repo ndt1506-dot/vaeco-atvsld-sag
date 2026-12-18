@@ -20,7 +20,7 @@
  * Mọi file dùng chung tên hàm/hằng số. File này phải đứng đầu (hằng số dùng chung). Lệnh ping trả `files` = phiên bản từng file.
  */
 
-const VERSION = '4.3.1';
+const VERSION = '4.4.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -71,6 +71,8 @@ const CFG = {
   AUDIT_LOG: ['time', 'actor', 'role', 'action', 'target', 'detail'],
   /* Phân cấp chính thức (P1/P2/P3/P4_ATVSLD) + Line Đội 5. Nạp vào tài khoản bằng hàm apDungPhanCap(). Không đưa vào repo công khai. */
   PHAN_CAP: ['vaeco_id', 'full_name', 'team', 'role', 'chuc_vu', 'line', 'ghi_chu'],
+  /* v4.4 (web 4.5.0): đội xác nhận một ngày "Không áp dụng" (không có tàu bay, đội nghỉ…) – ô trống trên lịch Thông tin chung hiện xám kèm lý do thay vì "Chưa phân". */
+  KHONG_AP_DUNG: ['team', 'shift_date', 'reason', 'note', 'active', 'by', 'by_name', 'at'],
   PUSH_SUBS: ['endpoint', 'vaeco_id', 'p256dh', 'auth', 'device', 'active', 'created_at', 'updated_at', 'last_ok', 'last_error'],
 };
 const NV_FIXED = ['Mã VAECO', 'Họ và Tên', 'Đội', 'Tổ', 'Số điện thoại', 'Tổng công ước tính', 'Số công còn thiếu (ước tính)', 'Đội khác có tên', 'Vai trò', 'Đội gốc', 'Đội hiện tại'];
@@ -89,4 +91,4 @@ const MON = {
 };
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_00_cau_hinh_() { return '4.3.1'; }
+function ver_00_cau_hinh_() { return '4.4.0'; }

@@ -23,6 +23,7 @@ RENDER.info = async function () {
       </div>
     </div>
     <div class="legend small mx-legend"><span class="lgd st-good">All good</span><span class="lgd st-finding">Finding</span><span class="lgd st-doing">Đang làm</span><span class="lgd st-todo">Chưa làm</span>
+      <span class="lgd na-un">Chưa phân</span><span class="lgd na-na">Không áp dụng</span>
       <span class="tag sag">SAG</span><span class="tag atv">ATVSLĐ</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
@@ -89,7 +90,8 @@ function drawBoard(j) {
   const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row">${esc(t.name)}</th>${j.days.map((d) => {
     const cards = j.cells[t.code + '|' + d.date] || [];
     const duty = d.duty[t.code];
-    return `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${personTiles(cards).map(personTile).join('')}</td>`;
+    const empty = !cards.some((c) => !c.quick) ? naCell(j, t, d.date) : '';
+    return `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${empty}${personTiles(cards).map(personTile).join('')}</td>`;
   }).join('')}</tr>`).join('');
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
@@ -99,6 +101,7 @@ function drawBoard(j) {
   if (w && target) w.scrollLeft = Math.max(0, target.offsetLeft - (corner ? corner.offsetWidth : 0));
   bindBoardCards(box, Object.values(j.cells).flat().filter((c) => c.quick));
   $$('[data-pd]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openPersonDay(INFO.tiles[b.dataset.pd]); }));
+  $$('[data-na]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openNA(b.dataset.na); }));
   dragPan(w);
 }
 
@@ -323,4 +326,109 @@ function refreshAfterChange() {
   if (S.view === 'info') loadBoard(true);
   else if (S.view === 'deploy' && !S.dep.date && typeof renderMonitor === 'function') renderMonitor(true);
   else if (S.view === 'lookup' && typeof runLookup === 'function') runLookup();
+}
+
+/* ================= v4.5.0 – Ô TRỐNG: "CHƯA PHÂN" HAY "KHÔNG ÁP DỤNG" (ý anh Sơn, 12/2026) =================
+ * Ô đội × ngày không có phân công nào có 2 trường hợp:
+ *  - Chưa phân: viền vàng nét đứt (từ hôm nay + 2 ngày trở về trước); ngày xa hơn chỉ viền mờ.
+ *  - Không áp dụng: đội xác nhận (không có tàu bay, đội nghỉ, khác + ghi chú) → ô xám sọc ghi lý do.
+ * P1 đánh dấu mọi đội; P2/P3 đội mình quản lý. Máy chủ chưa có lệnh setNA (j.na không có) → chỉ hiện "Chưa phân", không cho đánh dấu. */
+const NA_REASONS = ['Không có tàu bay', 'Đội nghỉ', 'Khác'];
+const canNA = (team) => !!S.user && (isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(team)));
+function naCell(j, t, date) {
+  const k = t.code + '|' + date;
+  const na = j.na && j.na[k];
+  const can = !!j.na && canNA(t.code);
+  const attr = can ? `data-na="${esc(k)}"` : 'disabled';
+  if (na) {
+    const who = [na.by_name, na.at ? fmtTime(na.at) : ''].filter(Boolean).join(' · ');
+    return `<button class="na-cell na" type="button" ${attr} title="${esc('Không áp dụng – ' + na.reason + (na.note ? ': ' + na.note : '') + (who ? ' (' + who + ')' : ''))}">
+      <span>Không áp dụng</span><b>${esc(na.reason)}</b>${na.note ? `<em>${esc(na.note)}</em>` : ''}</button>`;
+  }
+  const warn = date <= addDays(ymd(), 2);
+  return `<button class="na-cell un ${warn ? 'warn' : ''}" type="button" ${attr}><b>${warn ? '⚠ ' : ''}Chưa phân</b>${can ? '<small>Bấm nếu đội không áp dụng</small>' : ''}</button>`;
+}
+/** Các ngày trống liền sau (cùng đội, chưa phân, chưa đánh dấu) – để đánh dấu một lần cho cả đợt nghỉ */
+function naRest(team, date) {
+  const j = INFO.data, out = [];
+  const i = j.days.findIndex((d) => d.date === date);
+  for (let x = i + 1; x < j.days.length; x++) {
+    const k = team + '|' + j.days[x].date;
+    if ((j.cells[k] || []).some((c) => !c.quick)) break;
+    if (!j.na[k]) out.push(j.days[x].date);
+  }
+  return out;
+}
+function openNA(k) {
+  const j = INFO.data;
+  if (!j || !j.na) return;
+  const [team, date] = k.split('|');
+  const tName = (j.teams.find((t) => t.code === team) || {}).name || team;
+  const na = j.na[k];
+  const rest = na ? [] : naRest(team, date);
+  const meta = `${tName} · ${DOW_S[isoDow(date)]} ${fmtDate(date)}` + (na && na.by_name ? ` · ${na.by_name} đánh dấu${na.at ? ' lúc ' + fmtTime(na.at) : ''}` : '');
+  openSheet({
+    title: na ? 'Sửa "Không áp dụng"' : 'Đánh dấu "Không áp dụng"', meta,
+    body: `<p class="muted small">Đội xác nhận ngày này không cần kiểm tra. Ô trên lịch sẽ hiện xám kèm lý do thay vì "Chưa phân".</p>
+      <div class="na-opts">${NA_REASONS.map((r) => `<label class="na-opt"><input type="radio" name="naR" value="${esc(r)}" ${na && na.reason === r ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div>
+      <textarea class="input na-note" id="naNote" maxlength="200" rows="2" placeholder="Ghi chú thêm (bắt buộc khi chọn Khác)">${esc(na ? na.note || '' : '')}</textarea>
+      ${rest.length ? `<label class="na-rest"><input type="checkbox" id="naRest"> <span>Áp dụng luôn cho ${rest.length} ngày trống liền sau (đến ${fmtDate(rest[rest.length - 1])})</span></label>` : ''}
+      <p class="bad small" id="naErr"></p>`,
+    foot: `${na ? '<button class="btn outline na-del" id="naDel" type="button">Bỏ đánh dấu</button>' : ''}<button class="btn ghost" data-close-s="1" type="button">Hủy</button><button class="btn primary" id="naSave" type="button">Lưu</button>`,
+  });
+  $$('#sheetFoot [data-close-s]').forEach((b) => b.addEventListener('click', closeSheet));
+  $('#naSave').addEventListener('click', () => {
+    const r = ($('input[name="naR"]:checked') || {}).value;
+    const note = $('#naNote').value.trim();
+    if (!r) { $('#naErr').textContent = 'Chọn một lý do.'; return; }
+    if (r === 'Khác' && !note) { $('#naErr').textContent = 'Chọn "Khác" thì ghi rõ lý do.'; $('#naNote').focus(); return; }
+    const dates = [date].concat($('#naRest') && $('#naRest').checked ? rest : []);
+    saveNA(team, dates, { reason: r, note }, `Đã đánh dấu ${dates.length} ngày "Không áp dụng – ${r}"`);
+  });
+  if (na) $('#naDel').addEventListener('click', () => saveNA(team, [date], { clear: true }, 'Đã bỏ đánh dấu – ô trở lại "Chưa phân"'));
+}
+async function saveNA(team, dates, body, msg) {
+  const j = INFO.data;
+  const before = {};
+  dates.forEach((d) => { before[d] = j.na[team + '|' + d] || null; });
+  const btns = $$('#sheetFoot button');
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    await api('setNA', Object.assign({ team, dates }, body));
+  } catch (e) {
+    btns.forEach((b) => { b.disabled = false; });
+    const m = /Lệnh không hỗ trợ/.test(e.message) ? 'Máy chủ chưa cập nhật bản có "Không áp dụng" – cần triển khai lại Apps Script.' : e.message;
+    if ($('#naErr')) $('#naErr').textContent = m; else toast(m, 'err');
+    return;
+  }
+  const na = Object.assign({}, j.na);
+  dates.forEach((d) => {
+    const k = team + '|' + d;
+    na[k] = body.clear ? null : { reason: body.reason, note: body.note || '', by: S.user.vaeco_id, by_name: S.user.full_name, at: new Date().toISOString() };
+    if (!na[k]) Reflect.deleteProperty(na, k);
+  });
+  j.na = na;
+  closeSheet();
+  drawBoard(j);
+  naUndoBar(msg, () => undoNA(team, before));
+  loadBoard(true);
+}
+/** Hoàn tác: trả từng ngày về trạng thái trước (bỏ đánh dấu, hoặc đặt lại lý do cũ) */
+async function undoNA(team, before) {
+  try {
+    const clear = Object.keys(before).filter((d) => !before[d]);
+    if (clear.length) await api('setNA', { team, dates: clear, clear: true });
+    for (const d of Object.keys(before).filter((x) => before[x])) await api('setNA', { team, dates: [d], reason: before[d].reason, note: before[d].note || '' });
+    toast('Đã hoàn tác');
+  } catch (e) { toast(e.message, 'err'); }
+  loadBoard(true);
+}
+function naUndoBar(msg, undo) {
+  let bar = $('#naUndo');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'naUndo'; bar.className = 'na-undo'; bar.setAttribute('role', 'status'); document.body.appendChild(bar); }
+  bar.innerHTML = `<span>${esc(msg)}</span><button type="button">Hoàn tác</button>`;
+  bar.classList.add('show');
+  clearTimeout(naUndoBar.t);
+  naUndoBar.t = setTimeout(() => bar.classList.remove('show'), 7000);
+  $('button', bar).addEventListener('click', () => { bar.classList.remove('show'); undo(); }, { once: true });
 }

@@ -49,6 +49,7 @@ function routes_() {
     changePassword: { fn: changePassword_ },
     master: { fn: master_ },
     board: { fn: board_ },
+    setNA: { fn: setNA_, roles: ['P1', 'P2', 'P3'] },
     grid: { fn: grid_, roles: ['P1', 'P2', 'P3'] },
     saveAssign: { fn: saveAssign_, roles: ['P1', 'P2', 'P3'] },
     replaceAssign: { fn: replaceAssign_, roles: ['P1', 'P2', 'P3'] },
@@ -106,4 +107,4 @@ function filesInfo_() {
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.2.2'; }
+function ver_01_http_() { return '4.4.0'; }

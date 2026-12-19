@@ -20,7 +20,7 @@
  * Mọi file dùng chung tên hàm/hằng số. File này phải đứng đầu (hằng số dùng chung). Lệnh ping trả `files` = phiên bản từng file.
  */
 
-const VERSION = '4.4.0';
+const VERSION = '4.4.1';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';

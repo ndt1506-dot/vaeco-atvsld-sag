@@ -25,20 +25,13 @@ function setPassword_(u, pw) {
   u.failed = 0; u.locked_until = '';
   u._dirty = true;
 }
-/** Chính sách mật khẩu khi người dùng tự đặt: ≥ 10 ký tự, có chữ hoa, chữ thường, chữ số, ký tự đặc biệt; không khoảng trắng; không chứa mã nhân viên. */
-const PW_MIN = 10;
+/** v4.4.1: BỎ quy tắc độ mạnh mật khẩu (theo yêu cầu anh Dũng 19/12) – đặt thế nào cũng được.
+ *  Chỉ còn 2 điều kiện tối thiểu: không để trống, và không đặt lại đúng mật khẩu mặc định 123456
+ *  (nếu đặt 123456 thì lần đăng nhập sau máy chủ lại bắt đổi → vòng lặp). */
 function checkPolicy_(pw, id) {
   pw = String(pw || '');
-  const miss = [];
-  if (pw.length < PW_MIN) miss.push('tối thiểu ' + PW_MIN + ' ký tự');
-  if (!/[A-Z]/.test(pw)) miss.push('chữ in hoa (A–Z)');
-  if (!/[a-z]/.test(pw)) miss.push('chữ thường (a–z)');
-  if (!/[0-9]/.test(pw)) miss.push('chữ số (0–9)');
-  if (!/[^A-Za-z0-9\s]/.test(pw)) miss.push('ký tự đặc biệt (vd ! @ # $ % & * ?)');
-  if (/\s/.test(pw)) miss.push('không có khoảng trắng');
-  const num = String(id || '').replace(/^VAE0*/i, '');
-  if (num && num.length >= 3 && pw.toUpperCase().indexOf(num) >= 0) miss.push('không chứa mã nhân viên');
-  if (miss.length) throw new Error('Mật khẩu chưa đạt: ' + miss.join(', '));
+  if (!pw) throw new Error('Mật khẩu mới không được để trống');
+  if (pw === DEFAULT_PASSWORD) throw new Error('Không đặt lại mật khẩu mặc định ' + DEFAULT_PASSWORD + ' (app sẽ lại bắt đổi)');
 }
 function roleOf_(r) {
   r = String(r || '').toUpperCase().trim().replace(/\s+/g, '');
@@ -144,7 +137,6 @@ function changePassword_(b, me) {
     if (hashPw_(String(b.old_password || ''), u.pw_salt) !== u.pw_hash) throw new Error('Mật khẩu hiện tại không đúng');
     const np = String(b.new_password || '');
     checkPolicy_(np, u.vaeco_id);
-    if (np === String(b.old_password)) throw new Error('Mật khẩu mới phải khác mật khẩu cũ');
     setPassword_(u, np);
     u.updated_by = me.vaeco_id; u.updated_at = now_();
     save_(f.t); cacheUser_(u);

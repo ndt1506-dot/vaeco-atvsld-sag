@@ -114,18 +114,12 @@ function showPwScreen() {
   $('#pwNew').dispatchEvent(new Event('input'));
   setTimeout(() => $('#pwOld').focus(), 50);
 }
-/* Chính sách mật khẩu (giống máy chủ): ≥ 10 ký tự, chữ hoa, chữ thường, chữ số, ký tự đặc biệt, không khoảng trắng, không chứa mã nhân viên */
-const PW_MIN = 10;
+/* v4.5.1: bỏ quy tắc độ mạnh mật khẩu – đặt thế nào cũng được (giống máy chủ 4.4.1).
+   Chỉ còn: không để trống, không đặt lại mật khẩu mặc định 123456 (nếu không app sẽ lại bắt đổi). */
 function pwRules(p) {
   p = String(p || '');
-  const num = String((S.user && S.user.vaeco_id) || '').replace(/^VAE0*/i, '');
   return [
-    { ok: p.length >= PW_MIN, t: `Tối thiểu ${PW_MIN} ký tự` },
-    { ok: /[A-Z]/.test(p), t: 'Có chữ in hoa (A–Z)' },
-    { ok: /[a-z]/.test(p), t: 'Có chữ thường (a–z)' },
-    { ok: /[0-9]/.test(p), t: 'Có chữ số (0–9)' },
-    { ok: /[^A-Za-z0-9\s]/.test(p), t: 'Có ký tự đặc biệt: ! @ # $ % & * ? …' },
-    { ok: !!p && !/\s/.test(p) && !(num.length >= 3 && p.toUpperCase().includes(num)), t: 'Không khoảng trắng, không chứa mã nhân viên' },
+    { ok: !!p && p !== '123456', t: 'Đặt tùy ý, chỉ cần không trống và khác 123456' },
   ];
 }
 function pwPolicy(p) {

@@ -195,6 +195,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Đăng nhập bằng 123456 → máy chủ đặt must_change = TRUE, mọi lệnh (trừ changePassword, me) trả mã MUST_CHANGE → app (mọi phiên bản từ v1.3) tự mở màn "Đặt mật khẩu mới". Đổi xong thì hết chặn.
 - Người đang đăng nhập sẵn mà vẫn dùng 123456: chạy tay kiemTraMatKhauMacDinh() (chỉ đếm) rồi danhDauMatKhauMacDinh() (đánh dấu) trong 90_cai_dat.gs.
 - P1/P2 đặt lại mật khẩu vẫn về 123456; người đó đăng nhập lần sau sẽ bị bắt đổi.
+- Từ web 4.5.1 / máy chủ 4.4.1 (19/12): bỏ quy tắc độ mạnh mật khẩu (độ dài, hoa/thường/số/ký tự đặc biệt, khoảng trắng, mã NV, khác mật khẩu cũ). Chỉ còn: không trống và khác 123456. Sửa ở `checkPolicy_` (10_xac_thuc_quyen.gs) và `pwRules` (js/core/dang_nhap.js) – giữ hai bên giống nhau.
 
 ## Test so luật quyền (v4.2.2)
 - Chạy `node tests/so_luat_quyen.test.js` sau MỌI lần sửa quyền (js/core/quyen.js, admin/info/quick, apps-script/10_xac_thuc_quyen.gs, 50_tai_khoan.gs, routes_).

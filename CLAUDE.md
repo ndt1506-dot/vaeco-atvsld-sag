@@ -50,7 +50,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `core/ma_ca.js` | Mã ca (`shiftInfo`, `shiftText`), zone/tổ (`zoneLabel`, `toKeyOf`, `toLabel`), thứ tự người (`personCmp`, `toOrder`) |
 | `core/api.js` | Trạng thái `S`, `api()`, `cached()` |
 | `core/giao_dien.js` | toast, sheet, `confirmBox`, nút Quay lại |
-| `core/dang_nhap.js` | `pullMaster()`, đăng nhập, bắt đổi mật khẩu |
+| `core/dang_nhap.js` | `pullMaster()`, đăng nhập, đổi mật khẩu |
 | `core/dieu_huong.js` | `VIEWS`, `go(view)` theo vai trò, hiệu ứng thanh điều hướng |
 | `core/dong_bo.js` | Mạng / đồng bộ phiếu chờ gửi |
 | `core/tai_khoan.js` | Màn Tài khoản, CSV, thẻ trạng thái phiếu |
@@ -191,10 +191,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Kế hoạch tái cấu trúc (12/2026): bước 1 chia máy chủ (v4.2.0, đã triển khai phiên bản 19 ngày 16/12); bước 2 dọn/chia frontend (v4.2.0, nhánh `claude/v4.2.0-chia-code-gs`); còn lại: gom các khối CSS khai báo trùng (v4 ghi đè bản cũ), bước 3 test so luật quyền hai bên; bước 4 sổ phân tích PHAN_TICH.
 - README.md/TRIEN_KHAI.md cũ mô tả bản 2.x/3.x; tài liệu đúng là file này.
 
-## Mật khẩu mặc định (v4.2.1)
-- Đăng nhập bằng 123456 → máy chủ đặt must_change = TRUE, mọi lệnh (trừ changePassword, me) trả mã MUST_CHANGE → app (mọi phiên bản từ v1.3) tự mở màn "Đặt mật khẩu mới". Đổi xong thì hết chặn.
-- Người đang đăng nhập sẵn mà vẫn dùng 123456: chạy tay kiemTraMatKhauMacDinh() (chỉ đếm) rồi danhDauMatKhauMacDinh() (đánh dấu) trong 90_cai_dat.gs.
-- P1/P2 đặt lại mật khẩu vẫn về 123456; người đó đăng nhập lần sau sẽ bị bắt đổi.
+## Mật khẩu (web 4.6.0 / máy chủ 4.5.0, 12/2026)
+- Không bắt đổi mật khẩu: đăng nhập bằng 123456 dùng được lâu dài, ai muốn thì tự đổi trong Tài khoản. Không có luật độ mạnh, chỉ không để trống. (Bỏ luật MUST_CHANGE và luật ≥ 10 ký tự của v4.2.1.)
+- P1/P2 đặt lại mật khẩu vẫn về 123456.
+- Đặt lại mật khẩu mặc định cho cả một đội: `datLaiMatKhauDoi_(tên đội)` trong 90_cai_dat.gs, gọi từ một hàm tạm không có dấu _ cuối tên (không ai bị đăng xuất).
+- Thứ tự phát hành: máy chủ trước, web sau.
 
 ## Test so luật quyền (v4.2.2)
 - Chạy `node tests/so_luat_quyen.test.js` sau MỌI lần sửa quyền (js/core/quyen.js, admin/info/quick, apps-script/10_xac_thuc_quyen.gs, 50_tai_khoan.gs, routes_).

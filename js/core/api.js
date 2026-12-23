@@ -30,7 +30,7 @@ async function api(action, payload = {}) {
   try { j = await r.json(); } catch (e) { throw new ApiError('Phản hồi không hợp lệ – kiểm tra triển khai Web App (Ai có quyền: Bất kỳ ai)', 'HTTP'); }
   if (!j.ok) {
     if (j.code === 'AUTH') onAuthLost(j.error);
-    if (j.code === 'MUST_CHANGE') showPwScreen();
+    if (j.code === 'MUST_CHANGE') showPwScreen(); // chỉ máy chủ < 4.5 còn trả mã này
     throw new ApiError(j.error || 'Lỗi máy chủ', 'SERVER', j.code);
   }
   return j;

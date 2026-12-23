@@ -25,21 +25,6 @@ function setPassword_(u, pw) {
   u.failed = 0; u.locked_until = '';
   u._dirty = true;
 }
-/** Chính sách mật khẩu khi người dùng tự đặt: ≥ 10 ký tự, có chữ hoa, chữ thường, chữ số, ký tự đặc biệt; không khoảng trắng; không chứa mã nhân viên. */
-const PW_MIN = 10;
-function checkPolicy_(pw, id) {
-  pw = String(pw || '');
-  const miss = [];
-  if (pw.length < PW_MIN) miss.push('tối thiểu ' + PW_MIN + ' ký tự');
-  if (!/[A-Z]/.test(pw)) miss.push('chữ in hoa (A–Z)');
-  if (!/[a-z]/.test(pw)) miss.push('chữ thường (a–z)');
-  if (!/[0-9]/.test(pw)) miss.push('chữ số (0–9)');
-  if (!/[^A-Za-z0-9\s]/.test(pw)) miss.push('ký tự đặc biệt (vd ! @ # $ % & * ?)');
-  if (/\s/.test(pw)) miss.push('không có khoảng trắng');
-  const num = String(id || '').replace(/^VAE0*/i, '');
-  if (num && num.length >= 3 && pw.toUpperCase().indexOf(num) >= 0) miss.push('không chứa mã nhân viên');
-  if (miss.length) throw new Error('Mật khẩu chưa đạt: ' + miss.join(', '));
-}
 function roleOf_(r) {
   r = String(r || '').toUpperCase().trim().replace(/\s+/g, '');
   if (r === 'P4A' || r === 'P4_ATVSLĐ' || r === 'P4_ATVSLD') r = 'P3'; // v4.1: nhóm P4_ATVSLD gộp vào P3
@@ -65,12 +50,12 @@ function canTake_(role, br, atv) {
   return false;
 }
 function publicUser_(u) {
-  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: truthy_(u.must_change),
+  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: false, // v4.5: không bắt đổi mật khẩu; giữ trường này cho app cũ
     line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function userLite_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '',
-    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, must_change: truthy_(u.must_change), line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
+    role: roleOf_(u.role), active: truthy_(u.active), token_ver: Number(u.token_ver) || 0, line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
 }
 function cacheUser_(u) { CacheService.getScriptCache().put('u3:' + u.vaeco_id, JSON.stringify(userLite_(u)), 180); }
 function dropUserCache_(id) { CacheService.getScriptCache().remove('u3:' + normId_(id)); }
@@ -88,8 +73,7 @@ function findUser_(id) {
   const n = num(want);
   return { t: t, u: t.rows.find((r) => normId_(r.vaeco_id) === want) || (n ? t.rows.find((r) => num(r.vaeco_id) === n) : undefined) };
 }
-/** v4.2.1: allowMust = true cho lệnh changePassword / me (vẫn dùng được khi đang bị bắt đổi mật khẩu). */
-function auth_(body, allowMust) {
+function auth_(body) {
   const m = String(body.token || '').split('.');
   if (m.length !== 5 || m[0] !== 'v3') throw new Error('AUTH: Vui lòng đăng nhập');
   const payload = m.slice(1, 4).join('.');
@@ -102,8 +86,6 @@ function auth_(body, allowMust) {
   if (!u || !u.vaeco_id) throw new Error('AUTH: Tài khoản không tồn tại');
   if (!truthy_(u.active)) throw new Error('AUTH: Tài khoản đã bị vô hiệu hóa');
   if (Number(u.token_ver) !== Number(m[2])) throw new Error('AUTH: Mật khẩu hoặc quyền đã thay đổi, vui lòng đăng nhập lại');
-  // v4.2.1: còn dùng mật khẩu mặc định → chặn mọi thao tác, app (mọi phiên bản) tự mở màn Đổi mật khẩu khi nhận mã MUST_CHANGE
-  if (truthy_(u.must_change) && !allowMust) throw new Error('MUST_CHANGE: Bạn đang dùng mật khẩu mặc định. Hãy đặt mật khẩu mới để tiếp tục.');
   u.role = roleOf_(u.role);
   return u;
 }
@@ -129,7 +111,7 @@ function login_(b) {
       return u.failed >= MAX_FAILED ? { ok: false, error: 'Sai mật khẩu ' + MAX_FAILED + ' lần. Tài khoản bị khóa ' + LOCK_MINUTES + ' phút.' } : bad;
     }
     u.failed = 0; u.locked_until = ''; u.last_login = now_(); u._dirty = true;
-    u.must_change = pw === DEFAULT_PASSWORD; // v4.2.1: đăng nhập bằng 123456 → bắt đổi mật khẩu ngay
+    u.must_change = false; // v4.5: 123456 dùng được lâu dài, ai muốn thì tự đổi trong Tài khoản
     save_(f.t);
     cacheUser_(u);
     return { ok: true, token: makeToken_(u), user: publicUser_(u) };
@@ -143,8 +125,7 @@ function changePassword_(b, me) {
     const u = f.u;
     if (hashPw_(String(b.old_password || ''), u.pw_salt) !== u.pw_hash) throw new Error('Mật khẩu hiện tại không đúng');
     const np = String(b.new_password || '');
-    checkPolicy_(np, u.vaeco_id);
-    if (np === String(b.old_password)) throw new Error('Mật khẩu mới phải khác mật khẩu cũ');
+    if (!np) throw new Error('Nhập mật khẩu mới'); // v4.5: đặt gì cũng được, chỉ không để trống
     setPassword_(u, np);
     u.updated_by = me.vaeco_id; u.updated_at = now_();
     save_(f.t); cacheUser_(u);
@@ -166,4 +147,4 @@ function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
 function assertTeam_(me, team) { if (me.role !== 'P1' && myTeams_(me).indexOf(team) < 0) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình')); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_10_xac_thuc_quyen_() { return '4.2.2'; }
+function ver_10_xac_thuc_quyen_() { return '4.5.0'; }

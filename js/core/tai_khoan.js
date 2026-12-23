@@ -23,7 +23,6 @@ RENDER.account = async function () {
         <form id="accPw" class="hidden pw-box" novalidate>
           <label class="field"><span>Mật khẩu hiện tại</span><input class="input" type="password" id="apOld" autocomplete="current-password"></label>
           <label class="field"><span>Mật khẩu mới</span><input class="input" type="password" id="apNew" autocomplete="new-password"></label>
-          <ul class="pw-rules" id="apRules"></ul>
           <label class="field"><span>Nhập lại mật khẩu mới</span><input class="input" type="password" id="apNew2" autocomplete="new-password"></label>
           <button class="btn primary block" type="submit">Lưu mật khẩu</button>
         </form>
@@ -63,7 +62,6 @@ RENDER.account = async function () {
     e.currentTarget.setAttribute('aria-expanded', open); e.currentTarget.textContent = open ? 'Ẩn đổi mật khẩu' : 'Đổi mật khẩu';
     if (open) $('#apOld').focus();
   });
-  bindPwRules('#apNew', '#apRules');
   $('#accPw').addEventListener('submit', async (e) => {
     e.preventDefault();
     try { await changePassword($('#apOld').value, $('#apNew').value, $('#apNew2').value); toast('Đã đổi mật khẩu', 'ok'); RENDER.account(); } catch (err) { toast(err.message, 'err'); }

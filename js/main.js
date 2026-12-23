@@ -30,8 +30,7 @@ async function boot() {
   if (ses) { S.token = ses.token; S.user = fixRole(ses.user); }
   bindGlobal();
   if (S.token && S.user) {
-    if (S.user.must_change) showPwScreen();
-    else enterApp(true);
+    enterApp(true);
   } else showLogin('');
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -67,7 +66,6 @@ async function boot() {
 function bindGlobal() {
   $('#loginForm').addEventListener('submit', doLogin);
   $('#pwForm').addEventListener('submit', doPwForm);
-  bindPwRules('#pwNew', '#pwRules');
   $('#pwLogout').addEventListener('click', () => { S.token = null; saveSession(); showLogin(''); });
   $$('[data-eye]').forEach((b) => b.addEventListener('click', () => {
     const inp = $('#' + b.dataset.eye);

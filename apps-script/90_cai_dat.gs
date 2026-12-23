@@ -135,7 +135,7 @@ function applyPhanCap_() {
     let u = map[id];
     if (!u) {
       if (!w.role || rankOf_(w.role) > 3) return; // P4 chưa có tài khoản: đợi quét bảng chấm công
-      u = { vaeco_id: id, full_name: w.name, team: w.teams[0], role: w.role, active: true, manual: false, must_change: true, updated_by: 'PHAN_CAP', updated_at: now_(), _dirty: true };
+      u = { vaeco_id: id, full_name: w.name, team: w.teams[0], role: w.role, active: true, manual: false, updated_by: 'PHAN_CAP', updated_at: now_(), _dirty: true };
       t.rows.push(u); map[id] = u; added++;
     }
     const before = JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]);
@@ -186,36 +186,32 @@ function installTriggers() {
   pushSchedule();
 }
 
-/** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
 /**
- * v4.2.1 – Chạy tay MỘT LẦN trong trình soạn Apps Script (tài khoản chủ).
- * Tìm tài khoản còn dùng mật khẩu mặc định 123456 (hoặc chưa có mật khẩu) và đánh dấu bắt đổi mật khẩu.
- * Người đang đăng nhập sẵn sẽ được hỏi đổi mật khẩu ở thao tác kế tiếp (sau tối đa ~3 phút do bộ nhớ đệm).
- * kiemTraMatKhauMacDinh() chỉ đếm, không sửa gì; danhDauMatKhauMacDinh() đếm và đánh dấu.
+ * v4.5 – Đặt lại mật khẩu mặc định cho mọi người thuộc một đội (gọi từ một hàm tạm trong trình soạn Apps Script, tài khoản chủ).
+ * Gồm người của đội đang tăng cường nơi khác; không gồm người đội khác đang tăng cường sang.
+ * Cũng mở khóa tài khoản bị khóa do nhập sai. Ai đang đăng nhập thì vẫn đăng nhập (giữ token_ver).
  */
-function kiemTraMatKhauMacDinh() { return quetMatKhauMacDinh_(false); }
-function danhDauMatKhauMacDinh() { return quetMatKhauMacDinh_(true); }
-function quetMatKhauMacDinh_(apply) {
+function datLaiMatKhauDoi_(team) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     const t = cfg_('USERS');
     const ids = [];
-    const r = { tong_dang_dung: 0, mat_khau_mac_dinh: 0, chua_co_mat_khau: 0, theo_cap: {}, da_danh_dau: 0 };
     t.rows.forEach((u) => {
-      if (!u.vaeco_id || !truthy_(u.active)) return;
-      r.tong_dang_dung++;
-      const noPw = !u.pw_hash;
-      const def = noPw || hashPw_(DEFAULT_PASSWORD, u.pw_salt) === u.pw_hash;
-      if (!def) return;
-      if (noPw) r.chua_co_mat_khau++; else r.mat_khau_mac_dinh++;
-      const role = roleOf_(u.role);
-      r.theo_cap[role] = (r.theo_cap[role] || 0) + 1;
-      if (apply && !noPw && !truthy_(u.must_change)) { u.must_change = true; u._dirty = true; ids.push(u.vaeco_id); r.da_danh_dau++; }
+      if (!u.vaeco_id || !truthy_(u.active) || (u.home_team || u.team) !== team) return;
+      const ver = u.token_ver;
+      setPassword_(u, DEFAULT_PASSWORD);
+      u.token_ver = ver;
+      u.updated_by = SYS.vaeco_id; u.updated_at = now_();
+      ids.push(u.vaeco_id);
     });
-    if (apply && r.da_danh_dau) { save_(t); ids.forEach(dropUserCache_); audit_(SYS, 'danhDauMatKhauMacDinh', '', r); }
+    save_(t); ids.forEach(dropUserCache_);
+    const r = { doi: team, da_dat_lai: ids.length };
+    audit_(SYS, 'datLaiMatKhauDoi', team, r);
     Logger.log(JSON.stringify(r));
     return r;
   } finally { lock.releaseLock(); }
 }
-function ver_90_cai_dat_() { return '4.3.1'; }
+
+/** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
+function ver_90_cai_dat_() { return '4.5.0'; }

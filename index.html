@@ -45,7 +45,7 @@
   </div>
 </section>
 
-<!-- ============ ĐỔI MẬT KHẨU BẮT BUỘC ============ -->
+<!-- ============ ĐỔI MẬT KHẨU (chỉ hiện khi máy chủ < 4.5 yêu cầu) ============ -->
 <section id="pwScreen" class="auth hidden" aria-label="Đổi mật khẩu">
   <div class="auth-card">
     <div class="auth-brand">
@@ -54,11 +54,10 @@
       <p class="auth-org" id="pwWho"></p>
     </div>
     <form id="pwForm" class="auth-form" novalidate>
-      <p class="auth-note">Bạn đang dùng mật khẩu tạm do quản trị cấp. Hãy đặt mật khẩu riêng đủ mạnh theo các điều kiện bên dưới.</p>
+      <p class="auth-note">Bạn đang dùng mật khẩu tạm do quản trị cấp. Hãy đặt mật khẩu mới.</p>
       <p id="pwMsg" class="auth-msg hidden" role="alert"></p>
       <label class="field"><span>Mật khẩu tạm / hiện tại</span><input id="pwOld" class="input" type="password" autocomplete="current-password"></label>
       <label class="field"><span>Mật khẩu mới</span><input id="pwNew" class="input" type="password" autocomplete="new-password"></label>
-      <ul class="pw-rules" id="pwRules"></ul>
       <label class="field"><span>Nhập lại mật khẩu mới</span><input id="pwNew2" class="input" type="password" autocomplete="new-password"></label>
       <button class="btn primary lg block" type="submit">Lưu mật khẩu mới</button>
       <button class="btn ghost block" type="button" id="pwLogout">Đăng xuất</button>

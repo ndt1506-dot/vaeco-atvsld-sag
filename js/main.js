@@ -29,9 +29,9 @@ async function boot() {
   const ses = await DB.kvGet('session');
   if (ses) { S.token = ses.token; S.user = fixRole(ses.user); }
   bindGlobal();
-  if (S.token && S.user) {
-    enterApp(true);
-  } else showLogin('');
+  if (WEB_DOI.on) WEB_DOI.start(); // chạy trong web đội: đăng nhập bằng phiên của web đội
+  else if (S.token && S.user) enterApp(true);
+  else showLogin('');
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // Chạy trên máy (localhost) để sửa code: tắt bộ nhớ đệm của service worker để sửa xong bấm F5 là thấy ngay.
@@ -42,6 +42,7 @@ async function boot() {
     if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
   } else if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'open-date') openDateFromPush(ev.data.date); });
+    if (WEB_DOI.on) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'goto') WEB_DOI.goto(ev.data.url); });
     navigator.serviceWorker.register('sw.js').then((reg) => {
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;

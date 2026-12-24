@@ -1314,3 +1314,10 @@ textarea, select, input { font-family: inherit; }
 .na-undo.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .na-undo button { color: var(--gold); font-weight: 800; padding: 8px 10px; min-height: 40px; background: none; border: 0; }
 @media (min-width: 900px) { .na-undo { bottom: 24px; } }
+
+/* v4.7 – chạy như app con trong web Squad 5 (/atvsld/): nút quay về web đội */
+.wd-back { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 40px; padding: 0 12px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.wd-back span { font-size: 22px; line-height: 1; margin-top: -3px; }
+.wd-back-login { margin-bottom: 14px; }
+.in-web-doi .tb-brand { flex: 1; }
+@media (max-width: 520px) { .in-web-doi .tb-logo { display: none; } .in-web-doi .tb-mark { display: block; } }

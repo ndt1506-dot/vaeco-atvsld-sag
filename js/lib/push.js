@@ -25,6 +25,7 @@ const PUSH = {
   },
   /** unsupported | install (iPhone chưa cài app) | denied | on | off */
   async state() {
+    if (WEB_DOI.on) return 'unsupported'; // trong web đội: thông báo do web đội lo, không đăng ký thêm lần nữa
     if (this.isIOS() && !this.standalone()) return 'install';
     if (!this.supported()) return 'unsupported';
     if (Notification.permission === 'denied') return 'denied';
@@ -76,6 +77,7 @@ function b64uBytes(s) {
 /** Thẻ "Thông báo lịch ca" trong Tài khoản. */
 async function renderPushCard(box) {
   if (!box) return;
+  if (WEB_DOI.on) { box.innerHTML = '<h3>Thông báo lịch ca</h3><p>Thông báo đi qua web Squad 5. Bật hoặc tắt ở khu tài khoản của web Squad 5.</p>'; return; }
   const st = await PUSH.state();
   const head = '<h3>Thông báo lịch ca</h3><p class="small muted">Báo ngay khi bạn được phân công ca, và nhắc lúc 7:00 sáng ngày có ca SAG/ATVSLĐ.</p>';
   const body = {

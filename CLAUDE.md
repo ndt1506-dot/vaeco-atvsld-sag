@@ -49,6 +49,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `core/tien_ich.js` | `$ $$ esc fold fmtDate…`, `isP1/isMgr/isP4` |
 | `core/ma_ca.js` | Mã ca (`shiftInfo`, `shiftText`), zone/tổ (`zoneLabel`, `toKeyOf`, `toLabel`), thứ tự người (`personCmp`, `toOrder`) |
 | `core/api.js` | Trạng thái `S`, `api()`, `cached()` |
+| `core/web_doi.js` | Chạy như app con trong web nội bộ đội (`WEB_DOI`, v4.7) |
 | `core/giao_dien.js` | toast, sheet, `confirmBox`, nút Quay lại |
 | `core/dang_nhap.js` | `pullMaster()`, đăng nhập, đổi mật khẩu |
 | `core/dieu_huong.js` | `VIEWS`, `go(view)` theo vai trò, hiệu ứng thanh điều hướng |
@@ -88,6 +89,7 @@ Apps Script cho một dự án có nhiều file `.gs`; mọi file dùng chung t�
 | `51_hang_muc.gs` | `saveItem_`, hạng mục mẫu |
 | `60_thong_bao.gs` | `pushMorning`, `pushSchedule`, `shiftReminder`, `notifyNeedReplace_` |
 | `61_web_push.gs` | Mã hóa Web Push + VAPID |
+| `62_web_doi.gs` | Nối web nội bộ đội: `ssoLogin_`, `webDoiPush_` (v4.6) |
 | `90_cai_dat.gs` | `setupV3`, `installTriggers`, `apDungPhanCap` |
 
 Quy tắc khi sửa máy chủ:
@@ -220,3 +222,13 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Lịch Thông tin chung: ô đội × ngày không có phân công → "Chưa phân" (viền vàng nét đứt nếu ngày ≤ hôm nay + 2; xa hơn viền mờ) hoặc "Không áp dụng" (xám sọc + lý do: Không có tàu bay / Đội nghỉ / Khác + ghi chú bắt buộc).
 - Máy chủ: tab `KHONG_AP_DUNG` ở sổ hệ thống (tự tạo, CFG), lệnh `setNA` {team, dates[], reason, note | clear} – P1 mọi đội, P2/P3 đội mình (`assertTeam_`); `board_` trả thêm `na` {"đội|ngày": {...}}. Hàm ở `30_danh_muc.gs`.
 - App (js/views/info.js `naCell`, `openNA`, `saveNA`, `undoNA`): máy chủ cũ không trả `na` → chỉ hiện "Chưa phân", không bấm được. Có ô "áp dụng cho các ngày trống liền sau" và thanh Hoàn tác.
+
+## Chạy trong web nội bộ đội (web 4.7.0 / máy chủ 4.6.0, 12/2026)
+- Cùng một bộ mã nguồn phát ở hai nơi: Netlify (mọi đội, như cũ) và `/atvsld/` trong web Squad 5 (repo riêng `web-noi-bo`, tài liệu `docs/app-tich-hop.md` ở đó). `WEB_DOI.on` = đường dẫn bắt đầu bằng `/atvsld/`; ở Netlify luôn là false.
+- Đăng nhập một lần: web đội cấp vé `sso1.<mã VAE>.<hết hạn>.<ngẫu nhiên>.<chữ ký HMAC-SHA256>` → lệnh `ssoLogin` (không cần token) kiểm chữ ký, hạn, dùng một lần, đúng đội → token như thường. Web đội KHÔNG quyết quyền, quyền luôn lấy từ USERS.
+- Thông báo: cuối `pushSend_` gọi `webDoiPush_` gửi THÊM sang web đội (không thay đường cũ). Web đội lỗi → bỏ qua và nghỉ 5 phút.
+- Script Properties: `V3_WEB_DOI_URL`, `V3_WEB_DOI_KEY` (≥ 32 ký tự, bí mật), `V3_WEB_DOI_TEAM` (trống = Đội 5). Thiếu URL/KEY thì tự tắt.
+- `sw.js` chỉ xóa bộ đệm có tên `vaeco-sag-atvsld-…`: web đội dùng chung bộ đệm cùng tên miền. Giữ tiền tố này khi đổi `VERSION`.
+- Mọi đường dẫn file trong app phải là tương đối (`js/…`, `./…`), không bắt đầu bằng `/`, để chạy được ở `/atvsld/`.
+- Thêm file/thư mục mới ở gốc repo mà app cần: thêm vào `FILES` trong `deploy/update-atvsld.sh` của web đội.
+- Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 10 phút.

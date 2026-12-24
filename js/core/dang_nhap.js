@@ -75,6 +75,7 @@ function showLogin(msg) {
 function onAuthLost(msg) {
   S.token = null;
   saveSession();
+  if (WEB_DOI.on && WEB_DOI.retry()) return; // chạy trong web đội: tự xin vé mới, khỏi nhập mật khẩu
   showLogin(msg || 'Phiên đăng nhập đã hết hạn. Dữ liệu chưa gửi vẫn được giữ trên máy.');
 }
 async function doLogin(e) {
@@ -130,6 +131,7 @@ async function doPwForm(e) {
   } catch (err) { m.textContent = err.message; m.classList.remove('hidden'); }
 }
 async function logout() {
+  if (WEB_DOI.on) { location.href = '/'; return; } // đăng xuất ở web đội
   await refreshCounts();
   if (S.pending > 0) {
     const ok = await confirmBox(`Còn ${S.pending} mục chưa đồng bộ. Dữ liệu vẫn được giữ trên máy và sẽ gửi khi bạn đăng nhập lại. Đăng xuất?`, 'Đăng xuất', true);

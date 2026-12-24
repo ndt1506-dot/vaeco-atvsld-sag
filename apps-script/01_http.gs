@@ -28,6 +28,7 @@ function doPost(e) {
     // app cũ (≤ 3.1.x, chưa gửi cv) chỉ biết P1/P2/P3 → hiện P4_* thành P3 để không mất menu
     const out = (o) => json_(body.cv ? o : legacyRoles_(o));
     if (a === 'login') return out(login_(body));
+    if (a === 'ssoLogin') return out(ssoLogin_(body)); // v4.6: vé của web đội (62_web_doi.gs)
     const me = auth_(body, a === 'changePassword' || a === 'me');
     const R = routes_()[a];
     if (!R) return json_({ ok: false, error: 'Lệnh không hỗ trợ: ' + a });
@@ -102,9 +103,10 @@ function filesInfo_() {
   chk('51_hang_muc', () => ver_51_hang_muc_());
   chk('60_thong_bao', () => ver_60_thong_bao_());
   chk('61_web_push', () => ver_61_web_push_());
+  chk('62_web_doi', () => ver_62_web_doi_());
   chk('70_phan_tich', () => ver_70_phan_tich_());
   chk('90_cai_dat', () => ver_90_cai_dat_());
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.4.0'; }
+function ver_01_http_() { return '4.6.0'; }

@@ -136,7 +136,7 @@ function openMoreMenu() {
   openSheet({
     title: 'Thêm', body: `<div class="menu-list">${rest.map((n) => `<button class="menu-item" data-view="${n.v}" type="button">${icon(n.icon)}<span>${n.label}</span></button>`).join('')}
       <button class="menu-item" id="menuSync" type="button">${icon('sync')}<span>Đồng bộ ngay</span></button>
-      <button class="menu-item danger" id="menuLogout" type="button">${icon('out')}<span>Đăng xuất</span></button></div>`,
+      <button class="menu-item ${WEB_DOI.on ? '' : 'danger'}" id="menuLogout" type="button">${icon('out')}<span>${WEB_DOI.on ? 'Về web Squad 5' : 'Đăng xuất'}</span></button></div>`,
   });
   $$('#sheetBody [data-view]').forEach((b) => b.addEventListener('click', () => { closeSheet(); go(b.dataset.view); }));
   $('#menuSync').addEventListener('click', () => { closeSheet(); syncNow(true); });

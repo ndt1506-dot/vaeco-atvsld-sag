@@ -45,13 +45,14 @@ RENDER.account = async function () {
         </div>
       </div>
       <div class="card">
-        <h3>Cài như ứng dụng</h3>
-        ${standalone ? '<p class="ok-text">✓ Đang chạy ở chế độ ứng dụng.</p>'
+        <h3>${WEB_DOI.on ? 'Chạy trong web Squad 5' : 'Cài như ứng dụng'}</h3>
+        ${WEB_DOI.on ? '<p>Đăng nhập, đăng xuất và cài app đều làm ở web Squad 5.</p>'
+    : standalone ? '<p class="ok-text">✓ Đang chạy ở chế độ ứng dụng.</p>'
     : isIOS ? '<p>iPhone/iPad (Safari): bấm <b>Chia sẻ</b> → <b>Thêm vào MH chính</b>.</p>'
       : S.installEvt ? '<button class="btn primary" id="accInstall" type="button">Cài đặt ứng dụng</button>'
         : '<p>Android (Chrome): menu <b>⋮</b> → <b>Cài đặt ứng dụng</b>.</p>'}
-        <p class="small muted">Sau khi cài, app mở được cả khi mất mạng. Đăng nhập lần đầu cần có mạng; phiên đăng nhập dùng offline tối đa 30 ngày.</p>
-        <button class="btn danger-outline block" id="accLogout" type="button">Đăng xuất</button>
+        <p class="small muted">${WEB_DOI.on ? 'App' : 'Sau khi cài, app'} mở được cả khi mất mạng. Đăng nhập lần đầu cần có mạng; phiên đăng nhập dùng offline tối đa 30 ngày.</p>
+        <button class="btn ${WEB_DOI.on ? 'outline' : 'danger-outline'} block" id="accLogout" type="button">${WEB_DOI.on ? '‹ Về web Squad 5' : 'Đăng xuất'}</button>
         <p class="small muted center">Phiên bản ${APP_VERSION}</p>
       </div>
     </div>

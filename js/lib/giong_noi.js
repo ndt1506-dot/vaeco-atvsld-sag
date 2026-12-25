@@ -84,6 +84,7 @@ function micText(before, said, after, max) {
 
 /** Kết thúc phiên nói. cancel = bỏ luôn, không chờ kết quả cuối (chữ đã hiện vẫn giữ). */
 function micEnd(cancel) {
+  if (cancel && typeof NGHE !== 'undefined') NGHE.cancel(); // đang ghi âm cho Whisper (nghe_offline.js) → hủy
   const { rec, wrap } = MIC;
   if (!rec) return;
   clearTimeout(MIC.timer);
@@ -120,7 +121,13 @@ function micListen(ta, wrap, first) {
   const rec = new (micApi())();
   rec.lang = 'vi-VN'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
   const live = () => MIC.rec === rec;
-  const fail = (err) => { micEnd(true); micKeyboard(ta, wrap, micWhy(err)); };
+  const fail = (err) => {
+    const { before, after } = MIC;
+    micEnd(true);
+    // nhận dạng của trình duyệt không chạy (mất mạng, bị chặn ở app iPhone…) mà đã tải Whisper → nghe trên máy
+    if (/^(network|service-not-allowed|language-not-supported|timeout|start)$/.test(err) && typeof NGHE !== 'undefined' && NGHE.canFallback()) { NGHE.start(ta, wrap, before, after); return; }
+    micKeyboard(ta, wrap, micWhy(err));
+  };
   let heard = false, bad = false;
   rec.onstart = () => { if (live() && first) MIC.timer = setTimeout(() => { if (live()) fail('timeout'); }, MIC_START_MS); };
   rec.onaudiostart = () => { if (live() && !MIC.stopping) { clearTimeout(MIC.timer); micHint(wrap, 'Đang nghe… nói xong bấm Dừng'); } };
@@ -163,10 +170,11 @@ function micListen(ta, wrap, first) {
 function micStart(ta, wrap) {
   micEnd(true);
   $$('.mic-hint').forEach((h) => { h.textContent = ''; });
-  if (!micApi()) { micKeyboard(ta, wrap, 'Trình duyệt này không có nhận dạng giọng nói.'); return; }
   const v = ta.value;
   const sel = MIC_SEL.get(ta) || [v.length, v.length];
   const a = Math.min(sel[0], v.length), b = Math.min(Math.max(sel[1], sel[0]), v.length);
+  if (typeof NGHE !== 'undefined' && NGHE.shouldUse()) { ta.blur(); NGHE.start(ta, wrap, v.slice(0, a), v.slice(b)); return; } // Whisper trên máy
+  if (!micApi()) { micKeyboard(ta, wrap, 'Trình duyệt này không có nhận dạng giọng nói.'); return; }
   Object.assign(MIC, { ta, wrap, before: v.slice(0, a), after: v.slice(b), cur: a, got: false, stopping: false, t0: Date.now() });
   ta.blur(); // hạ bàn phím, tránh tranh micro
   micUi(wrap, true); micHint(wrap, 'Đang mở micro…');
@@ -179,6 +187,7 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   e.preventDefault(); // nút nằm trong <label>
   const wrap = b.closest('.mic-wrap');
+  if (typeof NGHE !== 'undefined' && NGHE.active(wrap)) { if (NGHE.rec && NGHE.rec.wrap === wrap) NGHE.stop(); return; } // đang đổi chữ thì bỏ qua
   if (MIC.rec && MIC.wrap === wrap) { micEnd(false); return; }
   micStart(wrap.querySelector('textarea'), wrap);
 });
@@ -191,6 +200,7 @@ document.addEventListener('focusout', (e) => {
 document.addEventListener('input', (e) => {
   if (!e.isTrusted || !e.target.closest('.mic-wrap')) return;
   if (MIC.ta === e.target) micEnd(true);
+  if (typeof NGHE !== 'undefined') NGHE.typed(e.target);
   micHint(e.target.closest('.mic-wrap'), '');
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) micEnd(true); });

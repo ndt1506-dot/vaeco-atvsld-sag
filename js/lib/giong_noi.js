@@ -130,7 +130,7 @@ function micListen(ta, wrap, first) {
   };
   let heard = false, bad = false;
   rec.onstart = () => { if (live() && first) MIC.timer = setTimeout(() => { if (live()) fail('timeout'); }, MIC_START_MS); };
-  rec.onaudiostart = () => { if (live() && !MIC.stopping) { clearTimeout(MIC.timer); micHint(wrap, 'Đang nghe… nói xong bấm Dừng'); } };
+  rec.onaudiostart = () => { if (live() && !MIC.stopping) { clearTimeout(MIC.timer); micHint(wrap, 'Đang nghe… nói xong bấm Dừng' + (typeof NGHE !== 'undefined' ? NGHE.dangTai() : '')); } };
   rec.onresult = (e) => {
     if (!live()) return;
     if (!ta.isConnected) { micEnd(true); return; }

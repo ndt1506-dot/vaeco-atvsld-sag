@@ -35,6 +35,8 @@ const NGHE = {
   ready() { return this.cfg().ready === NGHE_CACHE && this.supported(); },
   shouldUse() { return this.ready() && !(this.cfg().google && navigator.onLine && micApi()); },
   canFallback() { return this.ready(); },
+  /** Câu nhắc thêm khi nghe bằng Google lúc bộ nghe còn đang tải, để không nhầm hai bên */
+  dangTai() { return this.dl && !this.ready() ? `. Bộ nghe trên máy đang tải ${nghePct()}%, lượt này dùng Google.` : ''; },
   active(wrap) { return !!((this.rec && this.rec.wrap === wrap) || (this.busy && this.busy.wrap === wrap)); },
   /** Ô đang ghi âm hoặc đang đổi chữ? Đang ghi thì dừng để lấy chữ. Dùng trước khi lưu, tránh mất câu vừa nói. */
   pending(ta) {

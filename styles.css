@@ -1363,3 +1363,24 @@ textarea, select, input { font-family: inherit; }
   .ck-print .thumb { width: 54px; height: 54px; }
   .ck-print, .ck-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* v4.8 – nút micro: nói để điền mô tả finding */
+.mic-wrap { display: grid; }
+.mic-wrap textarea.input { grid-area: 1 / 1; padding-bottom: 50px; min-height: 104px; }
+.mic-btn { grid-area: 1 / 1; align-self: end; justify-self: end; margin: 0 6px 6px 0; z-index: 1; display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 14px 0 10px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 14px; }
+.mic-wrap.on .mic-btn { background: var(--fail); color: #fff; animation: mic-pulse 1.4s ease-out infinite; }
+.mic-hint { grid-area: 2 / 1; font-size: 13px; font-weight: 600; color: var(--brand-3); }
+.mic-hint:not(:empty) { margin-top: 6px; }
+@keyframes mic-pulse { from { box-shadow: 0 0 0 0 rgba(208, 52, 44, .45); } to { box-shadow: 0 0 0 12px rgba(208, 52, 44, 0); } }
+@media (prefers-reduced-motion: reduce) { .mic-wrap.on .mic-btn { animation: none; } }
+@media print { .mic-wrap textarea.input { padding-bottom: 0; min-height: 0; } }
+/* v4.8.1 – micro ở ô khắc phục (trong hàng nút) + không chọn chữ khi bấm giữ nút */
+.row-btns > .mic-wrap { flex: 1 1 100%; }
+.mic-btn { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* v4.9 – Nói khi mất mạng (Whisper trên máy) */
+.mic-wrap.busy .mic-btn { opacity: .55; pointer-events: none; }
+.ng-bar { height: 8px; border-radius: 99px; background: var(--brand-soft); overflow: hidden; margin: 6px 0; }
+.ng-bar i { display: block; height: 100%; background: var(--brand); transition: width .3s; }
+.ng-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.ng-opt input { margin-top: 3px; flex: none; }
+#ngheCard > .ng-opt { margin: 8px 0 12px; }

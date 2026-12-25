@@ -153,6 +153,7 @@ function go(view, opt = {}) {
     else history.pushState({ v: view }, '', '#' + view);
   }
   S.view = view;
+  micEnd(true); // rời màn → tắt micro
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
   renderNav();
   window.scrollTo({ top: 0 });

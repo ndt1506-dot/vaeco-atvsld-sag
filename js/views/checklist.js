@@ -449,7 +449,7 @@ function openFindingSheet(l, n) {
     body: `<div class="fs-what"><i class="ic">${CK_IC.flag}</i><div>${label ? `<b>${esc(label)}</b>` : ''}<span>${esc(text)}</span></div></div>
       <div class="field"><span>Ảnh hiện trường${l.it.photo_required ? ' <b class="req">*</b>' : ''}</span><div id="fsPhotos"></div></div>
       <label class="field"><span>Mô tả finding <b class="req">*</b></span>
-        <textarea class="input" id="fsNote" rows="4" maxlength="2000" placeholder="Vị trí, hiện trạng, đã xử lý gì…">${esc(st.note)}</textarea></label>`,
+        ${micWrap(`<textarea class="input" id="fsNote" rows="4" maxlength="2000" placeholder="Vị trí, hiện trạng, đã xử lý gì…">${esc(st.note)}</textarea>`)}</label>`,
     foot: `${cur ? '<button class="btn ghost danger" id="fsDel" type="button">Xóa</button>' : ''}<button class="btn ghost" id="fsCancel" type="button">Hủy</button><button class="btn danger-solid" id="fsSave" type="button">Lưu finding</button>`,
     onClose: () => { if (!cur && (st.photos.length || $('#fsNote').value.trim())) FDRAFT[dk] = { note: $('#fsNote').value, photos: st.photos }; back(); },
   });
@@ -481,6 +481,7 @@ function openFindingSheet(l, n) {
   drawPhotos();
   $('#fsCancel').addEventListener('click', () => { delete FDRAFT[dk]; done(); back(); });
   $('#fsSave').addEventListener('click', async () => {
+    if (NGHE.pending($('#fsNote'))) { toast('Đang đổi giọng nói thành chữ, chờ một chút', 'warn'); return; }
     const note = $('#fsNote').value.trim();
     if (busy) { toast('Đang nén ảnh, chờ một chút', 'warn'); return; }
     if (note.length < 5) { toast('Mô tả finding ít nhất 5 ký tự', 'warn'); $('#fsNote').focus(); return; }
@@ -535,7 +536,7 @@ function fixHtml(key, f) {
   return `<div class="ffix ${closed ? 'closed' : ''}" data-fix="${fk}">
     <div class="ff-h"><b>Khắc phục</b><span class="pill ${closed ? 'ok' : 'bad'}">${closed ? '✓ Đã khắc phục' : 'Chưa khắc phục'}</span>${closed && f.closed_at ? `<span class="muted small">${fmtTime(f.closed_at)}</span>` : ''}</div>
     ${closed ? (f.fix_note ? `<p class="ff-note">${esc(f.fix_note)}</p>` : '')
-      : `<textarea class="input fx-note" rows="2" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)">${esc(f.fix_note || '')}</textarea>`}
+      : micWrap(`<textarea class="input fx-note" rows="2" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)">${esc(f.fix_note || '')}</textarea>`)}
     ${thumbs || room ? `<div class="thumbs">${thumbs}
       ${room ? `<label class="btn ok-outline small addph no-print">📷 Chụp ảnh<input type="file" accept="image/*" capture="environment" data-fxadd hidden></label>
       <label class="btn ok-outline small addph no-print">🖼 Thư viện<input type="file" accept="image/*" multiple data-fxadd hidden></label>` : ''}</div>` : ''}

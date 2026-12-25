@@ -58,6 +58,7 @@ function openSheet({ title, meta = '', body = '', foot = '', wide = false, onClo
 function closeSheet() { sheetClose(false); }
 function sheetClose(fromHistory) {
   const wasOpen = $('#sheet').classList.contains('open');
+  micEnd(true); // đóng bảng → tắt micro
   if (wasOpen && !fromHistory && history.state && history.state.sheet) { HNAV.skip++; history.back(); }
   $('#sheet').classList.remove('open');
   $('#backdrop').classList.remove('open');

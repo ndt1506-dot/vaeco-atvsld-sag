@@ -15,6 +15,7 @@ async function enterApp(fresh) {
   }
   if (fresh) cleanupLocal().catch(() => {});
   setTimeout(() => { if (S.token) maybePromptPush(); }, 1200);
+  setTimeout(() => { if (S.token) NGHE.auto(); }, 5000); // tải ngầm bộ nghe offline sau khi màn chính đã xong
 }
 
 async function boot() {
@@ -87,7 +88,7 @@ function bindGlobal() {
   $$('#sheet .sheet-head [data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#viewer').classList.contains('hidden')) closeSheet(); });
   bindViewer();
-  window.addEventListener('online', () => { renderNet(); if (S.token) { syncNow(false); pullMaster(false); } });
+  window.addEventListener('online', () => { renderNet(); if (S.token) { syncNow(false); pullMaster(false); NGHE.auto(); } });
   window.addEventListener('offline', renderNet);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) syncNow(false); });
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installEvt = e; });

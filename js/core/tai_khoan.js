@@ -28,6 +28,7 @@ RENDER.account = async function () {
         </form>
       </div>
       <div class="card" id="pushCard"></div>
+      <div class="card" id="ngheCard"></div>
       <div class="card">
         <h3>Đồng bộ</h3>
         <div class="kv">
@@ -58,6 +59,7 @@ RENDER.account = async function () {
     </div>
     <p class="support-line">Liên hệ kỹ thuật <b>Squad 5</b> – Phạm Tiến Dũng VAE03668 – Nguyễn Đức Thắng VAE04324 – Bạch Đăng Quang VAE04128</p>`;
   renderPushCard($('#pushCard'));
+  renderNgheCard($('#ngheCard'));
   $('#accPwToggle').addEventListener('click', (e) => {
     const f = $('#accPw'); const open = f.classList.toggle('hidden') === false;
     e.currentTarget.setAttribute('aria-expanded', open); e.currentTarget.textContent = open ? 'Ẩn đổi mật khẩu' : 'Đổi mật khẩu';

@@ -57,6 +57,8 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `core/dong_bo.js` | Mạng / đồng bộ phiếu chờ gửi |
 | `core/tai_khoan.js` | Màn Tài khoản, CSV, thẻ trạng thái phiếu |
 | `lib/photo.js`, `lib/push.js`, `lib/intro.js` | Nén/xem ảnh · đăng ký Web Push · màn giới thiệu (nạp sớm trong `<head>`) |
+| `lib/giong_noi.js` | Nút micro nói thay gõ ở ô mô tả finding, ô khắc phục, ghi chú "Không áp dụng" (v4.8, v4.8.1) |
+| `lib/nghe_offline.js`, `lib/whisper_worker.js` | "Nói khi mất mạng": Whisper small chạy trên máy, tự tải khi vào app (v4.10) |
 | `views/info.js` | Thông tin chung (lịch tuần/tháng) |
 | `views/deploy.js` | Triển khai: việc của tôi + theo dõi (P1/P2) |
 | `views/checklist.js` | Màn chấm checklist, nhiều finding/ảnh mỗi mục, khắc phục, nộp, ký tên |
@@ -243,3 +245,30 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Đổi danh mục trên sổ thật: chạy tay `apDungChecklistMoi()` (`51_hang_muc.gs`) **sau** khi đã triển khai máy chủ 4.7.0. App 4.9.0 gặp máy chủ cũ thì dùng `CHECKLIST` có sẵn trong app.
 - Phát hành: máy chủ 4.7.0 → `apDungChecklistMoi()` → gộp web, làm liền nhau.
 - Test: `node tests/checklist_theo_ca.test.js` (danh mục hai bên, giờ mở mọi mã ca, nhắc đúng một lần).
+
+## Nút micro ở ô mô tả finding (web 4.8.0, 12/2026)
+- `js/lib/giong_noi.js`: `micWrap(<textarea>)` thêm nút "Nói"; dùng ở `#qcNote` (Báo nhanh) và `.fnote` (checklist). Máy chủ không đổi.
+- Luôn thử Web Speech API (vi-VN) trước, **kể cả khi offline** (không xét `navigator.onLine`): Chrome Android giao cho dịch vụ giọng nói của máy (mã nguồn Chromium `SpeechRecognitionImpl.java`), mất mạng chỉ chạy nếu máy có gói tiếng Việt ngoại tuyến.
+- Lỗi / không hỗ trợ → focus ô nhập, mở bàn phím, nhắc bấm micro trên bàn phím. Trang web không điều khiển được micro của Gboard.
+- Đổi chữ trong ô bằng code phải phát sự kiện `input` để checklist tự lưu.
+
+## Micro mở rộng (web 4.8.1, 12/2026 – ý tưởng từ app Handy, MIT, chỉ lấy ý)
+- Thêm nút Nói ở: ô khắc phục (checklist + bảng chi tiết phiếu ở Thông tin chung + Báo nhanh; ô khắc phục trong bảng đổi từ `<input>` sang `<textarea>` 2 dòng) và ghi chú "Không áp dụng" (`#naNote`).
+- Nghe liên tục tới khi bấm Dừng: mỗi lượt `continuous=false`, hết lượt mà đã nghe được chữ thì tự mở lượt mới; dừng khi một lượt im lặng, có lỗi, hoặc quá `MIC_MAX_MS` (3 phút).
+- Chèn ở con trỏ: nhớ vùng chọn khi ô mất focus (`MIC_SEL`, sự kiện `focusout`).
+- Lệnh đọc dấu `MIC_DAU` ("dấu chấm", "dấu phẩy", "dấu hỏi", "xuống dòng" – chỉ nhận cụm có chữ "dấu" để không đổi "chấm công"); từ chuyên môn `MIC_TU` (sag → SAG, atvslđ → ATVSLĐ…). Thêm từ: thêm một dòng `[micW('mẫu'), 'Chữ đúng']`.
+- ZeroTTS (zeroweight-ai) là đọc chữ thành tiếng, không dùng cho việc này. Whisper chạy trong trình duyệt (như Handy chạy trên máy) chưa làm: tải mô hình 40–250 MB mỗi máy, phải mở CSP `connect-src`.
+
+## Nói khi mất mạng – Whisper trên máy (web 4.10.0, 12/2026)
+- Luôn dùng một mô hình: `Xenova/whisper-small` q8 (~245 MB, huggingface.co) + bộ chạy (~15 MB, cdn.jsdelivr.net). Không có bản gọn (chủ app chọn).
+- Tự tải ngầm khi vào app lúc có mạng và khi có mạng lại (`NGHE.auto` trong nghe_offline.js, gọi từ main.js). Không tự tải nếu máy bật Tiết kiệm dữ liệu hoặc người dùng đã bấm "Xóa khỏi máy" (màn Tài khoản, `renderNgheCard`). Không phân biệt Wi-Fi / 4G. Trạng thái ở localStorage `vaeco_nghe_offline` {ready, off, always}.
+- Tải nối tiếp (`fetchAll` trong whisper_worker.js): file lớn chia khúc 8 MB (HTTP Range), lưu ở cache `giong-noi-offline-khuc`, đủ thì ghép vào `transformers-cache` đúng địa chỉ transformers.js tìm. Trình duyệt dọn mất thì lần vào sau tải lại. Mô hình không đi qua Netlify nên không tốn credit.
+- Ô mô tả finding của bảng "Không đạt" (`#fsNote`) và Báo nhanh (`#qcNote`): bấm Lưu khi đang ghi âm / đang đổi chữ thì `NGHE.pending` giữ bảng lại, chờ chữ hiện ra.
+- Đã thử thật (Chromium máy tính, tắt hẳn mạng, giọng đọc máy): mỗi câu 3–4 giây mất khoảng 15 giây đổi chữ (1 luồng), sai vài chữ mỗi câu. Chưa đo trên điện thoại.
+- Bộ chạy: transformers.js 4.3.2 (`transformers.min.js`, Apache-2.0, gộp sẵn onnxruntime-web) + onnxruntime-web 1.31.0-dev.20260914-8d85527a0 bản CPU `ort-wasm-simd-threaded.{mjs,wasm}` (MIT, ~14 MB), tải từ cdn.jsdelivr.net, ghim phiên bản. `sw.js` (`NGHE_CDN`) lưu ở cache riêng `giong-noi-offline-v1` (không bị xóa khi đổi `VERSION`). Đổi phiên bản thư viện: sửa cả `whisper_worker.js` và `NGHE_CDN`; đổi tên cache phải đổi cả `NGHE_CACHE` trong nghe_offline.js.
+- Không để thư viện trong repo: GitHub Push Protection chặn vì `transformers.min.js` có chuỗi 32 ký tự giống khóa Mistral (báo nhầm). Muốn tự lưu thư viện thì chủ repo phải bấm cho phép trên GitHub.
+- Chạy trong Web Worker module (`whisper_worker.js`), wasm 1 luồng. CSP thẻ meta của index.html không áp cho worker (worker lấy CSP từ header của chính nó; Netlify không gửi CSP) nên không phải mở `connect-src`/`wasm-unsafe-eval`. Nếu sau này thêm CSP bằng header thì phải cho phép cdn.jsdelivr.net, huggingface.co, *.hf.co và `'wasm-unsafe-eval'` cho worker.
+- Khi nào dùng (`NGHE.shouldUse`): đã tải xong và (mất mạng | trình duyệt không có Web Speech | chọn "Luôn nghe trên máy"). Web Speech lỗi network / service-not-allowed / timeout → tự chuyển sang Whisper (`NGHE.canFallback`).
+- Luồng: getUserMedia + ScriptProcessor ghi âm → bấm Dừng → đổi về 16 kHz (OfflineAudioContext) → cắt im lặng hai đầu (`ngheCat`, im lặng hẳn thì không gửi) → Whisper (vi, chunk 30 s) → bỏ câu Whisper hay bịa (`NGHE_BIA`: "subscribe cho kênh…") và cụm lặp → chèn ở con trỏ bằng `micText`. Tối đa 2 phút mỗi lần.
+- Web đội (`/atvsld/`): kiểm tra web đội không gửi CSP/Permissions-Policy chặn worker, wasm, cdn.jsdelivr.net, huggingface.co hay micro.
+

@@ -16,8 +16,7 @@ function setupV3() {
   const H = cfg_('HANG_MUC');
   SEED_ITEMS.forEach((x) => {
     if (H.rows.find((r) => r.item_id === x[0])) return;
-    H.rows.push({ item_id: x[0], branch: x[1], team: '*', stt: x[2], group: x[3], content: x[4], method: x[5], duration: x[6], section: x[7],
-      sessions: x[1] === 'SAG' ? 'S,C' : '', photo_required: false, sort: x[2], active: true, updated_by: SYS.vaeco_id, updated_at: now_(), _dirty: true });
+    H.rows.push(Object.assign(seedRow_(x), { photo_required: false, updated_by: SYS.vaeco_id, updated_at: now_(), _dirty: true }));
   });
   save_(H);
   if (!setting_('linkbcc_id')) setSetting_('linkbcc_id', LINKBCC_ID_DEFAULT, 'ID bảng tính Tổng hợp bảng chấm công (tab LINKBCC)');
@@ -54,34 +53,55 @@ function enablePKT_() {
   if (s && !/PKT/i.test(s)) setSetting_('scan_teams', s.replace(/\s*$/, '') + ', PKT');
   props_().setProperty(P + 'PKT_ON', now_());
 }
-/** Mỗi 15 phút: nhắc người được phân công 30 phút trước giờ vào ca (ca bắt đầu từ 7:30 trở xuống đã có nhắc 7:00 sáng). */
+/** Mỗi 15 phút, ba loại nhắc cho người được phân công (mỗi loại một lần mỗi phiếu):
+ *  - T: 30 phút trước giờ vào ca (ca bắt đầu từ 7:30 trở xuống đã có nhắc 7:00 sáng);
+ *  - D (v4.7): vừa đến giờ vào ca → mở checklist, chấm phần đầu ca;
+ *  - K (v4.7): còn 60 phút hết ca mà phiếu chưa nộp → hoàn thành phần cuối ca và ký. Xét cả ca đêm bắt đầu từ hôm qua. */
 function shiftReminder() {
-  const now = new Date();
-  const today = ymd_();
-  const nowMin = Number(Utilities.formatDate(now, TZ, 'H')) * 60 + Number(Utilities.formatDate(now, TZ, 'm'));
+  const today = ymd_(), yest = addDays_(today, -1);
   const pr = props_();
   let sent = {};
   try { sent = JSON.parse(pr.getProperty(P + 'SHIFT_SENT') || '{}'); } catch (e) { sent = {}; }
-  Object.keys(sent).forEach((k) => { if (k.slice(0, 10) < today) delete sent[k]; });
+  Object.keys(sent).forEach((k) => { if (k.slice(0, 10) < yest) delete sent[k]; });
   const off = {};
-  try { needReplace_(ymOf_(today)).forEach((x) => { off[x.a.asg_id] = 1; }); } catch (e) { /* bỏ qua */ }
-  const by = {};
-  mrows_(ymOf_(today), 'PHAN_CONG').filter((a) => truthy_(a.active) && a.shift_date === today && !off[a.asg_id] && !sent[today + '|' + a.asg_id]).forEach((a) => {
-    const rr = shiftRanges_(a.work_code);
-    if (!rr.length) return;
-    const start = rr[0][0];
-    if (start <= PUSH_MORNING_HOUR * 60 + 30) return;          // nhắc 7:00 đã đủ
-    const lead = start - nowMin;
-    if (lead > 0 && lead <= 40) { sent[today + '|' + a.asg_id] = 1; const p = normId_(a.vaeco_id); (by[p] = by[p] || []).push(a); }
+  uniqMonths_([today, yest]).forEach((ym) => { try { needReplace_(ym).forEach((x) => { off[x.a.asg_id] = 1; }); } catch (e) { /* bỏ qua */ } });
+  const due = {}; // loại|người → các phiếu
+  let ph = null;
+  asgBetween_(yest, today, null).filter((a) => !off[a.asg_id]).forEach((a) => {
+    const kinds = shiftRemindKinds_(a, Date.now());
+    kinds.forEach((k) => {
+      const key = a.shift_date + '|' + (k === 'T' ? '' : k + '|') + a.asg_id; // T giữ khóa như bản trước để không nhắc trùng lúc nâng cấp
+      if (sent[key]) return;
+      if (k === 'K') { ph = ph || phieuMap_(yest, today); if ((ph[a.asg_id] || {}).status === 'submitted') return; }
+      sent[key] = 1;
+      const g = k + '|' + normId_(a.vaeco_id);
+      (due[g] = due[g] || []).push(a);
+    });
   });
   pr.setProperty(P + 'SHIFT_SENT', JSON.stringify(sent));
-  const msgs = Object.keys(by).map((p) => {
-    const a = by[p][0];
-    const brs = brsText_(by[p]); // v4.3.0: cùng kiểu lời với thông báo phân công (60_thong_bao.gs)
-    return { to: p, tag: 'shift-' + today, url: './?date=' + today, title: 'Sắp vào ca ' + a.work_code + ' – ' + brs,
-      body: 'Bạn có lịch kiểm tra ' + brs + ' ca ' + a.work_code + ' hôm nay\n' + dayLine_(today, a.team, a.work_code) + '\nĐiền checklist trong giờ ca.' };
-  });
+  const msgs = Object.keys(due).map((g) => shiftRemindMsg_(g.charAt(0), g.slice(2), due[g]));
   return msgs.length ? pushSend_(msgs) : { sent: 0 };
+}
+function uniqMonths_(days) { const o = {}; days.forEach((d) => { o[ymOf_(d)] = 1; }); return Object.keys(o); }
+/** Lúc này cần nhắc loại nào cho phân công này: 'T' trước ca, 'D' đầu ca, 'K' còn 60 phút hết ca. Lịch chạy 15 phút một lần nên để khoảng đón 40 phút. */
+function shiftRemindKinds_(a, nowMs) {
+  const s = shiftSpan_(a.work_code);
+  if (!s) return []; // mã không có giờ ca (trực oncall…): chỉ có nhắc 7:00 sáng
+  const m = (nowMs - dayStart_(a.shift_date)) / 60000, out = [];
+  if (s[0] > PUSH_MORNING_HOUR * 60 + 30 && s[0] - m > 0 && s[0] - m <= 40) out.push('T');
+  if (m >= s[0] && m < s[0] + 40) out.push('D');
+  if (m >= s[1] - 60 && m < s[1] - 20) out.push('K');
+  return out;
+}
+function shiftRemindMsg_(k, to, list) {
+  const a = list[0], brs = brsText_(list), line = dayLine_(a.shift_date, a.team, a.work_code);
+  const o = { to: to, url: './?date=' + a.shift_date };
+  if (k === 'T') return Object.assign(o, { tag: 'shift-' + a.shift_date, title: 'Sắp vào ca ' + a.work_code + ' – ' + brs,
+    body: 'Bạn có lịch kiểm tra ' + brs + ' ca ' + a.work_code + ' hôm nay\n' + line + '\nĐiền checklist trong giờ ca.' });
+  if (k === 'D') return Object.assign(o, { tag: 'shift-dau-' + a.shift_date, title: 'Đã vào ca ' + a.work_code + ' – ' + brs,
+    body: 'Mở checklist ' + brs + ', kiểm tra phần đầu ca\n' + line });
+  return Object.assign(o, { tag: 'shift-cuoi-' + a.shift_date, title: 'Còn khoảng 1 giờ hết ca – ' + brs,
+    body: 'Hoàn thành checklist ' + brs + ' phần cuối ca và ký xác nhận\n' + line });
 }
 /* ---------- PHÂN CẤP (tab PHAN_CAP trong sổ hệ thống) ---------- */
 /** {VAE…: {team, role}} – P1/P2/P3 ghi trong PHAN_CAP: giữ đội ghi trong bảng khi quét chấm công. */
@@ -177,7 +197,7 @@ function installTriggers() {
   ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(12).nearMinute(0).inTimezone(TZ).create(); // giữa ngày
   ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(23).nearMinute(30).inTimezone(TZ).create(); // cuối ngày
   ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'shiftReminder').forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('shiftReminder').timeBased().everyMinutes(15).create(); // nhắc 30 phút trước giờ vào ca
+  ScriptApp.newTrigger('shiftReminder').timeBased().everyMinutes(15).create(); // nhắc trước ca, đầu ca, 60 phút trước khi hết ca
   ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create();
   if (!setting_('scan_teams')) setSetting_('scan_teams', SCAN_TEAMS_DEFAULT.join(', '), 'Các đội quét bảng chấm công (cách nhau dấu phẩy). BGĐ không quét.');
   enablePKT_();
@@ -214,4 +234,4 @@ function datLaiMatKhauDoi_(team) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.5.0'; }
+function ver_90_cai_dat_() { return '4.7.0'; }

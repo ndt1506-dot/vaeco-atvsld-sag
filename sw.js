@@ -1,12 +1,12 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-sag-atvsld-v4.9.0';
-/* Thư viện Whisper (~15 MB, cdn.jsdelivr.net, ghim phiên bản) chỉ tải khi người dùng bật "Nói khi mất mạng". Lưu ở cache riêng,
+const VERSION = 'vaeco-sag-atvsld-v4.10.0';
+/* Thư viện Whisper (~15 MB, cdn.jsdelivr.net, ghim phiên bản) tải cùng mô hình khi mở app (js/lib/nghe_offline.js). Lưu ở cache riêng,
  * tên KHÔNG bắt đầu bằng vaeco-sag-atvsld- để không bị xóa khi đổi phiên bản app (trùng NGHE_CACHE trong js/lib/nghe_offline.js). */
 const NGHE_CACHE = 'giong-noi-offline-v1';
 const NGHE_CDN = ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/', 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/'];
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/config.js', './js/lib/db.js', './js/core/quyen.js', './js/core/tien_ich.js', './js/core/ma_ca.js', './js/core/api.js', './js/core/web_doi.js', './js/core/giao_dien.js', './js/core/dang_nhap.js', './js/core/dieu_huong.js', './js/core/dong_bo.js', './js/core/tai_khoan.js', './js/lib/photo.js', './js/lib/push.js', './js/lib/giong_noi.js', './js/lib/nghe_offline.js', './js/lib/whisper_worker.js', './js/views/info.js', './js/views/deploy.js', './js/views/checklist.js', './js/views/assign.js', './js/views/bieu_do.js', './js/views/reports.js', './js/views/admin.js', './js/views/quick.js', './js/main.js',
+  './js/config.js', './js/lib/db.js', './js/core/quyen.js', './js/core/tien_ich.js', './js/core/ma_ca.js', './js/core/hang_muc.js', './js/core/api.js', './js/core/web_doi.js', './js/core/giao_dien.js', './js/core/dang_nhap.js', './js/core/dieu_huong.js', './js/core/dong_bo.js', './js/core/tai_khoan.js', './js/lib/photo.js', './js/lib/push.js', './js/lib/giong_noi.js', './js/lib/nghe_offline.js', './js/lib/whisper_worker.js', './js/views/info.js', './js/views/deploy.js', './js/views/checklist.js', './js/views/assign.js', './js/views/bieu_do.js', './js/views/reports.js', './js/views/admin.js', './js/views/quick.js', './js/main.js',
   './img/logo.svg', './img/logo-mark.svg', './icons/favicon-48.png', './img/vae-metal.webp', './img/sag-atvsld-gold.svg', './img/bg-streaks.svg', './js/lib/intro.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/badge-96.png', './icons/trong-suot-96.png',
   './fonts/roboto/roboto-latin-400-normal.woff2', './fonts/roboto/roboto-vietnamese-400-normal.woff2', './fonts/roboto/roboto-latin-500-normal.woff2', './fonts/roboto/roboto-vietnamese-500-normal.woff2', './fonts/roboto/roboto-latin-700-normal.woff2', './fonts/roboto/roboto-vietnamese-700-normal.woff2',
 ];

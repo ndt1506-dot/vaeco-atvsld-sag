@@ -5,7 +5,7 @@
 function itemsFor_(me) {
   return cfg_('HANG_MUC').rows.filter((r) => r.item_id && (r.active === '' || truthy_(r.active)))
     .map((r) => ({ item_id: r.item_id, branch: r.branch, team: r.team || '*', stt: Number(r.stt) || 0, group: r.group, content: r.content,
-      method: r.method, duration: r.duration, section: r.section || 'daily', photo_required: truthy_(r.photo_required), sort: Number(r.sort) || Number(r.stt) || 0 }))
+      method: r.method, duration: r.duration, section: r.section || 'daily', sessions: r.sessions || '', photo_required: truthy_(r.photo_required), sort: Number(r.sort) || Number(r.stt) || 0 }))
     .sort((a, b) => (a.branch < b.branch ? -1 : a.branch > b.branch ? 1 : a.sort - b.sort));
 }
 function phieuDate_(pid) { const m = String(pid).match(/^PC_(\d{4})(\d{2})(\d{2})_/); return m ? m[1] + '-' + m[2] + '-' + m[3] : ''; }
@@ -122,4 +122,4 @@ function setNA_(b, me) {
 function uniqDates_(a) { const o = []; (Array.isArray(a) ? a : []).forEach((d) => { d = String(d || ''); if (isYmd_(d) && o.indexOf(d) < 0) o.push(d); }); return o.sort(); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_30_danh_muc_() { return '4.4.0'; }
+function ver_30_danh_muc_() { return '4.7.0'; }

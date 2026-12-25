@@ -69,6 +69,23 @@ function shiftRanges_(code) {
   String(code || '').toUpperCase().split('+').forEach((t) => { const j = SHIFT_CODES[t.trim()]; if (j) j[1].forEach((r) => out.push(r)); });
   return out;
 }
+/** v4.7 – giờ ca tính bằng phút từ 0:00 ngày làm: [vào ca, hết ca] (qua nửa đêm thì > 1440); mã không có giờ → null.
+ *  Ca nối liền nhau (HC + ca 2) tính là một; cách nhau trên 60 phút (HC + ca 3) lấy ca đầu. Giống shiftSpan ở js/core/hang_muc.js. */
+function shiftSpan_(code) {
+  const rr = shiftRanges_(code);
+  if (!rr.length) return null;
+  const st = Number(rr[0][0]);
+  let en = Number(rr[0][1]);
+  if (en <= st) en += 1440;
+  for (let k = 1; k < rr.length; k++) {
+    let a = Number(rr[k][0]), z = Number(rr[k][1]);
+    if (a < st) { a += 1440; z += 1440; }
+    if (z <= a) z += 1440;
+    if (a > en + 60) break;
+    en = Math.max(en, z);
+  }
+  return [st, en];
+}
 const hm_ = (m) => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mi = m % 60; return h + 'h' + (mi ? ('0' + mi).slice(-2) : ''); };
 /** "20h-4h <8h>" – giờ ca để hiển thị / thông báo. */
 function shiftText_(code) {
@@ -96,4 +113,4 @@ function autoToRules_(byTeam) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_20_doi_ma_ca_() { return '4.2.0'; }
+function ver_20_doi_ma_ca_() { return '4.7.0'; }

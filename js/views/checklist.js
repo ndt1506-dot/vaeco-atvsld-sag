@@ -1,24 +1,94 @@
-/* views/checklist.js – Màn chấm checklist: mục, NIL/FINDING, nhiều finding + ảnh mỗi mục, khắc phục, nộp phiếu, ký tên, báo Zalo (tách từ deploy.js, v4.2) */
+/* views/checklist.js – Màn chấm checklist theo ca (v4.9): thẻ từng việc theo Đầu ca / Giữa ca / Cuối ca.
+ * Chạm thẻ = đạt (nền xanh) · vuốt thẻ sang phải = không đạt → bảng chụp ảnh + mô tả finding · đủ hết thì hiện bảng ký tên và nộp.
+ * Danh mục và giờ mở từng phần: core/hang_muc.js. Phiếu cũ (chấm theo buổi S/C/X) vẫn mở, xem và làm tiếp được trên cùng giao diện. */
 'use strict';
 
-/* ---------- Checklist ---------- */
+const CK_IC = {
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h11l-2.2 4L17 13H6"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.6l1.4-2h7l1.4 2h1.6A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>',
+};
+
+/* ---------- mô hình phiếu: phần → nhóm → việc ---------- */
+/** { legacy, win, phases: [{ key, name, extra, open, groups: [{ it, lines: [{ id, b, it, text, key }] }] }] } */
+function buildModel(ph, items, R) {
+  const a = ph.asg;
+  const recs = Object.values(R).filter((r) => r.status);
+  const legacy = recs.some((r) => /^[SCX]$/.test(r.buoi)) && !recs.some((r) => PHASES[r.buoi]);
+  const win = phaseWindow(a, ph.started_at);
+  const mk = (it, id, b, text) => ({ id, b, it, text: plain(text), key: `${id}|${b}` });
+  let phases;
+  if (legacy) {
+    const ses = a.branch === 'SAG' ? ['S', 'C'] : ['X'];
+    const grp = (list, b) => list.map((it) => ({ it, lines: [mk(it, it.item_id, b, (R[it.item_id + '_' + b] || {}).item_content || it.old_content || it.group)] }));
+    phases = ses.map((b) => ({ key: b, name: BUOI[b] || 'Trong ngày', open: win.open.D, groups: grp(items.filter((i) => i.phase !== 'P'), b) }));
+    const ex = items.filter((i) => i.phase === 'P');
+    if (ex.length) phases.push({ key: 'P', name: PHASES.P, extra: true, open: win.open.D, groups: grp(ex, ses[0]) });
+  } else {
+    phases = PHASE_KEYS.concat('P').map((k) => ({ key: k, name: PHASES[k], extra: k === 'P', open: win.open[k],
+      groups: items.filter((i) => i.phase === k).map((it) => ({ it, lines: it.lines.map((l) => mk(it, l.id, k, l.text)) })) })).filter((p) => p.groups.length);
+  }
+  return { legacy, win, phases };
+}
+const linesOf = (p) => p.groups.flatMap((g) => g.lines);
+const mainPhases = (m) => m.phases.filter((p) => !p.extra);
+const recOf = (l, R = DP.recs) => R[l.id + '_' + l.b] || {};
+const lineByKey = (key) => DP.model.phases.flatMap(linesOf).find((l) => l.key === key);
+const phaseOf = (l) => DP.model.phases.find((p) => linesOf(p).some((x) => x.key === l.key));
+function countOf(lines, R = DP.recs) {
+  const st = lines.map((l) => recOf(l, R).status || '');
+  const nil = st.filter((x) => x === 'NIL').length, fin = st.filter((x) => x === 'FINDING').length;
+  return { nil, fin, done: nil + fin, total: lines.length };
+}
+const progress = (m = DP.model, R = DP.recs) => countOf(mainPhases(m).flatMap(linesOf), R);
+/** 'open' đang mở · 'lock' chưa đến giờ · 'wait' chưa biết giờ (mã không có giờ ca, chưa chấm việc nào) */
+const phaseState = (p) => (p.open === null ? 'wait' : Date.now() < p.open ? 'lock' : 'open');
+/** "12:30", hoặc "01:00 (26/12)" khi sang ngày hôm sau */
+function openAt(ms) { const iso = new Date(ms).toISOString(), d = ymd(new Date(ms)); return fmtHM(iso) + (d !== DP.ph.asg.shift_date ? ` (${fmtDM(d)})` : ''); }
+const lockText = (p) => (phaseState(p) === 'wait' ? `Mở sau ${PHASE_AFTER[p.key]} phút` : `Mở lúc ${openAt(p.open)}`);
+
+/** Chỗ chưa xong: việc bắt buộc chưa chấm, finding thiếu mô tả / thiếu ảnh bắt buộc */
+function missingList() {
+  const out = [];
+  mainPhases(DP.model).forEach((p) => linesOf(p).forEach((l) => { if (!recOf(l).status) out.push({ l, p, why: 'chưa chấm' }); }));
+  DP.model.phases.forEach((p) => linesOf(p).forEach((l) => {
+    const r = recOf(l);
+    if (r.status !== 'FINDING') return;
+    const list = recFindings(r);
+    if (list.some((x) => String(x.note || '').trim().length < 5)) out.push({ l, p, why: 'finding chưa có mô tả' });
+    else if (l.it.photo_required && list.some((x) => !x.photos.length)) out.push({ l, p, why: 'finding thiếu ảnh' });
+  }));
+  return out;
+}
+
+/* ---------- vẽ màn ---------- */
+async function loadPhieu(ph) {
+  let R, seq;
+  do { // có việc vừa chấm trong lúc đang đọc thì đọc lại, để không đè kết quả mới
+    seq = DP.seq; await DP.saving; R = {};
+    (await DB.byIndex('records', 'phieu', ph.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
+  } while (seq !== DP.seq);
+  const items = itemsOf(ph.asg.branch, ph.asg.team);
+  Object.assign(DP, { ph, recs: R, items, model: buildModel(ph, items, R) });
+}
+const DAY_LOCK = () => dayState(DP.ph.asg);
+const isRo = () => DP.ph.status === 'submitted' || !!DAY_LOCK();
+
 async function renderChecklist(ps) {
   const brs = ps.map((p) => p.asg.branch);
   if (!brs.includes(S.dep.branch)) S.dep.branch = brs[0];
   const ph = ps.find((p) => p.asg.branch === S.dep.branch);
-  const a = ph.asg;
-  const items = itemsOf(a.branch, a.team);
-  const recs = await DB.byIndex('records', 'phieu', ph.phieu_id);
-  const R = {};
-  recs.forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
-  DP.phieus = ps; DP.recs = R; DP.items = items; DP.ph = ph;
-  const date = a.shift_date;
-  const today = ymd();
-  const dayLock = date > today ? 'future' : date < today ? 'past' : '';
-  const ro = ph.status === 'submitted' || !!dayLock;
+  await loadPhieu(ph);
+  DP.phieus = ps;
+  DP.look = [ph.status, ph.error || '', ph.status === 'submitted' && ph.sync].join();
+  const a = ph.asg, date = a.shift_date, lock = DAY_LOCK(), m = DP.model;
+  if (S.dep.focus) { // mở đúng phần có việc vừa ghi finding
+    const l = m.phases.flatMap(linesOf).find((x) => x.id === S.dep.focus);
+    if (l) DP.tab = { pid: ph.phieu_id, key: phaseOf(l).key };
+  }
+  if (!DP.tab || DP.tab.pid !== ph.phieu_id || !m.phases.some((p) => p.key === DP.tab.key && !p.extra)) DP.tab = { pid: ph.phieu_id, key: defaultPhase(lock) };
   const people = [{ vaeco_id: a.vaeco_id, full_name: a.full_name, me: true }, ...(a.co || [])];
-  const daily = items.filter((i) => i.section !== 'extra');
-  const cnt = counters(a.branch, daily, R);
   $('#view-deploy').innerHTML = `
     <div class="ck" id="ckPrint">
       <button class="link back no-print" id="ckBack" type="button">‹ Việc của tôi</button>
@@ -37,101 +107,418 @@ async function renderChecklist(ps) {
         <div class="cki-people"><div class="cki-l">Người kiểm tra ${esc(BR[a.branch])} được phân công <span class="pill info">${people.length} nhân sự</span></div>
           <div class="chips">${people.map((x) => `<span class="pchip ${x.me ? 'me' : ''}">👤 ${esc(x.full_name)} – ${esc(x.vaeco_id)}</span>`).join('')}</div></div>
       </div>
-      <div class="big-tabs no-print" role="tablist">${['SAG', 'ATVSLD'].filter((b) => brs.includes(b)).map((b) => `<button class="bt ${b === a.branch ? 'on' : ''}" data-br="${b}" role="tab" aria-selected="${b === a.branch}" type="button"><span aria-hidden="true">${b === 'SAG' ? '✈️' : '🛡️'}</span>${BR[b]}</button>`).join('')}</div>
-      <div class="ck-cnt">${cnt.html}</div>
-      ${dayLock && ph.status !== 'submitted' ? `<div class="sub-banner ${dayLock === 'future' ? 'info' : 'bad'}"><b>${dayLock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã qua ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>Checklist chỉ điền được trong đúng ngày được phân công${dayLock === 'future' ? '. Đây là bản xem trước.' : '.'}</span></div>` : ''}
-      ${ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${date === today ? ' Cần sửa: nhờ P1/P2 mở lại phiếu (trong hôm nay).' : ''} Phần khắc phục của từng finding vẫn cập nhật được sau khi nộp.</span></div>` : ''}
-      ${ph.sync === 'error' ? `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>` : ''}
-      <div class="ck-table ${a.branch === 'SAG' ? 'is-sag' : 'is-atv'} ${ro ? 'ro' : ''}">
-        <div class="ckt-head" aria-hidden="true">
-          <div class="h2r">STT</div><div class="h2r">Nhóm hạng mục</div><div class="h2r">Hạng mục kiểm tra chi tiết${a.branch === 'ATVSLD' ? ' (tối đa 30 phút/ngày)' : ' (dành cho NVKT / SAG PIC)'}</div>
-          ${a.branch === 'ATVSLD' ? '<div class="h2r">Thời lượng dự kiến</div>' : ''}<div class="h2r">Phương pháp thực hiện</div>
-          ${a.branch === 'SAG' ? '<div class="hgrp am">Buổi sáng</div><div class="hgrp pm">Buổi chiều</div>' : '<div class="hgrp">Check box</div>'}
-          <div class="h2r">Finding – Note</div>
-          ${(a.branch === 'SAG' ? ['am', 'am', 'pm', 'pm'] : ['', '']).map((c, k) => `<div class="hsub ${c} ${k % 2 ? 'f' : 'n'}">${k % 2 ? 'FINDING' : 'NIL FINDING'}</div>`).join('')}
-        </div>
-        ${items.map((it, i) => (it.section === 'extra' && (i === 0 || items[i - 1].section !== 'extra') ? '<div class="ckt-sec">Nhiệm vụ phát sinh / định kỳ (chỉ tick khi có phát sinh hoặc đến kỳ)</div>' : '') + rowHtml(it, R, ro)).join('')}
-      </div>
+      <div class="big-tabs no-print" role="tablist" aria-label="Loại checklist">${['SAG', 'ATVSLD'].filter((b) => brs.includes(b)).map((b) => `<button class="bt ${b === a.branch ? 'on' : ''}" data-br="${b}" role="tab" aria-selected="${b === a.branch}" type="button"><span aria-hidden="true">${b === 'SAG' ? '✈️' : '🛡️'}</span>${BR[b]}</button>`).join('')}</div>
+      <div class="ckx-top no-print" id="ckxTop"></div>
+      ${bannersHtml(ph, lock)}
+      <div class="ckx-list no-print" id="ckxList"></div>
+      <div class="ck-print" id="ckxPrint"></div>
       <div class="ck-foot">
-        <div class="small"><b>Lưu ý thực hiện:</b><ul><li>Tick <b>NIL FINDING</b> khi đạt yêu cầu; tick <b>FINDING</b> khi phát hiện điểm bất thường/sai lệch.</li>
-          <li>Khi tick <b>FINDING</b>, nhập mô tả cụ thể và đính kèm ảnh chụp hiện trường để xử lý và báo cáo.</li>
-          <li>Phần <b>Khắc phục</b> không bắt buộc khi nộp phiếu; có thể quay lại điền nội dung, thêm ảnh và bấm <b>Đã khắc phục</b> sau.</li></ul></div>
         ${signHtml(ph)}
         <div class="small muted right">Biểu mẫu điện tử SAG & ATVSLĐ – ${esc(teamName(a.team))} (VAECO)<br>${esc(BR[a.branch])} | ${fmtDate(date)} (${DOW[isoDow(date)]})${viTriLabel(a) ? ' | ' + esc(viTriLabel(a)) : ''} | ${esc(a.full_name)} – ${esc(a.vaeco_id)}</div>
       </div>
-      <div class="action-bar no-print ${ro ? 'n3' : ''}">
-        <button class="btn white" id="ckZalo" type="button"><span class="wide-only">Copy</span>Zalo</button>
-        <button class="btn white" id="ckPrintBtn" type="button">In<span class="wide-only">/ PDF</span></button>
-        ${dayLock === 'future' ? '' : `<button class="btn white" id="ckSign" type="button">✍️ ${ph.sign ? 'Ký lại' : 'Ký<span class="wide-only">tên</span>'}</button>`}
-        ${ro ? '' : `<button class="btn primary" id="ckSubmit" type="button">Nộp phiếu (${cnt.done}/${cnt.total})</button>`}
-      </div>
+      <div class="action-bar no-print" id="ckxBar"></div>
     </div>`;
-  bindChecklist(ro);
-  hydrateThumbs($('#view-deploy'));
-  if (S.dep.focus) {
-    const row = document.getElementById('row-' + S.dep.focus);
-    S.dep.focus = null;
-    if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600); const ta = row.querySelector('.fnote'); if (ta && !ta.value) setTimeout(() => ta.focus(), 400); }
-  }
+  const v = $('#view-deploy');
+  $('#ckBack').addEventListener('click', () => { S.dep.date = null; RENDER.deploy(); });
+  $$('.big-tabs [data-br]', v).forEach((b) => b.addEventListener('click', () => { S.dep.branch = b.dataset.br; RENDER.deploy(); }));
+  $('#ckxTop').addEventListener('click', (e) => { const b = e.target.closest('[data-ph]'); if (b) showPhase(b.dataset.ph); });
+  $('#ckxBar').addEventListener('click', onBar);
+  bindList($('#ckxList'));
+  drawTop(); drawList(); drawBar(); drawPrint();
+  DP.sig = lockSig();
+  if (S.dep.focus) { const id = S.dep.focus; S.dep.focus = null; flashLine(id); }
   if (navigator.onLine && !DP.loaded[ph.phieu_id]) { DP.loaded[ph.phieu_id] = 1; refreshFromServer(ph); }
 }
-DP.loaded = {};
+Object.assign(DP, { loaded: {}, seq: 0, saving: null, drag: false });
 
-function counters(branch, daily, R) {
-  const c = (b) => {
-    const st = daily.map((it) => (R[it.item_id + '_' + b] || {}).status || '');
-    return { nil: st.filter((x) => x === 'NIL').length, fin: st.filter((x) => x === 'FINDING').length, n: daily.length };
-  };
-  if (branch === 'SAG') {
-    const s = c('S'), ch = c('C');
-    return { done: s.nil + s.fin + ch.nil + ch.fin, total: daily.length * 2,
-      html: `<span class="cnt am">Sáng NIL: <b>${s.nil}/${s.n}</b> | FINDING: <b class="f">${s.fin}</b></span><span class="cnt pm">Chiều NIL: <b>${ch.nil}/${ch.n}</b> | FINDING: <b class="f">${ch.fin}</b></span>` };
+/** Vừa đồng bộ xong: nạp lại dữ liệu trên máy, chỉ vẽ lại khi có thứ nhìn thấy được thay đổi (không cắt ngang người đang chấm) */
+async function checklistSynced() {
+  const cur = await DB.get('phieus', DP.ph.phieu_id);
+  if (!cur || DP.drag) return;
+  const look = (p) => [p.status, p.error || '', p.status === 'submitted' && p.sync].join();
+  if (look(cur) !== DP.look) { RENDER.deploy(); return; }
+  await loadPhieu(cur);
+}
+
+/** Phần mở sẵn: phần đang mở đầu tiên còn việc; xong hết phần đang mở thì phần đang mở cuối cùng */
+function defaultPhase(lock) {
+  const ps = mainPhases(DP.model);
+  if (DP.ph.status === 'submitted' || lock) return ps[0].key;
+  const open = ps.filter((p) => phaseState(p) === 'open');
+  const todo = open.find((p) => { const c = countOf(linesOf(p)); return c.done < c.total; });
+  return (todo || open[open.length - 1] || ps[0]).key;
+}
+function bannersHtml(ph, lock) {
+  const date = ph.asg.shift_date;
+  let h = '';
+  if (ph.status === 'submitted') {
+    h += `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${lock ? '' : ' Cần sửa: nhờ P1/P2 mở lại phiếu.'} Phần khắc phục của từng finding vẫn cập nhật được sau khi nộp.</span></div>`;
+  } else if (lock) {
+    h += `<div class="sub-banner ${lock === 'future' ? 'info' : 'bad'}"><b>${lock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã hết giờ điền phiếu ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>${lock === 'future' ? 'Đây là bản xem trước, đến ngày mới chấm được.' : 'Phiếu chỉ điền được trong ngày được phân công (ca đêm: đến 1 giờ sau khi hết ca).'}</span></div>`;
   }
-  const x = c('X');
-  return { done: x.nil + x.fin, total: daily.length, html: `<span class="cnt am">NIL FINDING: <b>${x.nil}/${x.n}</b></span><span class="cnt bad">FINDING: <b class="f">${x.fin}</b></span>` };
+  if (ph.sync === 'error') h += `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>`;
+  return h;
 }
+/** Tab Đầu ca / Giữa ca / Cuối ca + thanh tiến độ cả phiếu (dính trên đầu khi cuộn) */
+function drawTop() {
+  const box = $('#ckxTop'); if (!box) return;
+  const c = progress(), w = (n) => `width:${c.total ? (n / c.total) * 100 : 0}%`;
+  box.innerHTML = `<div class="ckx-phs" role="tablist" aria-label="Phần của ca">${mainPhases(DP.model).map((p) => {
+    const n = countOf(linesOf(p)), st = phaseState(p), on = p.key === DP.tab.key, full = n.done === n.total;
+    const sub = isRo() || st === 'open' ? (full ? `<i class="ic">${CK_IC.check}</i>Xong` : `${n.done}/${n.total}`) : `<i class="ic">${CK_IC.lock}</i>${st === 'wait' ? 'Chưa mở' : openAt(p.open)}`;
+    return `<button class="ckx-ph ${on ? 'on' : ''} ${full ? 'full' : ''} ${st !== 'open' && !isRo() ? 'locked' : ''}" data-ph="${p.key}" role="tab" aria-selected="${on}" type="button"><b>${esc(p.name)}</b><span>${sub}</span></button>`;
+  }).join('')}</div>
+  <div class="ckx-prog"><div class="ckx-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}" aria-label="Tiến độ cả phiếu"><i class="g" style="${w(c.nil)}"></i><i class="f" style="${w(c.fin)}"></i></div>
+    <span><b>${c.done}/${c.total}</b> việc${c.fin ? ` · <b class="bad">${c.fin} không đạt</b>` : ''}</span></div>`;
+}
+function showPhase(key) {
+  DP.tab = { pid: DP.ph.phieu_id, key };
+  drawTop(); drawList();
+  const top = $('#ckxTop'), y = top.getBoundingClientRect().top;
+  if (y < 0 || top.classList.contains('stuck') || y < 70) window.scrollBy({ top: $('#ckxList').getBoundingClientRect().top - top.offsetHeight - 66 });
+}
+function drawList() {
+  const box = $('#ckxList'); if (!box) return;
+  const m = DP.model, p = m.phases.find((x) => x.key === DP.tab.key), st = phaseState(p), ro = isRo();
+  const canDo = !ro && st === 'open';
+  const ex = m.phases.find((x) => x.extra);
+  box.innerHTML = `
+    ${!ro && st !== 'open' ? `<div class="ckx-lock"><i class="ic">${CK_IC.lock}</i><div><b>${esc(p.name)}: ${lockText(p).toLowerCase()}</b><span>${st === 'wait' ? 'Mã ca này không có giờ cố định nên tính từ lúc bạn chấm việc đầu tiên.' : `Tính từ giờ vào ca (${esc(DP.ph.asg.work_code)}). Bạn xem trước được nội dung bên dưới.`}</span></div></div>` : ''}
+    ${canDo && !countOf(linesOf(p)).done ? '<p class="ckx-hint">Chạm vào thẻ nếu <b class="ok-text">đạt</b>, vuốt sang phải nếu <b class="bad">không đạt</b>.</p>' : ''}
+    <div class="ckx-groups ${canDo ? '' : 'is-off'}">${p.groups.map((g) => groupHtml(g, canDo)).join('')}</div>
+    <div id="ckxNext"></div>
+    ${ex ? `<details class="ckx-extra" id="ckxExtra" ${DP.extraOpen || countOf(linesOf(ex)).fin ? 'open' : ''}><summary><b>Nhiệm vụ phát sinh / định kỳ</b><span>Chỉ chấm khi có phát sinh hoặc đến kỳ</span></summary>
+      <div class="ckx-groups ${ro ? 'is-off' : ''}">${ex.groups.map((g) => groupHtml(g, !ro)).join('')}</div></details>` : ''}`;
+  const d = $('#ckxExtra'); if (d) d.addEventListener('toggle', () => { DP.extraOpen = d.open; });
+  drawNext();
+  bindFixUI(box);
+  hydrateThumbs(box);
+}
+function groupHtml(g, canDo) {
+  const c = countOf(g.lines);
+  return `<section class="ckx-g" data-g="${esc(g.it.item_id)}">
+    <header class="ckx-gh"><span class="ckx-no" aria-hidden="true">${esc(g.it.stt || '•')}</span>
+      <div class="ckx-gt"><h2>${esc(g.it.group)}</h2>${g.it.method ? `<p>${esc(plain(g.it.method))}${g.it.duration ? ` · ${esc(g.it.duration)}` : ''}</p>` : ''}${g.it.photo_required ? '<span class="pill warn">Bắt buộc ảnh khi không đạt</span>' : ''}</div>
+      <span class="ckx-gc ${c.done === c.total ? 'full' : ''}">${c.done}/${c.total}</span></header>
+    <div class="ckx-ls">${g.lines.map((l) => lineHtml(l, canDo)).join('')}</div></section>`;
+}
+function lineHtml(l, canDo) {
+  const r = recOf(l), st = r.status || '';
+  const { label, text } = splitLabel(l.text);
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  return `<div class="ckx-it ${st === 'NIL' ? 'is-ok' : st === 'FINDING' ? 'is-bad' : ''}" data-l="${esc(l.key)}">
+    <div class="ckx-row">
+      <div class="ckx-under" aria-hidden="true"><i class="ic">${CK_IC.flag}</i><span>Không đạt</span></div>
+      <button class="ckx-card" type="button" aria-pressed="${st === 'NIL'}" ${canDo ? '' : 'aria-disabled="true"'}>
+        <span class="ckx-tx">${label ? `<b>${esc(label)}</b>` : ''}<span>${esc(cap(text))}</span></span>
+        <span class="ckx-mk" aria-hidden="true"><i class="ic">${st === 'FINDING' ? CK_IC.flag : CK_IC.check}</i></span>
+        <span class="sr">${st === 'NIL' ? 'Đạt' : st === 'FINDING' ? 'Không đạt' : 'Chưa chấm'}</span></button>
+      ${canDo && st !== 'FINDING' ? `<button class="ckx-flag" data-act="bad" type="button" aria-label="Báo không đạt: ${esc(l.text)}" title="Không đạt"><i class="ic">${CK_IC.flag}</i></button>` : ''}
+    </div>
+    ${st === 'FINDING' ? findingsHtml(l, r, canDo) : ''}
+  </div>`;
+}
+/** Dưới thẻ không đạt: từng finding (mô tả, ảnh, khắc phục) */
+function findingsHtml(l, r, canDo) {
+  const list = recFindings(r), many = list.length > 1;
+  return `<div class="ckx-fs">${list.map((f, i) => `<div class="ckx-f">
+      <div class="ckx-fh"><b>Finding${many ? ' ' + (i + 1) : ''}</b>${f.found_at ? `<span class="muted small">${fmtHM(f.found_at)}</span>` : ''}${canDo ? `<button class="link" data-act="edit" data-n="${f.n}" type="button">Sửa</button>` : ''}</div>
+      <p>${String(f.note || '').trim() ? esc(f.note) : '<span class="bad">Chưa có mô tả</span>'}</p>
+      ${f.photos.length ? `<div class="thumbs">${f.photos.map((p) => thumbHtml(p, 'Ảnh finding', `data-slot="${p.slot}"`)).join('')}</div>` : ''}
+      ${fixHtml(l.key, f)}</div>`).join('')}
+    ${canDo && list.length < MAX_FINDINGS_PER_ITEM ? '<button class="link danger" data-act="more" type="button">＋ Thêm finding khác cho việc này</button>' : ''}</div>`;
+}
+const thumbHtml = (p, alt, attr = '') => `<img class="thumb" ${p.data ? `src="${p.data}"` : `data-fid="${esc(p.file_id)}"`} alt="${alt}" ${attr}>`;
 
-function rowHtml(it, R, ro) {
-  const ses = sessionsOf(it);
-  const anyF = ses.some((b) => (R[it.item_id + '_' + b] || {}).status === 'FINDING');
-  const btns = (b) => {
-    const r = R[it.item_id + '_' + b] || {};
-    return `<div class="tick ${b === 'S' ? 'am' : b === 'C' ? 'pm' : ''}" data-tick="${b}">
-      ${b !== 'X' ? `<span class="tick-l">${b === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
-      <button class="tb nil ${r.status === 'NIL' ? 'on' : ''}" data-it="${esc(it.item_id)}" data-b="${b}" data-st="NIL" type="button" ${ro ? 'disabled' : ''} aria-pressed="${r.status === 'NIL'}" aria-label="${esc(it.group)} ${b !== 'X' ? BUOI[b] : ''}: NIL FINDING"><span class="lbl">NIL</span><span class="ico">✓</span></button>
-      <button class="tb fin ${r.status === 'FINDING' ? 'on' : ''}" data-it="${esc(it.item_id)}" data-b="${b}" data-st="FINDING" type="button" ${ro ? 'disabled' : ''} aria-pressed="${r.status === 'FINDING'}" aria-label="${esc(it.group)} ${b !== 'X' ? BUOI[b] : ''}: FINDING"><span class="lbl">FINDING</span><span class="ico">!</span></button></div>`;
+/** Cuối phần: xong phần này thì chỉ đường sang phần tiếp theo */
+function drawNext() {
+  const box = $('#ckxNext'); if (!box) return;
+  const ps = mainPhases(DP.model), k = ps.findIndex((p) => p.key === DP.tab.key), p = ps[k];
+  const c = countOf(linesOf(p)), nx = ps.slice(k + 1).concat(ps.slice(0, k)).find((x) => { const n = countOf(linesOf(x)); return n.done < n.total; });
+  if (isRo() || c.done < c.total || !nx) { box.innerHTML = ''; return; }
+  const st = phaseState(nx);
+  box.innerHTML = `<div class="ckx-next"><i class="ic">${CK_IC.check}</i><div><b>Xong phần ${esc(p.name.toLowerCase())}</b><span>${st === 'open' ? `Còn phần ${esc(nx.name.toLowerCase())}.` : `${esc(nx.name)} ${lockText(nx).toLowerCase()}, app sẽ giữ kết quả đã chấm.`}</span></div>
+    ${st === 'open' ? `<button class="btn ok-solid" data-act="next" data-ph="${nx.key}" type="button">Sang ${esc(nx.name.toLowerCase())}</button>` : ''}</div>`;
+}
+function drawBar() {
+  const box = $('#ckxBar'); if (!box) return;
+  const ph = DP.ph, ro = isRo();
+  let main = '';
+  if (!ro) {
+    const miss = missingList(), now = miss.filter((x) => phaseState(x.p) === 'open');
+    const lk = miss.find((x) => phaseState(x.p) !== 'open');
+    main = !miss.length ? '<button class="btn ok-solid" id="ckSubmit" data-bar="submit" type="button">Ký & nộp phiếu</button>'
+      : now.length ? `<button class="btn primary" id="ckSubmit" data-bar="next" type="button">Còn ${now.length} việc</button>`
+        : `<button class="btn ghost" id="ckSubmit" data-bar="wait" type="button">${esc(lk.p.name)}: ${lockText(lk.p).toLowerCase()}</button>`;
+  }
+  box.classList.toggle('n3', ro);
+  box.innerHTML = `<button class="btn white" data-bar="zalo" type="button"><span class="wide-only">Copy</span>Zalo</button>
+    <button class="btn white" data-bar="print" type="button">In<span class="wide-only">/ PDF</span></button>
+    ${ph.status === 'submitted' ? `<button class="btn white" data-bar="sign" type="button">${ph.sign ? 'Ký lại' : 'Ký tên'}</button>` : ''}${main}`;
+}
+function onBar(e) {
+  const b = e.target.closest('[data-bar]'); if (!b) return;
+  const act = b.dataset.bar;
+  if (act === 'zalo') copyZalo();
+  else if (act === 'print') { drawPrint(); hydrateThumbs($('#ckxPrint')).then(() => window.print()); }
+  else if (act === 'sign') openSignSheet(false);
+  else if (act === 'submit') openSignSheet(true);
+  else if (act === 'wait') toast(b.textContent.trim(), 'warn');
+  else { const x = missingList().find((y) => phaseState(y.p) === 'open'); if (x) gotoLine(x.l, x.why); }
+}
+function gotoLine(l, why) {
+  const p = phaseOf(l);
+  if (!p.extra && p.key !== DP.tab.key) showPhase(p.key);
+  if (why && why !== 'chưa chấm') toast(`Mục ${l.it.stt} ${l.it.group}: ${why}`, 'warn');
+  flashLine(l.id);
+}
+function flashLine(id) {
+  const el = $$('#ckxList .ckx-it').find((x) => x.dataset.l.split('|')[0] === id);
+  if (!el) return;
+  if (el.closest('details')) el.closest('details').open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1500);
+}
+/** Bảng in A4: đủ cả ba phần, không phụ thuộc tab đang mở */
+function drawPrint() {
+  const box = $('#ckxPrint'); if (!box) return;
+  box.innerHTML = `<table><thead><tr><th>STT</th><th>Nhóm hạng mục</th><th>Việc kiểm tra</th><th>Đạt</th><th>Không đạt</th><th>Finding – Khắc phục</th></tr></thead>${DP.model.phases.map((p) => `<tbody><tr class="pp"><td colspan="6">${esc(p.name)}${p.extra ? ' / định kỳ (chỉ chấm khi có)' : ''}</td></tr></tbody>${p.groups.map((g) => `<tbody>${g.lines.map((l, i) => {
+    const r = recOf(l);
+    return `<tr>${i ? '' : `<td rowspan="${g.lines.length}">${esc(g.it.stt || '')}</td><td rowspan="${g.lines.length}"><b>${esc(g.it.group)}</b></td>`}
+      <td>${esc(l.text)}</td><td class="c ok">${r.status === 'NIL' ? '✓' : ''}</td><td class="c no">${r.status === 'FINDING' ? '✕' : ''}</td>
+      <td>${r.status === 'FINDING' ? recFindings(r).map((f) => `<div>${esc(f.note)}${f.fix_status === 'CLOSED' ? `<br><i>Đã khắc phục${f.fix_note ? ': ' + esc(f.fix_note) : ''}</i>` : ''}${f.photos.length ? `<div class="thumbs">${f.photos.map((q) => thumbHtml(q, 'Ảnh finding')).join('')}</div>` : ''}</div>`).join('') : ''}</td></tr>`;
+  }).join('')}</tbody>`).join('')}`).join('')}</table>`;
+}
+window.addEventListener('beforeprint', () => { if (DP.model && $('#ckxPrint')) { drawPrint(); hydrateThumbs($('#ckxPrint')); } });
+
+/* ---------- thao tác trên thẻ: chạm = đạt, vuốt phải = không đạt ---------- */
+function bindList(root) {
+  let d = null, lastDrag = 0;
+  root.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]'), row = e.target.closest('.ckx-it');
+    if (act && act.dataset.act === 'next') { showPhase(act.dataset.ph); return; }
+    if (!row || e.target.closest('.ffix')) return;
+    const l = lineByKey(row.dataset.l);
+    if (!l) return;
+    const img = e.target.closest('img[data-slot]');
+    if (img) { const p = (recOf(l).photos || []).find((x) => String(x.slot) === img.dataset.slot); if (p) openViewer(p); return; }
+    if (act) {
+      if (!canEdit(l)) return;
+      openFindingSheet(l, act.dataset.act === 'edit' ? Number(act.dataset.n) : 0);
+      return;
+    }
+    if (!e.target.closest('.ckx-card') || Date.now() - lastDrag < 350) return;
+    tapLine(l, row);
+  });
+  root.addEventListener('pointerdown', (e) => {
+    const card = e.target.closest('.ckx-card');
+    if (!card || e.button || d) return;
+    const row = card.closest('.ckx-it');
+    const l = lineByKey(row.dataset.l);
+    if (!l || isRo() || phaseState(phaseOf(l)) !== 'open' || recOf(l).status === 'FINDING') return;
+    DP.drag = true; // đang chạm: hoãn vẽ lại màn để không mất thao tác
+    card.setPointerCapture(e.pointerId);
+    d = { id: e.pointerId, card, row, l, x: e.clientX, y: e.clientY, t: Date.now(), on: false, w: card.offsetWidth };
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { d = null; release(); return; } // đang cuộn trang
+      if (dx < 8 || dx < Math.abs(dy)) return;
+      d.on = true;
+      d.row.classList.add('is-drag');
+    }
+    d.dx = Math.max(0, dx);
+    const p = Math.min(1, d.dx / swipeNeed(d.w));
+    d.row.style.setProperty('--dx', d.dx + 'px');
+    d.row.style.setProperty('--p', p.toFixed(3));
+    d.row.classList.toggle('is-armed', p >= 1);
+  });
+  const release = () => {
+    DP.drag = false;
+    if (DP.redraw) { DP.redraw = false; setTimeout(() => { if (!DP.drag && S.view === 'deploy') RENDER.deploy(); }, 400); }
   };
-  return `<div class="ckt-row ${anyF ? 'has-f' : ''}" id="row-${esc(it.item_id)}">
-    <div class="c-stt">${it.stt || ''}</div>
-    <div class="c-grp">${it.stt ? it.stt + '. ' : ''}${esc(it.group)}${it.photo_required ? ' <span class="pill warn">Bắt buộc ảnh</span>' : ''}</div>
-    <div class="c-cnt">${rich(it.content)}</div>
-    ${it.branch === 'ATVSLD' ? `<div class="c-dur">${esc(it.duration || '')}</div>` : ''}
-    <div class="c-mth">${rich(it.method)}</div>
-    ${ses.map(btns).join('')}
-    <div class="c-fn">${ses.filter((b) => (R[it.item_id + '_' + b] || {}).status === 'FINDING').map((b) => findingBox(it, b, R[it.item_id + '_' + b], ro)).join('')}</div>
-  </div>`;
+  const end = (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const g = d; d = null;
+    release();
+    if (!g.on) return;
+    lastDrag = Date.now();
+    const fast = g.dx > 40 && g.dx / Math.max(1, Date.now() - g.t) > 0.7;
+    g.row.classList.remove('is-drag', 'is-armed');
+    if (e.type === 'pointerup' && (g.dx >= swipeNeed(g.w) || fast)) flingOut(g.row, g.l);
+    else swipeBack(g.row);
+  };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
 }
-const fnoteHtml = (it, b, f, ro) => `<textarea class="input fnote" data-it="${esc(it.item_id)}" data-b="${b}" data-n="${f.n}" rows="2" maxlength="2000" placeholder="Bắt buộc mô tả chi tiết FINDING…" ${ro ? 'disabled' : ''}>${esc(f.note)}</textarea>`;
-function findingBox(it, b, r, ro) {
-  const key = `${esc(it.item_id)}|${b}`;
-  const list = recFindings(r);
-  const many = list.length > 1;
-  return `<div class="fbox" data-fb="${b}">
-    <div class="fb-h"><b>FINDING${b !== 'X' ? ' · ' + BUOI[b] : ''}${many ? ` (${list.length})` : ''}</b></div>
-    ${list.map((f, i) => `<div class="fentry" data-fn="${f.n}">
-      <div class="fe-h"><b>Finding ${i + 1}</b>${f.found_at ? `<span class="muted small">${fmtTime(f.found_at)}</span>` : ''}
-        ${!ro && many ? `<button class="link danger small fe-del" data-delf="${key}|${f.n}" type="button">Xóa finding</button>` : ''}</div>
-      ${ro ? fnoteHtml(it, b, f, ro) : micWrap(fnoteHtml(it, b, f, ro))}
-      <div class="thumbs">${f.photos.map((p) => `<span class="th-wrap"><img class="thumb" ${p.data ? `src="${p.data}"` : `data-fid="${esc(p.file_id)}"`} alt="Ảnh finding ${i + 1}" data-view="${key}|${p.slot}">
-        ${ro ? '' : `<button class="th-x" data-delph="${key}|${p.slot}" type="button" aria-label="Xóa ảnh">✕</button>`}</span>`).join('')}
-        ${!ro && f.photos.length < maxFindingPhotos() ? `<label class="btn danger-solid small addph" title="Chụp thêm 1 ảnh cho finding ${i + 1}">📷 + Ảnh<input type="file" accept="image/*" capture="environment" data-addph="${key}|${f.n}" hidden></label>
-        <label class="btn danger-outline small addph" title="Chọn ảnh có sẵn trong điện thoại">🖼 Thư viện<input type="file" accept="image/*" multiple data-addph="${key}|${f.n}" hidden></label>` : ''}</div>
-      ${fixHtml(key, f)}
-    </div>`).join('')}
-    ${!ro && list.length < MAX_FINDINGS_PER_ITEM ? `<button class="btn danger-outline small addf" data-addf="${key}" type="button">＋ Thêm finding</button>` : ''}
-  </div>`;
+const swipeNeed = (w) => Math.min(130, w * 0.36); // vuốt quá mức này là không đạt
+function swipeBack(row) { row.style.removeProperty('--dx'); row.style.removeProperty('--p'); row.classList.remove('is-out'); }
+/** Thẻ bay hẳn sang phải, lộ nền đỏ, rồi bảng finding trượt lên; hủy thì thẻ quay về chỗ cũ */
+function flingOut(row, l) {
+  if (!canEdit(l)) { swipeBack(row); return; }
+  row.classList.add('is-out');
+  row.style.setProperty('--p', 1);
+  setTimeout(() => openFindingSheet(l, 0), 220);
+}
+/** Được chấm việc này lúc này không (đúng ngày, phần đã mở, phiếu chưa nộp) */
+function canEdit(l) {
+  if (DP.ph.status === 'submitted') { toast('Phiếu đã nộp – cần sửa thì nhờ P1/P2 mở lại', 'warn'); return false; }
+  const lock = DAY_LOCK();
+  if (lock) { toast(lock === 'future' ? `Chưa đến ngày ${fmtDate(DP.ph.asg.shift_date)}` : 'Đã hết giờ điền phiếu này', 'warn'); return false; }
+  const p = phaseOf(l);
+  if (phaseState(p) !== 'open') { toast(`${p.name}: ${lockText(p).toLowerCase()}`, 'warn'); return false; }
+  return true;
+}
+async function tapLine(l, row) {
+  if (!canEdit(l)) return;
+  const st = recOf(l).status || '';
+  if (st === 'FINDING') { openFindingSheet(l, recFindings(recOf(l))[0].n); return; }
+  const next = st === 'NIL' ? '' : 'NIL';
+  row.classList.toggle('is-ok', next === 'NIL');
+  row.querySelector('.ckx-card').setAttribute('aria-pressed', next === 'NIL');
+  row.querySelector('.sr').textContent = next === 'NIL' ? 'Đạt' : 'Chưa chấm';
+  row.classList.remove('ckx-pop');
+  if (next === 'NIL') { void row.offsetWidth; row.classList.add('ckx-pop'); setTimeout(() => row.classList.remove('ckx-pop'), 650); }
+  await saveRec(l, { status: next });
+  if (next) maybeFinish();
+}
+/** Vừa xong việc cuối cùng của cả phiếu → tự hiện bảng ký xác nhận */
+function maybeFinish() {
+  if (isRo() || missingList().length) return;
+  const pid = DP.ph.phieu_id;
+  setTimeout(() => { if (S.view === 'deploy' && DP.ph.phieu_id === pid && !isRo() && !missingList().length && !$('#sheet').classList.contains('open')) openSignSheet(true); }, 750);
 }
 
+/* ---------- ghi kết quả ---------- */
+function saveRec(l, patch) { DP.seq++; const p = writeRec(l, patch); DP.saving = p.catch(() => {}); return p; }
+async function writeRec(l, patch) {
+  const ph = DP.ph, key = l.id + '_' + l.b, now = nowIso();
+  const r = DP.recs[key] || { record_id: rid(ph.phieu_id, l.id, l.b), phieu_id: ph.phieu_id, item_id: l.id, item_group: l.it.group,
+    item_content: l.text, buoi: l.b, status: '', note: '', photos: [], created_at: now, local_by: S.user.vaeco_id };
+  Object.assign(r, patch, { updated_at: now, sync: 'pending', error: '' });
+  DP.recs[key] = r;
+  await DB.put('records', r);
+  await touchPhieu();
+  return r;
+}
+async function touchPhieu() {
+  const ph = DP.ph, c = progress();
+  ph.done = c.done; ph.total = c.total;
+  const first = !ph.started_at;
+  if (first) ph.started_at = nowIso();
+  ph.updated_at = nowIso(); ph.sync = 'pending'; ph.local_by = S.user.vaeco_id;
+  await DB.put('phieus', ph);
+  if (first) DP.model = buildModel(ph, DP.items, DP.recs); // mã không có giờ ca: giờ mở giữa/cuối ca tính từ lúc này
+  if (S.view === 'deploy' && $('#ckxTop')) {
+    if (first) DP.sig = lockSig();
+    drawTop(); drawBar(); drawNext();
+    $$('#ckxList .ckx-g').forEach((el) => { // số đã chấm ở đầu nhóm
+      const g = DP.model.phases.flatMap((p) => p.groups).find((x) => x.it.item_id === el.dataset.g), n = g && countOf(g.lines), t = el.querySelector('.ckx-gc');
+      if (n) { t.textContent = `${n.done}/${n.total}`; t.classList.toggle('full', n.done === n.total); }
+    });
+    const hint = $('.ckx-hint'); if (hint) hint.remove();
+  }
+  refreshCounts();
+  scheduleSync();
+}
+/** Vẽ lại 1 việc tại chỗ (sau khi thêm / sửa / xóa finding) */
+function redrawLine(l) {
+  const el = $$('#ckxList .ckx-it').find((x) => x.dataset.l === l.key);
+  if (!el) return;
+  el.outerHTML = lineHtml(l, true);
+  const row = $$('#ckxList .ckx-it').find((x) => x.dataset.l === l.key);
+  bindFixUI(row); hydrateThumbs(row);
+}
+
+/* ---------- bảng finding: chụp ảnh hiện trường + mô tả ---------- */
+const FDRAFT = {}; // finding đang nhập dở mà lỡ chạm ra ngoài → mở lại vẫn còn
+/** n = 0: finding mới; n > 0: sửa finding số n */
+function openFindingSheet(l, n) {
+  const r = recOf(l), old = r.status === 'FINDING' ? recFindings(r) : [];
+  const cur = n ? old.find((x) => x.n === n) : null;
+  if (!cur && old.length >= MAX_FINDINGS_PER_ITEM) { toast(`Tối đa ${MAX_FINDINGS_PER_ITEM} finding cho 1 việc`, 'warn'); return; }
+  const dk = DP.ph.phieu_id + '|' + l.key;
+  const st = cur ? { note: cur.note, photos: cur.photos.slice() } : FDRAFT[dk] || { note: '', photos: [] };
+  let busy = false;
+  const { label, text } = splitLabel(l.text);
+  const back = () => { const row = $$('#ckxList .ckx-it').find((x) => x.dataset.l === l.key); if (row) swipeBack(row); };
+  openSheet({
+    title: cur ? 'Sửa finding' : 'Không đạt', meta: `${l.it.stt ? l.it.stt + '. ' : ''}${l.it.group}`,
+    body: `<div class="fs-what"><i class="ic">${CK_IC.flag}</i><div>${label ? `<b>${esc(label)}</b>` : ''}<span>${esc(text)}</span></div></div>
+      <div class="field"><span>Ảnh hiện trường${l.it.photo_required ? ' <b class="req">*</b>' : ''}</span><div id="fsPhotos"></div></div>
+      <label class="field"><span>Mô tả finding <b class="req">*</b></span>
+        ${micWrap(`<textarea class="input" id="fsNote" rows="4" maxlength="2000" placeholder="Vị trí, hiện trạng, đã xử lý gì…">${esc(st.note)}</textarea>`)}</label>`,
+    foot: `${cur ? '<button class="btn ghost danger" id="fsDel" type="button">Xóa</button>' : ''}<button class="btn ghost" id="fsCancel" type="button">Hủy</button><button class="btn danger-solid" id="fsSave" type="button">Lưu finding</button>`,
+    onClose: () => { if (!cur && (st.photos.length || $('#fsNote').value.trim())) FDRAFT[dk] = { note: $('#fsNote').value, photos: st.photos }; back(); },
+  });
+  const done = () => { sheetOnClose = null; closeSheet(); };
+  const drawPhotos = () => {
+    const box = $('#fsPhotos'); if (!box) return;
+    const room = st.photos.length < maxFindingPhotos();
+    box.className = 'fs-ph' + (st.photos.length ? ' has' : '');
+    box.innerHTML = `${st.photos.map((p, i) => `<span class="th-wrap">${thumbHtml(p, `Ảnh ${i + 1}`, `data-i="${i}"`)}<button class="th-x" data-x="${i}" type="button" aria-label="Xóa ảnh ${i + 1}">✕</button></span>`).join('')}
+      ${busy ? '<span class="fs-cam busy">Đang nén ảnh…</span>' : room ? `<label class="fs-cam"><i class="ic">${CK_IC.cam}</i><b>${st.photos.length ? 'Chụp thêm' : 'Chụp ảnh hiện trường'}</b><input type="file" accept="image/*" capture="environment" class="sr"></label>
+      <label class="fs-lib">Chọn ảnh có sẵn<input type="file" accept="image/*" multiple class="sr"></label>` : ''}`;
+    $$('input[type=file]', box).forEach((inp) => inp.addEventListener('change', () => add([...(inp.files || [])])));
+    $$('[data-x]', box).forEach((b) => b.addEventListener('click', () => { st.photos.splice(Number(b.dataset.x), 1); drawPhotos(); }));
+    $$('img[data-i]', box).forEach((img) => img.addEventListener('click', () => openViewer(st.photos[Number(img.dataset.i)])));
+    hydrateThumbs(box);
+  };
+  const add = async (files) => {
+    if (!files.length) return;
+    busy = true; drawPhotos();
+    let skipped = 0;
+    for (const f of files) {
+      if (st.photos.length >= maxFindingPhotos()) { skipped++; continue; }
+      try { const c = await compressPhoto(f); st.photos.push({ data: c.data, mime: c.mime, info: c.info }); } catch (e) { toast('Không xử lý được ảnh: ' + e.message, 'err'); }
+    }
+    busy = false;
+    if (skipped) toast(`Tối đa ${maxFindingPhotos()} ảnh cho 1 finding – bỏ qua ${skipped} ảnh`, 'warn');
+    drawPhotos();
+  };
+  drawPhotos();
+  $('#fsCancel').addEventListener('click', () => { delete FDRAFT[dk]; done(); back(); });
+  $('#fsSave').addEventListener('click', async () => {
+    if (NGHE.pending($('#fsNote'))) { toast('Đang đổi giọng nói thành chữ, chờ một chút', 'warn'); return; }
+    const note = $('#fsNote').value.trim();
+    if (busy) { toast('Đang nén ảnh, chờ một chút', 'warn'); return; }
+    if (note.length < 5) { toast('Mô tả finding ít nhất 5 ký tự', 'warn'); $('#fsNote').focus(); return; }
+    if (l.it.photo_required && !st.photos.length) { toast('Mục này bắt buộc có ảnh hiện trường', 'warn'); return; }
+    if (!canEdit(l)) return;
+    delete FDRAFT[dk];
+    done();
+    await putFinding(l, n, note, st.photos);
+    redrawLine(l);
+    toast('Đã ghi finding', 'ok');
+    maybeFinish();
+  });
+  const del = $('#fsDel');
+  if (del) del.addEventListener('click', async () => {
+    done();
+    if (!(await confirmBox(old.length > 1 ? 'Xóa finding này cùng các ảnh của nó?' : 'Xóa finding này? Việc này sẽ trở về chưa chấm.', 'Xóa finding', true)) || !canEdit(l)) return;
+    const keep = old.filter((x) => x.n !== n);
+    await saveRec(l, keep.length ? Object.assign(findingsPatch(keep), { photos: (r.photos || []).filter((p) => (Number(p.fn) || 1) !== n) })
+      : { status: '', findings: [], note: '', found_at: '', photos: [] });
+    redrawLine(l);
+  });
+}
+/** Ghi finding (n = 0: thêm mới) cùng ảnh vào kết quả của việc */
+async function putFinding(l, n, note, photos) {
+  const r = recOf(l);
+  let list = r.status === 'FINDING' ? recFindings(r) : [];
+  if (!n && list.length === 1 && !String(list[0].note || '').trim() && !list[0].photos.length) list = []; // ô finding đang trống → dùng luôn
+  if (!n) { n = list.reduce((m, x) => Math.max(m, x.n), 0) + 1; list.push({ n, note, found_at: nowIso() }); } else list.find((x) => x.n === n).note = note;
+  const all = (r.status === 'FINDING' ? r.photos || [] : []).slice();
+  const mineP = photos.filter((p) => p.slot);
+  const next = all.filter((p) => (Number(p.fn) || 1) !== n).concat(mineP);
+  // replace: ghi đè tệp trùng tên trên Drive (của ảnh đã xóa trước đó cùng số thứ tự)
+  photos.filter((p) => !p.slot).forEach((p) => next.push({ slot: nextPhotoSlot(all.concat(next)), fn: n, data: p.data, mime: p.mime, info: p.info, replace: true }));
+  await saveRec(l, Object.assign({ status: 'FINDING', photos: next }, findingsPatch(list)));
+}
+
+/* ---------- khắc phục finding ---------- */
 /** Phần khắc phục của 1 finding: hiện sau khi finding đã có mô tả (đã báo cáo). Nội dung khắc phục không bắt buộc. */
 const FIXPEND = {};   // ảnh khắc phục đã chọn, chưa gửi: fixKey → [{ data, mime, info }]
 const FIX_PHOTO_MAX = 10;
@@ -245,208 +632,6 @@ async function setFix(fixKey, status, note, btn, removeIds) {
   }
 }
 
-/** Gắn sự kiện cho phần FINDING (dùng chung cho cả bảng và khi vẽ lại 1 dòng) */
-function bindFindingUI(root) {
-  $$('.fnote', root).forEach((ta) => {
-    let t;
-    ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => saveNote(ta.dataset.it, ta.dataset.b, ta.dataset.n, ta.value), 400); });
-    ta.addEventListener('blur', () => { clearTimeout(t); saveNote(ta.dataset.it, ta.dataset.b, ta.dataset.n, ta.value); });
-  });
-  $$('input[data-addph]', root).forEach((inp) => inp.addEventListener('change', () => addPhoto(inp)));
-  $$('[data-delph]', root).forEach((b) => b.addEventListener('click', () => delPhoto(b.dataset.delph)));
-  $$('[data-addf]', root).forEach((b) => b.addEventListener('click', () => addFinding(b.dataset.addf)));
-  $$('[data-delf]', root).forEach((b) => b.addEventListener('click', () => delFinding(b.dataset.delf)));
-}
-
-function bindChecklist(ro) {
-  const v = $('#view-deploy');
-  $('#ckBack').addEventListener('click', () => { S.dep.date = null; RENDER.deploy(); });
-  $$('.big-tabs [data-br]', v).forEach((b) => b.addEventListener('click', () => { S.dep.branch = b.dataset.br; RENDER.deploy(); }));
-  $('#ckZalo').addEventListener('click', copyZalo);
-  $('#ckPrintBtn').addEventListener('click', () => window.print());
-  const sb = $('#ckSign'); if (sb) sb.addEventListener('click', openSignSheet);
-  $$('img[data-view]', v).forEach((img) => img.addEventListener('click', () => {
-    const [it, b, slot] = img.dataset.view.split('|');
-    const r = DP.recs[it + '_' + b];
-    const p = r && (r.photos || []).find((x) => String(x.slot) === slot);
-    if (p) openViewer(p);
-  }));
-  bindFixUI(v); // khắc phục: làm được cả khi phiếu đã nộp
-  if (ro) return;
-  $$('.tb[data-st]', v).forEach((btn) => btn.addEventListener('click', () => setTick(btn.dataset.it, btn.dataset.b, btn.dataset.st)));
-  bindFindingUI(v);
-  $('#ckSubmit').addEventListener('click', submitPhieu);
-}
-
-function dayOk() {
-  if (DP.ph && DP.ph.asg.shift_date === ymd()) return true;
-  toast(`Checklist chỉ điền được trong ngày ${fmtDate(DP.ph.asg.shift_date)}`, 'warn');
-  RENDER.deploy();
-  return false;
-}
-async function saveRec(it, b, patch) {
-  const ph = DP.ph;
-  const key = it.item_id + '_' + b;
-  const now = nowIso();
-  const r = DP.recs[key] || { record_id: rid(ph.phieu_id, it.item_id, b), phieu_id: ph.phieu_id, item_id: it.item_id, item_group: it.group,
-    item_content: plain(it.content), buoi: b, status: '', note: '', photos: [], created_at: now, local_by: S.user.vaeco_id };
-  Object.assign(r, patch, { updated_at: now, sync: 'pending', error: '' });
-  DP.recs[key] = r;
-  await DB.put('records', r);
-  await touchPhieu();
-  return r;
-}
-async function touchPhieu() {
-  const ph = DP.ph;
-  const daily = DP.items.filter((i) => i.section !== 'extra');
-  const c = counters(ph.asg.branch, daily, DP.recs);
-  ph.done = c.done; ph.total = c.total;
-  if (!ph.started_at) ph.started_at = nowIso();
-  ph.updated_at = nowIso(); ph.sync = 'pending'; ph.local_by = S.user.vaeco_id;
-  await DB.put('phieus', ph);
-  const cnt = $('.ck-cnt'); if (cnt) cnt.innerHTML = c.html;
-  const sb = $('#ckSubmit'); if (sb) sb.textContent = `Nộp phiếu (${c.done}/${c.total})`;
-  refreshCounts();
-  scheduleSync();
-}
-function itemById(id) { return DP.items.find((i) => i.item_id === id); }
-function rerenderRow(itemId) {
-  const it = itemById(itemId);
-  const el = document.getElementById('row-' + itemId);
-  if (!it || !el) return RENDER.deploy();
-  el.outerHTML = rowHtml(it, DP.recs, false);
-  const row = document.getElementById('row-' + itemId);
-  $$('.tb[data-st]', row).forEach((btn) => btn.addEventListener('click', () => setTick(btn.dataset.it, btn.dataset.b, btn.dataset.st)));
-  bindFindingUI(row);
-  bindFixUI(row);
-  $$('img[data-view]', row).forEach((img) => img.addEventListener('click', () => {
-    const [i2, b2, slot] = img.dataset.view.split('|');
-    const r = DP.recs[i2 + '_' + b2];
-    const p = r && (r.photos || []).find((x) => String(x.slot) === slot);
-    if (p) openViewer(p);
-  }));
-  hydrateThumbs(row);
-  return row;
-}
-async function setTick(itemId, b, st) {
-  if (!dayOk()) return;
-  const it = itemById(itemId);
-  const cur = (DP.recs[itemId + '_' + b] || {}).status || '';
-  const next = cur === st ? '' : st;
-  const patch = { status: next };
-  const old = DP.recs[itemId + '_' + b] || {};
-  if (next === 'FINDING' && !old.found_at) patch.found_at = nowIso();
-  if (next === 'FINDING' && !(Array.isArray(old.findings) && old.findings.length)) Object.assign(patch, findingsPatch([{ n: 1, note: old.note || '', found_at: old.found_at || patch.found_at }]));
-  await saveRec(it, b, patch);
-  const row = rerenderRow(itemId);
-  if (next === 'FINDING' && row) { const ta = row.querySelector(`.fnote[data-b="${b}"]`); if (ta) ta.focus(); }
-}
-async function saveNote(itemId, b, n, text) {
-  const r = DP.recs[itemId + '_' + b];
-  if (!r) return;
-  const list = recFindings(r);
-  const f = list.find((x) => x.n === Number(n));
-  if (!f || f.note === text) return;
-  f.note = text;
-  await saveRec(itemById(itemId), b, findingsPatch(list));
-}
-async function addFinding(key) {
-  if (!dayOk()) return;
-  const [itemId, b] = key.split('|');
-  const r = DP.recs[itemId + '_' + b];
-  if (!r) return;
-  const list = recFindings(r);
-  if (list.length >= MAX_FINDINGS_PER_ITEM) { toast(`Tối đa ${MAX_FINDINGS_PER_ITEM} finding cho 1 mục`, 'warn'); return; }
-  const n = list.reduce((m, x) => Math.max(m, x.n), 0) + 1;
-  list.push({ n, note: '', found_at: nowIso() });
-  await saveRec(itemById(itemId), b, findingsPatch(list));
-  const row = rerenderRow(itemId);
-  const ta = row && row.querySelector(`.fnote[data-b="${b}"][data-n="${n}"]`);
-  if (ta) { ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); ta.focus(); }
-}
-async function delFinding(key) {
-  if (!dayOk()) return;
-  const [itemId, b, n] = key.split('|');
-  const r = DP.recs[itemId + '_' + b];
-  if (!r) return;
-  const list = recFindings(r);
-  if (list.length <= 1) return;
-  if (!(await confirmBox('Xóa finding này cùng các ảnh của nó?', 'Xóa finding', true))) return;
-  const keep = list.filter((x) => x.n !== Number(n));
-  await saveRec(itemById(itemId), b, Object.assign(findingsPatch(keep), { photos: (r.photos || []).filter((p) => (Number(p.fn) || 1) !== Number(n)) }));
-  rerenderRow(itemId);
-}
-async function addPhoto(inp) {
-  if (!dayOk()) return;
-  const [itemId, b, n] = inp.dataset.addph.split('|');
-  const fn = Number(n) || 1;
-  const files = [...(inp.files || [])];
-  inp.value = '';
-  if (!files.length) return;
-  const lbl = inp.closest('.addph');
-  if (lbl) { lbl.classList.add('busy'); lbl.firstChild.textContent = 'Đang nén…'; }
-  let added = 0, skipped = 0;
-  for (const file of files) {
-    try {
-      const r = DP.recs[itemId + '_' + b];
-      const photos = (r.photos || []).slice();
-      if (photos.filter((p) => (Number(p.fn) || 1) === fn).length >= maxFindingPhotos()) { skipped++; continue; }
-      const c = await compressPhoto(file);
-      // replace: ghi đè tệp trùng tên trên Drive (của ảnh đã xóa trước đó cùng số thứ tự)
-      photos.push({ slot: nextPhotoSlot(photos), fn, data: c.data, mime: c.mime, info: c.info, replace: true });
-      await saveRec(itemById(itemId), b, { photos });
-      added++;
-      if (files.length === 1) toast(`Đã nén ảnh ${c.info.orig_w}×${c.info.orig_h} (${c.info.orig_kb} KB) → ${c.info.kb} KB`, 'ok');
-    } catch (e) { toast('Không xử lý được ảnh: ' + e.message, 'err'); }
-  }
-  if (files.length > 1 && added) toast(`Đã thêm ${added} ảnh`, 'ok');
-  if (skipped) toast(`Tối đa ${maxFindingPhotos()} ảnh cho 1 finding – bỏ qua ${skipped} ảnh`, 'warn');
-  rerenderRow(itemId);
-}
-async function delPhoto(key) {
-  const [itemId, b, slot] = key.split('|');
-  const r = DP.recs[itemId + '_' + b];
-  if (!r) return;
-  if (!(await confirmBox('Xóa ảnh này khỏi finding?', 'Xóa ảnh', true))) return;
-  await saveRec(itemById(itemId), b, { photos: (r.photos || []).filter((p) => String(p.slot) !== slot) });
-  rerenderRow(itemId);
-}
-
-async function submitPhieu() {
-  if (!dayOk()) return;
-  const ph = DP.ph;
-  const daily = DP.items.filter((i) => i.section !== 'extra');
-  const missing = [];
-  daily.forEach((it) => sessionsOf(it).forEach((b) => { if (!(DP.recs[it.item_id + '_' + b] || {}).status) missing.push({ it, b, why: 'chưa tick' }); }));
-  Object.values(DP.recs).forEach((r) => {
-    if (r.status !== 'FINDING') return;
-    const it = itemById(r.item_id);
-    if (!it) return;
-    const list = recFindings(r);
-    const k = list.findIndex((x) => String(x.note || '').trim().length < 5);
-    const kp = it.photo_required ? list.findIndex((x) => !x.photos.length) : -1;
-    const lbl = (i) => (list.length > 1 ? ` (finding ${i + 1})` : '');
-    if (k >= 0) missing.push({ it, b: r.buoi, why: 'chưa mô tả FINDING' + lbl(k) });
-    else if (kp >= 0) missing.push({ it, b: r.buoi, why: 'thiếu ảnh' + lbl(kp) });
-  });
-  if (missing.length) {
-    const m = missing[0];
-    toast(`Còn ${missing.length} chỗ chưa xong – mục ${m.it.stt} ${m.it.group}${m.b !== 'X' ? ' (' + BUOI[m.b].toLowerCase() + ')' : ''}: ${m.why}`, 'warn');
-    const el = document.getElementById('row-' + m.it.item_id);
-    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
-    return;
-  }
-  const fins = Object.values(DP.recs).filter((r) => r.status === 'FINDING').reduce((n, r) => n + recFindings(r).length, 0);
-  const ok = await confirmBox(`Nộp phiếu ${BR[ph.asg.branch]} ngày ${fmtDate(ph.asg.shift_date)}${fins ? ` với ${fins} FINDING` : ' – All good'}? Sau khi nộp không sửa được (trừ khi P1/P2 mở lại).`, 'Nộp phiếu');
-  if (!ok) return;
-  ph.status = 'submitted'; ph.submitted_at = nowIso(); ph.updated_at = nowIso(); ph.sync = 'pending'; ph.local_by = S.user.vaeco_id;
-  await DB.put('phieus', ph);
-  toast(navigator.onLine ? 'Đã nộp – đang gửi lên hệ thống' : 'Đã nộp trên máy – sẽ tự gửi khi có mạng', 'ok');
-  await refreshCounts();
-  syncNow(false);
-  RENDER.deploy();
-}
-
 /** Lấy kết quả trên máy chủ (khi mở phiếu trên máy khác / P1/P2 mở lại) */
 async function refreshFromServer(ph) {
   try {
@@ -488,9 +673,7 @@ async function refreshFromServer(ph) {
 }
 
 function zaloText() {
-  const ph = DP.ph, a = ph.asg;
-  const daily = DP.items.filter((i) => i.section !== 'extra');
-  const R = DP.recs;
+  const ph = DP.ph, a = ph.asg, m = DP.model;
   const people = [{ vaeco_id: a.vaeco_id, full_name: a.full_name }, ...(a.co || [])];
   const signer = ph.sign && ph.sign.name ? ph.sign.name : `${a.full_name} (${a.vaeco_id})`;
   const SEP = '--------------------------------';
@@ -502,19 +685,14 @@ function zaloText() {
     `✍️ Người kiểm tra: ${signer}`,
     SEP,
   ];
-  const cnt = (b) => {
-    const st = daily.map((it) => (R[it.item_id + '_' + b] || {}).status || '');
-    return `${st.filter((x) => x === 'NIL').length}/${daily.length} NIL FINDING | ${st.filter((x) => x === 'FINDING').length} FINDING`;
-  };
-  if (a.branch === 'SAG') { L.push(`☀️ Buổi sáng: ${cnt('S')}`); L.push(`🌙 Buổi chiều: ${cnt('C')}`); }
-  else L.push(`✅ ${cnt('X')}`);
+  mainPhases(m).forEach((p) => { const c = countOf(linesOf(p)); L.push(`${c.done === c.total ? '✅' : '⏳'} ${p.name}: ${c.nil}/${c.total} đạt | ${c.fin} FINDING`); });
   L.push(SEP);
-  const fs = DP.items.flatMap((it) => sessionsOf(it).map((b) => ({ it, b, r: R[it.item_id + '_' + b] }))).filter((x) => x.r && x.r.status === 'FINDING');
+  const fs = m.phases.flatMap((p) => linesOf(p).map((l) => ({ p, l, r: recOf(l) }))).filter((x) => x.r.status === 'FINDING');
   if (fs.length) {
     L.push(`⚠️ CHI TIẾT FINDING (${fs.reduce((n, x) => n + recFindings(x.r).length, 0)}):`);
-    fs.forEach((x) => {
-      const head = `- Mục ${x.it.stt}${x.b !== 'X' ? ' (' + (x.b === 'S' ? 'Sáng' : 'Chiều') + ')' : ''} – ${x.it.group}`;
-      const list = recFindings(x.r);
+    fs.forEach(({ p, l, r }) => {
+      const head = `- Mục ${l.it.stt} (${p.name}) – ${l.it.group}${m.legacy ? '' : ` – ${l.text}`}`;
+      const list = recFindings(r);
       const line = (f) => `${String(f.note || '').trim() || '(chưa mô tả)'}${f.photos.length ? ` [Có ${f.photos.length} ảnh]` : ''}`;
       if (list.length <= 1) L.push(`${head}: ${line(list[0] || { note: '', photos: [] })}`);
       else { L.push(`${head}: ${list.length} finding`); list.forEach((f, i) => L.push(`   ${i + 1}) ${line(f)}`)); }
@@ -535,33 +713,34 @@ function signHtml(ph) {
   </div>`;
 }
 
-function openSignSheet() {
-  const ph = DP.ph, a = ph.asg;
-  const cur = ph.sign || {};
+/** submit = true: ký xác nhận rồi nộp luôn (tự hiện khi chấm xong cả phiếu); false: ký lại sau khi đã nộp */
+function openSignSheet(submit) {
+  const ph = DP.ph, a = ph.asg, cur = ph.sign || {}, c = progress();
+  const fins = DP.model.phases.flatMap(linesOf).filter((l) => recOf(l).status === 'FINDING').reduce((n, l) => n + recFindings(recOf(l)).length, 0);
   openSheet({
-    title: 'Ký tên xác nhận', meta: `${BR[a.branch]} · ${fmtDate(a.shift_date)}`,
-    body: `<label class="field"><span>Họ tên & mã nhân viên VAECO</span>
+    title: submit ? 'Ký xác nhận & nộp phiếu' : 'Ký tên xác nhận', meta: `${BR[a.branch]} · ${DOW[isoDow(a.shift_date)]} ${fmtDate(a.shift_date)}${viTriLabel(a) ? ' · ' + viTriLabel(a) : ''}`,
+    body: `${submit ? `<div class="sg-sum"><div><b class="ok-text">${c.nil}</b><span>việc đạt</span></div><div><b class="${fins ? 'bad' : ''}">${fins}</b><span>finding</span></div><div><b>${c.done}/${c.total}</b><span>đã chấm</span></div></div>` : ''}
+      <label class="field"><span>Người kiểm tra xác nhận</span>
         <input class="input" id="sgName" value="${esc(cur.name || `${S.user.full_name} - ${S.user.vaeco_id}`)}" autocomplete="off"></label>
-      <div class="field"><span class="sg-row">Chữ ký tay (ngón tay hoặc chuột) <button class="link danger" id="sgClear" type="button">Xóa nét vẽ</button></span>
+      <div class="field"><span class="sg-row">Chữ ký tay <button class="link danger" id="sgClear" type="button">Xóa nét vẽ</button></span>
         <div class="sg-pad"><canvas id="sgCanvas"></canvas><div class="sg-hint" id="sgHint">Ký vào đây</div></div>
-        <small class="muted">Chữ ký áp dụng cho cả phiếu ${esc(BR[a.branch])} này và hiện ở chân phiếu khi In / PDF. Chữ ký lưu trên máy này.</small></div>
-      ${ph.sign ? '<button class="link danger" id="sgRemove" type="button">Gỡ chữ ký đã lưu</button>' : ''}`,
-    foot: '<button class="btn ghost" data-close type="button">Hủy</button><button class="btn primary" id="sgSave" type="button">Áp dụng chữ ký</button>',
+        <small class="muted">${submit ? 'Sau khi nộp không sửa được, trừ khi P1/P2 mở lại. ' : ''}Chữ ký lưu trên máy này và hiện ở chân phiếu khi In / PDF.</small></div>`,
+    foot: `<button class="btn ghost" id="sgCancel" type="button">${submit ? 'Để sau' : 'Hủy'}</button><button class="btn ${submit ? 'ok-solid' : 'primary'}" id="sgSave" type="button">${submit ? 'Ký & nộp phiếu' : 'Áp dụng chữ ký'}</button>`,
   });
-  $$('#sheetFoot [data-close]').forEach((b) => b.addEventListener('click', closeSheet, { once: true }));
+  $('#sgCancel').addEventListener('click', closeSheet, { once: true });
   const cv = $('#sgCanvas');
   const ctx = cv.getContext('2d');
   let drawn = false, drawing = false, last = null;
   const fit = () => {
     const r = cv.getBoundingClientRect();
-    if (!r.width) return;
+    if (!r.width || drawn) return;
     const dpr = window.devicePixelRatio || 1;
     cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0B3D52';
-    drawn = false; $('#sgHint').classList.remove('hidden');
   };
-  setTimeout(fit, 280); // chờ khung trượt lên xong mới đo kích thước
+  fit(); // khung chỉ trượt dọc nên đo được ngay; đo lại khi trượt xong nếu chưa ký
+  setTimeout(fit, 280);
   const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   cv.addEventListener('pointerdown', (e) => { drawing = true; last = pos(e); cv.setPointerCapture(e.pointerId); if (!drawn) { drawn = true; $('#sgHint').classList.add('hidden'); } ctx.beginPath(); ctx.arc(last.x, last.y, 1.1, 0, Math.PI * 2); ctx.fillStyle = '#0B3D52'; ctx.fill(); });
   cv.addEventListener('pointermove', (e) => {
@@ -574,16 +753,25 @@ function openSignSheet() {
   const stop = () => { drawing = false; };
   cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
   $('#sgClear').addEventListener('click', () => { ctx.clearRect(0, 0, cv.width, cv.height); drawn = false; $('#sgHint').classList.remove('hidden'); });
-  const rm = $('#sgRemove');
-  if (rm) rm.addEventListener('click', async () => { delete ph.sign; await DB.put('phieus', ph); closeSheet(); toast('Đã gỡ chữ ký', 'ok'); RENDER.deploy(); });
   $('#sgSave').addEventListener('click', async () => {
     const name = $('#sgName').value.trim();
-    if (!name && !drawn) { toast('Nhập họ tên/mã NV hoặc ký tay', 'warn'); return; }
-    ph.sign = { name, img: drawn ? trimSignature(cv) : (cur.img && name === cur.name ? cur.img : ''), at: nowIso(), by: S.user.vaeco_id };
+    if (!name) { toast('Nhập họ tên và mã nhân viên', 'warn'); $('#sgName').focus(); return; }
+    if (!drawn) { toast('Ký tay vào khung trước khi xác nhận', 'warn'); return; }
+    if (submit) {
+      const miss = missingList();
+      if (ph.status === 'submitted' || DAY_LOCK() || miss.length) { closeSheet(); toast(miss.length ? `Còn ${miss.length} việc chưa xong` : 'Phiếu này không nộp được nữa', 'warn'); RENDER.deploy(); return; }
+    }
+    ph.sign = { name, img: trimSignature(cv), at: nowIso(), by: S.user.vaeco_id };
+    if (submit) {
+      ph.status = 'submitted'; ph.submitted_at = nowIso(); ph.updated_at = nowIso(); ph.sync = 'pending'; ph.local_by = S.user.vaeco_id;
+      ph.done = c.done; ph.total = c.total;
+    }
     await DB.put('phieus', ph);
     closeSheet();
-    toast(`Đã áp dụng chữ ký cho phiếu ${BR[ph.asg.branch]}`, 'ok');
+    toast(!submit ? 'Đã áp dụng chữ ký' : navigator.onLine ? 'Đã ký và nộp – đang gửi lên hệ thống' : 'Đã ký và nộp trên máy – sẽ tự gửi khi có mạng', 'ok');
+    if (submit) { await refreshCounts(); syncNow(false); }
     RENDER.deploy();
+    window.scrollTo({ top: 0 });
   });
 }
 /** Cắt khoảng trắng quanh chữ ký cho gọn ảnh */
@@ -615,11 +803,11 @@ function openChecklistTemplate() {
   if (!S.user || !S.master) return;
   TPL.team = TPL.team || S.user.team;
   const teams = (S.master.teams || []).filter((t) => t.sag || t.atvsld);
-  const sec = (items, extra, title) => {
-    const l = items.filter((i) => (extra ? i.section === 'extra' : i.section !== 'extra'));
+  const sec = (items, k) => {
+    const l = items.filter((i) => i.phase === k), title = k === 'P' ? 'Phát sinh / định kỳ' : PHASES[k];
     if (!l.length) return '';
-    return `<h3>${title}</h3><div class="tbl-wrap"><table class="tbl tpl-tbl"><thead><tr><th>#</th><th>Hạng mục</th><th>Nội dung kiểm tra</th></tr></thead>
-      <tbody>${l.map((i, n) => `<tr><td>${i.stt || n + 1}</td><td><b>${esc(i.group || '')}</b></td><td>${esc(i.content || '')}${i.method ? `<div class="muted small">${esc(i.method)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<h3>${title}</h3><div class="tbl-wrap"><table class="tbl tpl-tbl"><thead><tr><th>#</th><th>Hạng mục</th><th>Việc kiểm tra</th></tr></thead>
+      <tbody>${l.map((i, n) => `<tr><td>${i.stt || n + 1}</td><td><b>${esc(i.group || '')}</b>${i.method ? `<div class="muted small">${esc(plain(i.method))}</div>` : ''}</td><td><ul class="tpl-ls">${i.lines.map((x) => { const t = splitLabel(plain(x.text)); return `<li>${t.label ? `<b>${esc(t.label)}:</b> ` : ''}${esc(t.text)}</li>`; }).join('')}</ul></td></tr>`).join('')}</tbody></table></div>`;
   };
   const draw = () => {
     const items = itemsOf(TPL.branch, TPL.team);
@@ -627,7 +815,7 @@ function openChecklistTemplate() {
     $('#sheetMeta').textContent = teamName(TPL.team);
     $('#sheetBody').innerHTML = `<div class="tpl-bar"><div class="seg">${['SAG', 'ATVSLD'].map((b) => `<button class="seg-b ${TPL.branch === b ? 'on' : ''}" data-tb="${b}" type="button">${BR[b]}</button>`).join('')}</div>
       ${isP1() ? `<select class="input tpl-team" id="tplTeam">${teams.map((t) => `<option value="${esc(t.code)}" ${t.code === TPL.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}</div>
-      ${items.length ? sec(items, false, 'Hạng mục hằng ngày') + sec(items, true, 'Hạng mục phát sinh') : '<p class="muted">Chưa có hạng mục cho đội này.</p>'}`;
+      ${items.length ? PHASE_KEYS.concat('P').map((k) => sec(items, k)).join('') : '<p class="muted">Chưa có hạng mục cho đội này.</p>'}`;
     $$('#sheetBody [data-tb]').forEach((b) => b.addEventListener('click', () => { TPL.branch = b.dataset.tb; draw(); }));
     const ts = $('#tplTeam');
     if (ts) ts.addEventListener('change', () => { TPL.team = ts.value; draw(); });

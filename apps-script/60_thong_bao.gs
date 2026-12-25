@@ -74,7 +74,7 @@ function assignmentPushes_(changes) {
       msgs.push({ to: p, tag: 'asg-' + p + '-' + g.add[0].shift_date, url: './?date=' + g.add[0].shift_date,
         // v4.3.1: tiêu đề ngắn để thông báo thu gọn vẫn đọc được; câu đầy đủ là dòng đầu nội dung
         title: 'Phân công ' + brs,
-        body: 'Bạn được phân công kiểm tra ' + brs + '\n' + lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '') + '\nApp sẽ nhắc lại lúc 7:00 sáng ngày làm và 30 phút trước giờ vào ca.' });
+        body: 'Bạn được phân công kiểm tra ' + brs + '\n' + lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '') + '\nApp sẽ nhắc lại lúc 7:00 sáng, khi vào ca và 60 phút trước khi hết ca.' });
     }
     if (g.del.length) msgs.push({ to: p, tag: 'asg-del-' + p + '-' + g.del[0].shift_date, title: 'Đã hủy phân công', body: g.del.slice(0, 6).map(asgLine_).join('\n'), url: './' });
   });
@@ -144,4 +144,4 @@ function pushSchedule() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_60_thong_bao_() { return '4.6.0'; }
+function ver_60_thong_bao_() { return '4.7.0'; }

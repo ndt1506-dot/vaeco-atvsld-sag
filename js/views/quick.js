@@ -1,6 +1,6 @@
 /* CHỤP NHANH FINDING – ai cũng dùng được:
  *  nút camera nổi → chụp ảnh → chọn loại finding (bắt buộc) → lưu.
- *  Có phiếu hôm nay của nhánh đó (chưa nộp) → ghi FINDING vào checklist; không có → "finding báo nhanh" gửi P2 của đội. */
+ *  Có phiếu đang điền của nhánh đó và phần ca ấy đã mở → chọn việc, ghi FINDING vào checklist; không thì "finding báo nhanh" gửi P2 của đội. */
 'use strict';
 
 const QC = { photo: null, busy: false };
@@ -29,11 +29,18 @@ async function onCamPicked(e) {
   openQuickSheet();
 }
 
-/** Phiếu của tôi hôm nay còn điền được (chưa nộp, đúng ngày) */
+/** Phiếu của tôi đang điền được (chưa nộp, còn trong khung giờ – ca đêm tính cả sau nửa đêm), kèm mô hình phần ca → nhóm → việc */
 async function quickPhieus() {
-  const t = ymd();
-  return (await myPhieus()).filter((p) => p.asg.shift_date === t && p.status !== 'submitted');
+  const ps = (await myPhieus()).filter((p) => p.status !== 'submitted' && !dayState(p.asg));
+  for (const p of ps) {
+    const R = {};
+    (await DB.byIndex('records', 'phieu', p.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
+    p.model = buildModel(p, itemsOf(p.asg.branch, p.asg.team), R);
+  }
+  return ps;
 }
+/** Các việc của nhóm này ghi được vào phiếu lúc này: [{ p: phần, l: việc }] */
+const quickLines = (ph, itemId) => (ph ? ph.model.phases.filter((p) => phaseState(p) === 'open').flatMap((p) => linesOf(p).filter((l) => l.it.item_id === itemId).map((l) => ({ p, l }))) : []);
 /** Đội mặc định khi báo nhanh: đội mình; P1 thuộc phòng không có nhánh kiểm tra → đội đầu tiên có nhánh */
 function quickDefaultTeam() {
   const own = teamInfo(S.user.team);
@@ -51,13 +58,14 @@ async function openQuickSheet() {
   const c = QC.photo;
   const ps = await quickPhieus();
   let team = ps[0] ? ps[0].asg.team : quickDefaultTeam();
-  let buoi = new Date().getHours() < 12 ? 'S' : 'C';
   const optionsFor = (tm) => quickBranches(tm).map((br) => {
     const ph = ps.find((p) => p.asg.branch === br && p.asg.team === tm);
     const items = itemsOf(br, tm);
     if (!items.length) return '';
-    return `<optgroup label="${esc(BR[br])}${ph ? ' · phiếu của bạn hôm nay' : ''}">${items.map((it) =>
-      `<option value="${esc(br)}|${esc(it.item_id)}">${it.stt ? it.stt + '. ' : ''}${esc(it.group)}${it.section === 'extra' ? ' (phát sinh)' : ''}</option>`).join('')}</optgroup>`;
+    return PHASE_KEYS.concat('P').map((k) => {
+      const g = items.filter((it) => it.phase === k);
+      return g.length ? `<optgroup label="${esc(BR[br])} · ${PHASES[k]}${ph ? ' (phiếu của bạn)' : ''}">${g.map((it) => `<option value="${esc(br)}|${esc(it.item_id)}">${it.stt ? it.stt + '. ' : ''}${esc(it.group)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
   }).join('');
   openSheet({
     title: 'Báo finding', meta: `${DOW[isoDow(ymd())]} ${fmtDate(ymd())} · ${esc(S.user.full_name)} · ảnh ${c.info.kb} KB`, wide: true,
@@ -66,8 +74,7 @@ async function openQuickSheet() {
         .map((t) => `<option value="${esc(t.code)}" ${t.code === team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
       <label class="field"><span>Loại finding <b class="req">*</b></span>
         <select class="input" id="qcType"><option value="">— Chọn loại finding —</option>${optionsFor(team)}</select></label>
-      <div class="field hidden" id="qcBuoiF"><span>Buổi</span>
-        <div class="seg" id="qcBuoi"><button type="button" data-b="S" class="${buoi === 'S' ? 'on' : ''}">Sáng</button><button type="button" data-b="C" class="${buoi === 'C' ? 'on' : ''}">Chiều</button></div></div>
+      <label class="field hidden" id="qcLineF"><span>Việc không đạt <b class="req">*</b></span><select class="input" id="qcLine"></select></label>
       <label class="field"><span>Mô tả finding</span>
         ${micWrap('<textarea class="input" id="qcNote" rows="3" maxlength="2000" placeholder="Vị trí, hiện trạng, đã xử lý gì…"></textarea>')}</label>
       <p class="small muted" id="qcHint"></p>`,
@@ -75,34 +82,36 @@ async function openQuickSheet() {
     onClose: () => { QC.photo = null; },
   });
   const typeSel = $('#qcType');
+  const pick = () => { const [br, itemId] = typeSel.value.split('|'); const ph = br && ps.find((p) => p.asg.branch === br && p.asg.team === team); return { br, itemId, ph, lines: quickLines(ph, itemId) }; };
   const hint = () => {
-    const [br] = typeSel.value.split('|');
-    const ph = br && ps.find((p) => p.asg.branch === br && p.asg.team === team);
-    $('#qcBuoiF').classList.toggle('hidden', br !== 'SAG');
+    const { br, ph, lines } = pick();
+    $('#qcLineF').classList.toggle('hidden', lines.length < 2);
+    $('#qcLine').innerHTML = (lines.length > 1 ? '<option value="">— Chọn việc —</option>' : '') + lines.map(({ p, l }) => `<option value="${esc(l.key)}">${ph.model.legacy ? esc(p.name) : esc(l.text)}</option>`).join('');
     $('#qcHint').textContent = !br ? 'Ai cũng báo được finding. Chọn loại finding để lưu.'
-      : ph ? `Ghi vào checklist ${BR[br]} hôm nay của bạn, đánh dấu FINDING cho mục này.`
-        : `Gửi finding báo nhanh tới P2 của ${teamName(team)}; hiện ở Thông tin chung và Thống kê.`;
+      : lines.length ? `Ghi vào checklist ${BR[br]} của bạn, đánh dấu không đạt cho việc này.`
+        : `Gửi finding báo nhanh tới P2 của ${teamName(team)}; hiện ở Thông tin chung và Thống kê.${ph ? ' Phần này của phiếu chưa đến giờ mở.' : ''}`;
   };
   hint();
   typeSel.addEventListener('change', () => { typeSel.classList.remove('err'); hint(); });
   const ts = $('#qcTeam');
   if (ts) ts.addEventListener('change', () => { team = ts.value; typeSel.innerHTML = '<option value="">— Chọn loại finding —</option>' + optionsFor(team); hint(); });
-  $$('#qcBuoi [data-b]').forEach((b) => b.addEventListener('click', () => { buoi = b.dataset.b; $$('#qcBuoi [data-b]').forEach((x) => x.classList.toggle('on', x === b)); }));
   $('#sheetFoot [data-qc]').addEventListener('click', closeSheet);
   $('#qcSave').addEventListener('click', async () => {
     if (!typeSel.value) { typeSel.classList.add('err'); typeSel.focus(); toast('Chọn loại finding', 'warn'); return; }
-    const [br, itemId] = typeSel.value.split('|');
+    const { br, itemId, ph, lines } = pick();
+    if (NGHE.pending($('#qcNote'))) { toast('Đang đổi giọng nói thành chữ, chờ một chút', 'warn'); return; }
     const note = $('#qcNote').value.trim();
-    const ph = ps.find((p) => p.asg.branch === br && p.asg.team === team);
     try {
-      if (ph) {
-        const it = await quickSave(ph, itemId, br === 'SAG' ? buoi : 'X', QC.photo, note);
+      if (lines.length) {
+        const key = $('#qcLine').value;
+        if (!key) { toast('Chọn việc không đạt', 'warn'); $('#qcLine').focus(); return; }
+        const it = await quickSave(ph, key, QC.photo, note);
         QC.photo = null; sheetOnClose = null; closeSheet();
         toast(`Đã ghi FINDING vào checklist: ${it.group}`, 'ok');
-        S.dep.date = ph.asg.shift_date; S.dep.branch = ph.asg.branch; S.dep.auto = false; S.dep.focus = itemId;
+        S.dep.date = ph.asg.shift_date; S.dep.branch = ph.asg.branch; S.dep.auto = false; S.dep.focus = key.split('|')[0];
         if (S.view === 'deploy') RENDER.deploy(); else go('deploy');
       } else {
-        const it = await quickSaveAdhoc(team, br, itemId, br === 'SAG' ? buoi : '', QC.photo, note);
+        const it = await quickSaveAdhoc(team, br, itemId, QC.photo, note);
         QC.photo = null; sheetOnClose = null; closeSheet();
         toast(`Đã lưu finding: ${it.group}${navigator.onLine ? ' – đang gửi' : ' – sẽ gửi khi có mạng'}`, 'ok');
         if (S.view === 'deploy' && !S.dep.date) RENDER.deploy();
@@ -111,34 +120,21 @@ async function openQuickSheet() {
   });
 }
 
-/** Ghi FINDING + ảnh vào mục của phiếu hôm nay (dùng chung saveRec của checklist) */
-async function quickSave(ph, itemId, b, photo, note) {
-  if (ph.asg.shift_date !== ymd()) throw new Error(`Checklist chỉ điền được trong ngày ${fmtDate(ph.asg.shift_date)}`);
+/** Ghi FINDING + ảnh vào một việc của phiếu đang điền (mỗi lần chụp nhanh = 1 finding mới) */
+async function quickSave(ph, key, photo, note) {
   const cur = await DB.get('phieus', ph.phieu_id);
   if (!cur || cur.status === 'submitted') throw new Error('Phiếu đã nộp – nhờ P1/P2 mở lại');
-  const items = itemsOf(cur.asg.branch, cur.asg.team);
-  const it = items.find((i) => i.item_id === itemId);
-  if (!it) throw new Error('Không tìm thấy hạng mục');
-  const R = {};
-  (await DB.byIndex('records', 'phieu', cur.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
-  Object.assign(DP, { ph: cur, items, recs: R });
-  const old = R[itemId + '_' + b] || {};
-  // mỗi lần chụp nhanh = 1 finding mới (ô riêng) trong mục đó
-  let list = old.status === 'FINDING' ? recFindings(old) : [];
-  if (list.length === 1 && !String(list[0].note || '').trim() && !list[0].photos.length) list = []; // ô finding đang trống → dùng luôn
-  if (list.length >= MAX_FINDINGS_PER_ITEM) throw new Error(`${it.group}${b !== 'X' ? ' (' + BUOI[b].toLowerCase() + ')' : ''} đã đủ ${MAX_FINDINGS_PER_ITEM} finding – xóa bớt trong checklist`);
-  const n = list.reduce((m, x) => Math.max(m, x.n), 0) + 1;
-  const now = nowIso();
-  list.push({ n, note: note || '', found_at: now });
-  const photos = (old.status === 'FINDING' ? old.photos || [] : []).slice();
-  photos.push({ slot: nextPhotoSlot(photos), fn: n, data: photo.data, mime: photo.mime, info: photo.info, replace: true });
-  const patch = Object.assign({ status: 'FINDING', photos }, findingsPatch(list));
-  await saveRec(it, b, patch);
-  return it;
+  if (dayState(cur.asg)) throw new Error('Đã hết giờ điền phiếu này');
+  await loadPhieu(cur);
+  const l = lineByKey(key);
+  if (!l) throw new Error('Không tìm thấy việc này trong checklist');
+  if (recOf(l).status === 'FINDING' && recFindings(recOf(l)).length >= MAX_FINDINGS_PER_ITEM) throw new Error(`Việc này đã đủ ${MAX_FINDINGS_PER_ITEM} finding – xóa bớt trong checklist`);
+  await putFinding(l, 0, note || '', [{ data: photo.data, mime: photo.mime, info: photo.info }]);
+  return l.it;
 }
 
 /** Finding báo nhanh (không gắn phiếu): lưu trên máy, tự gửi khi có mạng */
-async function quickSaveAdhoc(team, br, itemId, buoi, photo, note) {
+async function quickSaveAdhoc(team, br, itemId, photo, note) {
   const it = itemsOf(br, team).find((i) => i.item_id === itemId);
   if (!it) throw new Error('Không tìm thấy loại finding');
   const slug = fold(team).replace(/^doi\s*/i, 'D').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'NA';
@@ -146,7 +142,7 @@ async function quickSaveAdhoc(team, br, itemId, buoi, photo, note) {
   const now = nowIso();
   const r = {
     record_id: `FA_${ymd().replace(/-/g, '')}_${slug}_${S.user.vaeco_id}_${rnd}`, kind: 'quick', phieu_id: QUICK_PID, team, branch: br,
-    item_id: it.item_id, item_group: it.group, item_content: plain(it.content), buoi, status: 'FINDING', note,
+    item_id: it.item_id, item_group: it.group, item_content: plain(it.content), buoi: it.phase, status: 'FINDING', note,
     photos: [{ slot: 1, data: photo.data, mime: photo.mime, info: photo.info }],
     found_at: now, created_at: now, updated_at: now, sync: 'pending', error: '', local_by: S.user.vaeco_id,
   };
@@ -187,7 +183,7 @@ function openQuickFinding(f) {
     wide: true,
     body: `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
       <div class="fc-h"><span class="tag ${f.branch === 'SAG' ? 'sag' : 'atv'}">${BR[f.branch] || f.branch}</span>
-        ${f.buoi && f.buoi !== 'X' ? `<span class="pill gray">${f.buoi === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
+        ${f.buoi && f.buoi !== 'X' ? `<span class="pill gray">${esc(buoiLabel(f.buoi))}</span>` : ''}
         <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span></div>
       <p>${esc(f.note || '(không mô tả)')}</p>
       <p class="small muted">Người báo: ${esc(f.reported_name || f.reported_by)} (${esc(f.reported_by)}) · ${fmtTime(f.reported_at)}</p>

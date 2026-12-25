@@ -44,11 +44,20 @@ function daysIn_(ym) { return new Date(Date.UTC(Number(ym.slice(0, 4)), Number(y
 function monthsBetween_(from, to) { const out = []; let m = ymOf_(from); const end = ymOf_(to); while (m <= end && out.length < 60) { out.push(m); m = addMonths_(m, 1); } return out; }
 function ymLabel_(ym) { return ym.slice(5, 7) + '/' + ym.slice(0, 4); }
 function dayOf_(iso) { const d = iso ? new Date(iso) : null; return d && !isNaN(d.getTime()) ? ymd_(d) : ymd_(); }
-/** Phiếu chỉ điền trong đúng ngày được phân công. '' = được. */
-function dayRule_(shiftDate, whenIso) {
+/** Phiếu chỉ điền trong đúng ngày được phân công (v4.7: ca đêm được đến 60 phút sau giờ hết ca – fillClose_). '' = được. */
+function dayRule_(shiftDate, whenIso, workCode) {
   if (ymd_() < shiftDate) return 'Chưa đến ngày ' + fmtVn_(shiftDate) + ' – chỉ điền checklist trong đúng ngày được phân công';
-  if (dayOf_(whenIso) !== shiftDate) return 'Đã qua ngày ' + fmtVn_(shiftDate) + ' – chỉ điền checklist trong đúng ngày được phân công';
+  const w = whenIso ? new Date(whenIso) : new Date();
+  const t = isNaN(w.getTime()) ? Date.now() : w.getTime();
+  if (t < dayStart_(shiftDate) || t >= fillClose_(shiftDate, workCode)) return 'Đã qua ngày ' + fmtVn_(shiftDate) + ' – chỉ điền checklist trong đúng ngày được phân công';
   return '';
+}
+/** Mốc 0:00 (giờ VN) của một ngày, tính bằng ms. */
+function dayStart_(date) { return new Date(date + 'T00:00:00+07:00').getTime(); }
+/** Mốc khóa phiếu: hết ngày, hoặc 60 phút sau giờ hết ca nếu ca kết thúc từ nửa đêm trở đi. */
+function fillClose_(date, workCode) {
+  const s = shiftSpan_(workCode);
+  return dayStart_(date) + (s && s[1] >= 1440 ? Math.max(1440, s[1] + NIGHT_GRACE) : 1440) * 60000;
 }
 function teamSlug_(team) {
   return String(team || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
@@ -187,4 +196,4 @@ function audit_(me, action, target, detail) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_02_tien_ich_() { return '4.2.0'; }
+function ver_02_tien_ich_() { return '4.7.0'; }

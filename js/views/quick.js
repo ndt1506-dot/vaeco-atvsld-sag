@@ -69,7 +69,7 @@ async function openQuickSheet() {
       <div class="field hidden" id="qcBuoiF"><span>Buổi</span>
         <div class="seg" id="qcBuoi"><button type="button" data-b="S" class="${buoi === 'S' ? 'on' : ''}">Sáng</button><button type="button" data-b="C" class="${buoi === 'C' ? 'on' : ''}">Chiều</button></div></div>
       <label class="field"><span>Mô tả finding</span>
-        <textarea class="input" id="qcNote" rows="3" maxlength="2000" placeholder="Vị trí, hiện trạng, đã xử lý gì…"></textarea></label>
+        ${micWrap('<textarea class="input" id="qcNote" rows="3" maxlength="2000" placeholder="Vị trí, hiện trạng, đã xử lý gì…"></textarea>')}</label>
       <p class="small muted" id="qcHint"></p>`,
     foot: '<button class="btn ghost" data-qc="0" type="button">Hủy</button><button class="btn danger-solid" id="qcSave" type="button">Lưu finding</button>',
     onClose: () => { QC.photo = null; },

@@ -1321,3 +1321,14 @@ textarea, select, input { font-family: inherit; }
 .wd-back-login { margin-bottom: 14px; }
 .in-web-doi .tb-brand { flex: 1; }
 @media (max-width: 520px) { .in-web-doi .tb-logo { display: none; } .in-web-doi .tb-mark { display: block; } }
+
+/* v4.8 – nút micro: nói để điền mô tả finding */
+.mic-wrap { display: grid; }
+.mic-wrap textarea.input { grid-area: 1 / 1; padding-bottom: 50px; min-height: 104px; }
+.mic-btn { grid-area: 1 / 1; align-self: end; justify-self: end; margin: 0 6px 6px 0; z-index: 1; display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 14px 0 10px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 14px; }
+.mic-wrap.on .mic-btn { background: var(--fail); color: #fff; animation: mic-pulse 1.4s ease-out infinite; }
+.mic-hint { grid-area: 2 / 1; font-size: 13px; font-weight: 600; color: var(--brand-3); }
+.mic-hint:not(:empty) { margin-top: 6px; }
+@keyframes mic-pulse { from { box-shadow: 0 0 0 0 rgba(208, 52, 44, .45); } to { box-shadow: 0 0 0 12px rgba(208, 52, 44, 0); } }
+@media (prefers-reduced-motion: reduce) { .mic-wrap.on .mic-btn { animation: none; } }
+@media print { .mic-wrap textarea.input { padding-bottom: 0; min-height: 0; } }

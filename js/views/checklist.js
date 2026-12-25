@@ -111,6 +111,7 @@ function rowHtml(it, R, ro) {
     <div class="c-fn">${ses.filter((b) => (R[it.item_id + '_' + b] || {}).status === 'FINDING').map((b) => findingBox(it, b, R[it.item_id + '_' + b], ro)).join('')}</div>
   </div>`;
 }
+const fnoteHtml = (it, b, f, ro) => `<textarea class="input fnote" data-it="${esc(it.item_id)}" data-b="${b}" data-n="${f.n}" rows="2" maxlength="2000" placeholder="Bắt buộc mô tả chi tiết FINDING…" ${ro ? 'disabled' : ''}>${esc(f.note)}</textarea>`;
 function findingBox(it, b, r, ro) {
   const key = `${esc(it.item_id)}|${b}`;
   const list = recFindings(r);
@@ -120,7 +121,7 @@ function findingBox(it, b, r, ro) {
     ${list.map((f, i) => `<div class="fentry" data-fn="${f.n}">
       <div class="fe-h"><b>Finding ${i + 1}</b>${f.found_at ? `<span class="muted small">${fmtTime(f.found_at)}</span>` : ''}
         ${!ro && many ? `<button class="link danger small fe-del" data-delf="${key}|${f.n}" type="button">Xóa finding</button>` : ''}</div>
-      <textarea class="input fnote" data-it="${esc(it.item_id)}" data-b="${b}" data-n="${f.n}" rows="2" maxlength="2000" placeholder="Bắt buộc mô tả chi tiết FINDING…" ${ro ? 'disabled' : ''}>${esc(f.note)}</textarea>
+      ${ro ? fnoteHtml(it, b, f, ro) : micWrap(fnoteHtml(it, b, f, ro))}
       <div class="thumbs">${f.photos.map((p) => `<span class="th-wrap"><img class="thumb" ${p.data ? `src="${p.data}"` : `data-fid="${esc(p.file_id)}"`} alt="Ảnh finding ${i + 1}" data-view="${key}|${p.slot}">
         ${ro ? '' : `<button class="th-x" data-delph="${key}|${p.slot}" type="button" aria-label="Xóa ảnh">✕</button>`}</span>`).join('')}
         ${!ro && f.photos.length < maxFindingPhotos() ? `<label class="btn danger-solid small addph" title="Chụp thêm 1 ảnh cho finding ${i + 1}">📷 + Ảnh<input type="file" accept="image/*" capture="environment" data-addph="${key}|${f.n}" hidden></label>

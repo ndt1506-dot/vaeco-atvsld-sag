@@ -56,6 +56,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `core/dong_bo.js` | Mạng / đồng bộ phiếu chờ gửi |
 | `core/tai_khoan.js` | Màn Tài khoản, CSV, thẻ trạng thái phiếu |
 | `lib/photo.js`, `lib/push.js`, `lib/intro.js` | Nén/xem ảnh · đăng ký Web Push · màn giới thiệu (nạp sớm trong `<head>`) |
+| `lib/giong_noi.js` | Nút micro ở ô mô tả finding (Báo nhanh + checklist), v4.8 |
 | `views/info.js` | Thông tin chung (lịch tuần/tháng) |
 | `views/deploy.js` | Triển khai: việc của tôi + theo dõi (P1/P2) |
 | `views/checklist.js` | Màn chấm checklist, nhiều finding/ảnh mỗi mục, khắc phục, nộp, ký tên |
@@ -232,3 +233,9 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Mọi đường dẫn file trong app phải là tương đối (`js/…`, `./…`), không bắt đầu bằng `/`, để chạy được ở `/atvsld/`.
 - Thêm file/thư mục mới ở gốc repo mà app cần: thêm vào `FILES` trong `deploy/update-atvsld.sh` của web đội.
 - Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 10 phút.
+
+## Nút micro ở ô mô tả finding (web 4.8.0, 12/2026)
+- `js/lib/giong_noi.js`: `micWrap(<textarea>)` thêm nút "Nói"; dùng ở `#qcNote` (Báo nhanh) và `.fnote` (checklist). Máy chủ không đổi.
+- Luôn thử Web Speech API (vi-VN) trước, **kể cả khi offline** (không xét `navigator.onLine`): Chrome Android giao cho dịch vụ giọng nói của máy (mã nguồn Chromium `SpeechRecognitionImpl.java`), mất mạng chỉ chạy nếu máy có gói tiếng Việt ngoại tuyến.
+- Lỗi / không hỗ trợ → focus ô nhập, mở bàn phím, nhắc bấm micro trên bàn phím. Trang web không điều khiển được micro của Gboard.
+- Đổi chữ trong ô bằng code phải phát sự kiện `input` để checklist tự lưu.

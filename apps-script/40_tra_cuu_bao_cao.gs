@@ -40,7 +40,7 @@ function stats_(b, me) {
   const tos = Object.keys(byTo).map((k) => { const a = byTo[k]; const s = k.split('|');
     return { team: s[0], to: s[1], phieu: a.length, submitted: a.filter((p) => p.status === 'submitted').length, nil: sum(a, 'nil'), finding: sum(a, 'finding') }; })
     .sort((a, c) => a.team.localeCompare(c.team) || a.to.localeCompare(c.to));
-  const byItem = group(F, (f) => f.branch + '|' + f.item_id + '|' + (f.item_group || ''));
+  const byItem = group(F, (f) => f.branch + '|' + groupId_(f.item_id) + '|' + (f.item_group || ''));
   const items = Object.keys(byItem).map((k) => { const s = k.split('|'); const a = byItem[k];
     return { branch: s[0], item_id: s[1], group: s[2], findings: a.length, open: a.filter((f) => f.fix_status !== 'CLOSED').length }; })
     .sort((a, c) => c.findings - a.findings);
@@ -104,4 +104,4 @@ function monthlyReport_(ym) {
 function runMonthlyReportNow() { return monthlyReport_(ymOf_(ymd_())); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_40_tra_cuu_bao_cao_() { return '4.2.0'; }
+function ver_40_tra_cuu_bao_cao_() { return '4.7.0'; }

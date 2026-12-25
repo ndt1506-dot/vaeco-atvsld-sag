@@ -13,7 +13,8 @@ function uploadPhoto_(b, me) {
   const ym = m[1] + '-' + m[2];
   if (m[6] !== normId_(me.vaeco_id)) throw new Error(fd ? 'Chỉ người được phân công mới tải ảnh cho phiếu này' : 'Chỉ người báo finding mới tải ảnh');
   if (m[1] + '-' + m[2] + '-' + m[3] > ymd_()) throw new Error('Chưa đến ngày ' + m[3] + '/' + m[2] + ' – chỉ điền checklist trong đúng ngày được phân công');
-  if (props_().getProperty(P + 'CLOSED_' + ym)) throw new Error('Sổ tháng ' + ymLabel_(ym) + ' đã đóng');
+  // ca đêm ngày cuối tháng: sổ đóng lúc 0:15 nhưng phiếu còn điền đến sau giờ hết ca → vẫn nhận ảnh của hôm qua
+  if (props_().getProperty(P + 'CLOSED_' + ym) && !(fd && m[1] + '-' + m[2] + '-' + m[3] === addDays_(ymd_(), -1))) throw new Error('Sổ tháng ' + ymLabel_(ym) + ' đã đóng');
   const bytes = Utilities.base64Decode(String(b.data || ''));
   if (!bytes.length) throw new Error('Ảnh rỗng');
   if (bytes.length > PHOTO_MAX_BYTES) throw new Error('Ảnh quá lớn (' + Math.round(bytes.length / 1024) + ' KB)');
@@ -52,4 +53,4 @@ function getPhoto_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_34_anh_() { return '4.2.0'; }
+function ver_34_anh_() { return '4.7.0'; }

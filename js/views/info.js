@@ -195,7 +195,7 @@ function finBox(f, quick) {
   const ph = finPhotos(f), fp = parseFixPhotos(f.fix_photos_json);
   const th = (list, alt) => (list.length ? `<div class="thumbs">${list.map((x) => `<img class="thumb" data-fid="${esc(x.file_id)}" data-ph='${esc(JSON.stringify(x))}' alt="${alt}">`).join('')}</div>` : '');
   return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
-    <div class="fc-h"><b>${esc(f.item_group || f.item_id || '')}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${f.buoi === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
+    <div class="fc-h"><b>${esc(f.item_group || f.item_id || '')}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${esc(buoiLabel(f.buoi))}</span>` : ''}
       <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span><span class="muted small">${fmtTime(f.reported_at)}</span></div>
     <p>${esc(f.note || '(không mô tả)')}</p>${th(ph, 'Ảnh finding')}
     ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)}` : ''}</p>` : ''}${fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div>${th(fp, 'Ảnh khắc phục')}` : ''}
@@ -253,27 +253,22 @@ function drawPhieuSheet(pid, j) {
   if (!$('#sheet').classList.contains('open')) return;
   const a = j.assignment;
   const items = itemsOf(a.branch, a.team);
-  const sess = a.branch === 'SAG' ? ['S', 'C'] : ['X'];
   const R = {};
-  (j.records || []).forEach((r) => { R[r.item_id + '_' + (r.buoi || 'X')] = r; });
-  const F = {};
-  (j.findings || []).forEach((f) => { F[f.record_id] = f; });
-  const extraIds = uniq((j.records || []).map((r) => r.item_id)).filter((id) => !items.some((i) => i.item_id === id));
-  const allItems = items.concat(extraIds.map((id) => { const r = j.records.find((x) => x.item_id === id); return { item_id: id, stt: '', group: r.item_group, content: '', section: 'daily' }; }));
+  (j.records || []).forEach((r) => { r.buoi = r.buoi || 'X'; R[r.item_id + '_' + r.buoi] = r; });
+  // phiếu theo ca (D/G/K/P) hoặc phiếu cũ theo buổi (S/C/X) – dùng chung mô hình với màn chấm (checklist.js)
+  const model = buildModel({ asg: a, started_at: a.started_at }, items, R);
+  const known = new Set(model.phases.flatMap(linesOf).map((l) => l.id + '_' + l.b));
+  const gone = Object.keys(R).filter((k) => R[k].status && !known.has(k)).map((k) => R[k]); // việc đã bỏ khỏi danh mục
   const isMine = S.user.vaeco_id === a.vaeco_id;
   const canMgr = isP1() || (S.user.role === 'P2' && myTeams().includes(a.team));
   // v4.2.2: đóng / mở lại finding – P1, P2, P3 của đội (như canManageTeam_ máy chủ); mở lại phiếu vẫn chỉ P1/P2 (canMgr)
   const canFix = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(a.team));
-  const cell = (it, b) => {
-    const r = R[it.item_id + '_' + b];
-    const s = r ? r.status : '';
-    return `<td class="${s === 'FINDING' ? 'c-f' : s === 'NIL' ? 'c-n' : 'c-e'}">${s === 'FINDING' ? 'FINDING' : s === 'NIL' ? 'NIL' : '–'}</td>`;
-  };
+  const cell = (r) => { const st = r ? r.status : ''; return `<td class="${st === 'FINDING' ? 'c-f' : st === 'NIL' ? 'c-n' : 'c-e'}">${st === 'FINDING' ? 'Không đạt' : st === 'NIL' ? 'Đạt' : '–'}</td>`; };
   const finHtml = (j.findings || []).map((f) => {
     const can = canFix || f.reported_by === S.user.vaeco_id;
     const photos = finPhotos(f);
     return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}" data-fid="${esc(f.finding_id)}">
-      <div class="fc-h"><b>${esc(f.item_group || f.item_id)}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${f.buoi === 'S' ? 'Sáng' : 'Chiều'}</span>` : ''}
+      <div class="fc-h"><b>${esc(f.item_group || f.item_id)}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${esc(buoiLabel(f.buoi))}</span>` : ''}
         <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span>
         <span class="muted small">${fmtTime(f.reported_at)}</span></div>
       <p>${esc(f.note || '(không mô tả)')}</p>
@@ -296,11 +291,13 @@ function drawPhieuSheet(pid, j) {
     ${a.co && a.co.length ? `<p class="small">Cùng kiểm tra: ${a.co.map((x) => esc(x.full_name)).join(', ')}</p>` : ''}
     ${finHtml ? `<h3>Finding</h3>${finHtml}` : ''}
     <h3>Kết quả từng mục</h3>
-    <div class="tbl-wrap"><table class="tbl res-tbl"><thead><tr><th>#</th><th>Hạng mục</th>${sess.map((b) => `<th>${b === 'S' ? 'Sáng' : b === 'C' ? 'Chiều' : 'Kết quả'}</th>`).join('')}</tr></thead>
-      <tbody>${allItems.map((it) => `<tr><td>${it.stt || ''}</td><td>${esc(it.group)}${it.section === 'extra' ? ' <span class="muted small">(phát sinh)</span>' : ''}</td>${sess.map((b) => cell(it, b)).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <div class="tbl-wrap"><table class="tbl res-tbl"><thead><tr><th>Việc kiểm tra</th><th>Kết quả</th></tr></thead>
+      ${model.phases.filter((p) => !p.extra || linesOf(p).some((l) => (recOf(l, R)).status)).map((p) => `<tbody><tr class="res-ph"><th>${esc(p.name)}</th><th>${countOf(linesOf(p), R).done}/${linesOf(p).length}</th></tr>
+        ${p.groups.map((g) => `${model.legacy ? '' : `<tr class="res-g"><td colspan="2">${g.it.stt ? g.it.stt + '. ' : ''}${esc(g.it.group)}</td></tr>`}${g.lines.map((l) => `<tr><td>${model.legacy ? `${g.it.stt ? g.it.stt + '. ' : ''}${esc(g.it.group)}` : esc(l.text)}</td>${cell(recOf(l, R))}</tr>`).join('')}`).join('')}</tbody>`).join('')}
+      ${gone.length ? `<tbody><tr class="res-ph"><th colspan="2">Mục khác</th></tr>${gone.map((r) => `<tr><td>${esc(r.item_group || r.item_id)}${buoiLabel(r.buoi) ? ' · ' + esc(buoiLabel(r.buoi)) : ''}</td>${cell(r)}</tr>`).join('')}</tbody>` : ''}</table></div>`;
   $('#sheetFoot').innerHTML = [
     isMine ? '<button class="btn primary" id="psOpen" type="button">Mở checklist</button>' : '',
-    canMgr && a.status === 'submitted' && a.shift_date === ymd() ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu cho sửa</button>' : '',
+    canMgr && a.status === 'submitted' && !dayState(a) ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu cho sửa</button>' : '',
     '<button class="btn ghost" data-close-s="1" type="button">Đóng</button>',
   ].join('');
   $('#sheetFoot').classList.remove('hidden');

@@ -77,7 +77,7 @@ function saveBatch_(b, me) {
     };
     const byMonth = {};
     (b.records || []).forEach((rec) => {
-      const err = canWrite(rec.phieu_id) || dayRule_(asg[rec.phieu_id].shift_date, rec.updated_at);
+      const err = canWrite(rec.phieu_id) || dayRule_(asg[rec.phieu_id].shift_date, rec.updated_at, asg[rec.phieu_id].work_code);
       if (err) { rejected.push({ id: rec.record_id, error: err }); return; }
       if (String(rec.record_id).indexOf(rec.phieu_id + '_') !== 0) { rejected.push({ id: rec.record_id, error: 'Mã kết quả không hợp lệ' }); return; }
       const ym = ymOf_(phieuDate_(rec.phieu_id));
@@ -138,8 +138,8 @@ function saveBatch_(b, me) {
     });
     (b.phieus || []).forEach((h) => {
       let err = canWrite(h.phieu_id);
-      if (!err && ymd_() < asg[h.phieu_id].shift_date) err = dayRule_(asg[h.phieu_id].shift_date, '');
-      if (!err && h.status === 'submitted') err = dayRule_(asg[h.phieu_id].shift_date, h.submitted_at);
+      if (!err && ymd_() < asg[h.phieu_id].shift_date) err = dayRule_(asg[h.phieu_id].shift_date, '', asg[h.phieu_id].work_code);
+      if (!err && h.status === 'submitted') err = dayRule_(asg[h.phieu_id].shift_date, h.submitted_at, asg[h.phieu_id].work_code);
       if (err) { rejected.push({ id: h.phieu_id, error: err }); return; }
       const a = asg[h.phieu_id];
       let r = pmap[h.phieu_id];
@@ -194,7 +194,8 @@ function reopenPhieu_(b, me) {
   const r = t && t.rows.find((x) => x.phieu_id === b.phieu_id);
   if (!r) throw new Error('Không tìm thấy phiếu');
   assertTeam_(me, r.team);
-  if (r.shift_date !== ymd_()) throw new Error('Chỉ mở lại phiếu trong đúng ngày ' + fmtVn_(r.shift_date));
+  const a = mrows_(ymOf_(d), 'PHAN_CONG').find((x) => x.asg_id === b.phieu_id) || {};
+  if (dayRule_(r.shift_date, '', a.work_code)) throw new Error('Chỉ mở lại phiếu trong đúng ngày ' + fmtVn_(r.shift_date));
   r.status = 'draft'; r.submitted_at = ''; r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
   save_(t);
   audit_(me, 'reopenPhieu', b.phieu_id, '');
@@ -202,4 +203,4 @@ function reopenPhieu_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_32_phieu_() { return '4.2.0'; }
+function ver_32_phieu_() { return '4.7.0'; }

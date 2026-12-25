@@ -1332,3 +1332,6 @@ textarea, select, input { font-family: inherit; }
 @keyframes mic-pulse { from { box-shadow: 0 0 0 0 rgba(208, 52, 44, .45); } to { box-shadow: 0 0 0 12px rgba(208, 52, 44, 0); } }
 @media (prefers-reduced-motion: reduce) { .mic-wrap.on .mic-btn { animation: none; } }
 @media print { .mic-wrap textarea.input { padding-bottom: 0; min-height: 0; } }
+/* v4.8.1 – micro ở ô khắc phục (trong hàng nút) + không chọn chữ khi bấm giữ nút */
+.row-btns > .mic-wrap { flex: 1 1 100%; }
+.mic-btn { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

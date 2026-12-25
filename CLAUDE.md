@@ -56,7 +56,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `core/dong_bo.js` | Mạng / đồng bộ phiếu chờ gửi |
 | `core/tai_khoan.js` | Màn Tài khoản, CSV, thẻ trạng thái phiếu |
 | `lib/photo.js`, `lib/push.js`, `lib/intro.js` | Nén/xem ảnh · đăng ký Web Push · màn giới thiệu (nạp sớm trong `<head>`) |
-| `lib/giong_noi.js` | Nút micro ở ô mô tả finding (Báo nhanh + checklist), v4.8 |
+| `lib/giong_noi.js` | Nút micro nói thay gõ ở ô mô tả finding, ô khắc phục, ghi chú "Không áp dụng" (v4.8, v4.8.1) |
 | `views/info.js` | Thông tin chung (lịch tuần/tháng) |
 | `views/deploy.js` | Triển khai: việc của tôi + theo dõi (P1/P2) |
 | `views/checklist.js` | Màn chấm checklist, nhiều finding/ảnh mỗi mục, khắc phục, nộp, ký tên |
@@ -239,3 +239,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Luôn thử Web Speech API (vi-VN) trước, **kể cả khi offline** (không xét `navigator.onLine`): Chrome Android giao cho dịch vụ giọng nói của máy (mã nguồn Chromium `SpeechRecognitionImpl.java`), mất mạng chỉ chạy nếu máy có gói tiếng Việt ngoại tuyến.
 - Lỗi / không hỗ trợ → focus ô nhập, mở bàn phím, nhắc bấm micro trên bàn phím. Trang web không điều khiển được micro của Gboard.
 - Đổi chữ trong ô bằng code phải phát sự kiện `input` để checklist tự lưu.
+
+## Micro mở rộng (web 4.8.1, 12/2026 – ý tưởng từ app Handy, MIT, chỉ lấy ý)
+- Thêm nút Nói ở: ô khắc phục (checklist + bảng chi tiết phiếu ở Thông tin chung + Báo nhanh; ô khắc phục trong bảng đổi từ `<input>` sang `<textarea>` 2 dòng) và ghi chú "Không áp dụng" (`#naNote`).
+- Nghe liên tục tới khi bấm Dừng: mỗi lượt `continuous=false`, hết lượt mà đã nghe được chữ thì tự mở lượt mới; dừng khi một lượt im lặng, có lỗi, hoặc quá `MIC_MAX_MS` (3 phút).
+- Chèn ở con trỏ: nhớ vùng chọn khi ô mất focus (`MIC_SEL`, sự kiện `focusout`).
+- Lệnh đọc dấu `MIC_DAU` ("dấu chấm", "dấu phẩy", "dấu hỏi", "xuống dòng" – chỉ nhận cụm có chữ "dấu" để không đổi "chấm công"); từ chuyên môn `MIC_TU` (sag → SAG, atvslđ → ATVSLĐ…). Thêm từ: thêm một dòng `[micW('mẫu'), 'Chữ đúng']`.
+- ZeroTTS (zeroweight-ai) là đọc chữ thành tiếng, không dùng cho việc này. Whisper chạy trong trình duyệt (như Handy chạy trên máy) chưa làm: tải mô hình 40–250 MB mỗi máy, phải mở CSP `connect-src`.
+

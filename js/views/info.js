@@ -281,7 +281,7 @@ function drawPhieuSheet(pid, j) {
       ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)} · ${esc(userName(f.closed_by))}` : ''}</p>` : ''}
       ${(() => { const fp = parseFixPhotos(f.fix_photos_json); return fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div><div class="thumbs">${fp.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh khắc phục">`).join('')}</div>` : ''; })()}
       ${can ? `<div class="row-btns">${f.fix_status === 'CLOSED' ? '<button class="btn ghost small" data-fx="OPEN" type="button">Mở lại finding</button>'
-        : '<input class="input fx-note" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)"><button class="btn primary small" data-fx="CLOSED" type="button">Đã khắc phục</button>'}</div>` : ''}
+        : micWrap('<textarea class="input fx-note" rows="2" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)"></textarea>') + '<button class="btn primary small" data-fx="CLOSED" type="button">Đã khắc phục</button>'}</div>` : ''}
     </div>`;
   }).join('');
   $('#sheetTitle').textContent = `${BR[a.branch]} · ${a.full_name}`;
@@ -371,7 +371,7 @@ function openNA(k) {
     title: na ? 'Sửa "Không áp dụng"' : 'Đánh dấu "Không áp dụng"', meta,
     body: `<p class="muted small">Đội xác nhận ngày này không cần kiểm tra. Ô trên lịch sẽ hiện xám kèm lý do thay vì "Chưa phân".</p>
       <div class="na-opts">${NA_REASONS.map((r) => `<label class="na-opt"><input type="radio" name="naR" value="${esc(r)}" ${na && na.reason === r ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div>
-      <textarea class="input na-note" id="naNote" maxlength="200" rows="2" placeholder="Ghi chú thêm (bắt buộc khi chọn Khác)">${esc(na ? na.note || '' : '')}</textarea>
+      ${micWrap(`<textarea class="input na-note" id="naNote" maxlength="200" rows="2" placeholder="Ghi chú thêm (bắt buộc khi chọn Khác)">${esc(na ? na.note || '' : '')}</textarea>`)}
       ${rest.length ? `<label class="na-rest"><input type="checkbox" id="naRest"> <span>Áp dụng luôn cho ${rest.length} ngày trống liền sau (đến ${fmtDate(rest[rest.length - 1])})</span></label>` : ''}
       <p class="bad small" id="naErr"></p>`,
     foot: `${na ? '<button class="btn outline na-del" id="naDel" type="button">Bỏ đánh dấu</button>' : ''}<button class="btn ghost" data-close-s="1" type="button">Hủy</button><button class="btn primary" id="naSave" type="button">Lưu</button>`,

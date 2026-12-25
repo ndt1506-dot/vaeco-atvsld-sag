@@ -84,7 +84,7 @@ function micText(before, said, after, max) {
 
 /** Kết thúc phiên nói. cancel = bỏ luôn, không chờ kết quả cuối (chữ đã hiện vẫn giữ). */
 function micEnd(cancel) {
-  if (cancel && typeof NGHE !== 'undefined') NGHE.cancel(); // đang ghi âm cho Whisper (nghe_offline.js) → hủy
+  if (cancel && typeof NGHE !== 'undefined') NGHE.cancel(); // đang ghi âm cho bộ nghe trên máy (nghe_offline.js) → hủy
   const { rec, wrap } = MIC;
   if (!rec) return;
   clearTimeout(MIC.timer);
@@ -124,7 +124,7 @@ function micListen(ta, wrap, first) {
   const fail = (err) => {
     const { before, after } = MIC;
     micEnd(true);
-    // nhận dạng của trình duyệt không chạy (mất mạng, bị chặn ở app iPhone…) mà đã tải Whisper → nghe trên máy
+    // nhận dạng của trình duyệt không chạy (mất mạng, bị chặn ở app iPhone…) mà đã tải bộ nghe → nghe trên máy
     if (/^(network|service-not-allowed|language-not-supported|timeout|start)$/.test(err) && typeof NGHE !== 'undefined' && NGHE.canFallback()) { NGHE.start(ta, wrap, before, after); return; }
     micKeyboard(ta, wrap, micWhy(err));
   };
@@ -173,7 +173,7 @@ function micStart(ta, wrap) {
   const v = ta.value;
   const sel = MIC_SEL.get(ta) || [v.length, v.length];
   const a = Math.min(sel[0], v.length), b = Math.min(Math.max(sel[1], sel[0]), v.length);
-  if (typeof NGHE !== 'undefined' && NGHE.shouldUse()) { ta.blur(); NGHE.start(ta, wrap, v.slice(0, a), v.slice(b)); return; } // Whisper trên máy
+  if (typeof NGHE !== 'undefined' && NGHE.shouldUse()) { ta.blur(); NGHE.start(ta, wrap, v.slice(0, a), v.slice(b)); return; } // bộ nghe trên máy
   if (!micApi()) { micKeyboard(ta, wrap, 'Trình duyệt này không có nhận dạng giọng nói.'); return; }
   Object.assign(MIC, { ta, wrap, before: v.slice(0, a), after: v.slice(b), cur: a, got: false, stopping: false, t0: Date.now() });
   ta.blur(); // hạ bàn phím, tránh tranh micro

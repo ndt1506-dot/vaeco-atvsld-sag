@@ -58,7 +58,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `core/tai_khoan.js` | Màn Tài khoản, CSV, thẻ trạng thái phiếu |
 | `lib/photo.js`, `lib/push.js`, `lib/intro.js` | Nén/xem ảnh · đăng ký Web Push · màn giới thiệu (nạp sớm trong `<head>`) |
 | `lib/giong_noi.js` | Nút micro nói thay gõ ở ô mô tả finding, ô khắc phục, ghi chú "Không áp dụng" (v4.8, v4.8.1) |
-| `lib/nghe_offline.js`, `lib/whisper_worker.js` | "Nói khi mất mạng": Whisper small chạy trên máy, tự tải khi vào app (v4.10) |
+| `lib/nghe_offline.js`, `lib/nghe_worker.js`, `lib/nghe_may.js`, `lib/ngu_canh.bin` | Bộ nghe tiếng Việt chạy trên máy, có mạng hay không đều dùng, tự tải khi vào app (v4.11): giao diện + ghi âm · tải, lưu, nạp mô hình · đổi tiếng thành chữ · bảng ngữ cảnh |
 | `views/info.js` | Thông tin chung (lịch tuần/tháng) |
 | `views/deploy.js` | Triển khai: việc của tôi + theo dõi (P1/P2) |
 | `views/checklist.js` | Màn chấm checklist, nhiều finding/ảnh mỗi mục, khắc phục, nộp, ký tên |
@@ -178,6 +178,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 - Nhanh: `for f in $(find js -name '*.js') sw.js; do node --check $f || echo LỖI $f; done`; máy chủ: `for f in apps-script/*.gs; do cp $f /tmp/c.js && node --check /tmp/c.js || echo LỖI $f; done`. Bộ giả lập `tests/mock6.js` (cũ) nạp 1 file `Code.gs`: từ v4.2 ghép lại bằng `cat apps-script/*.gs > /tmp/Code.gs` rồi trỏ mock vào file đó.
 - Đầy đủ: bộ giả lập trong gói bàn giao (`tests/`, **không ở repo** vì chứa dữ liệu nhân viên): `mock6.js` giả Google Sheets/Drive/Script và nạp Code.gs; `t11.js` kiểm tra luật phân cấp/ca (`node tests/t11.js` → 15 PASS); `server8.js` chạy web + API giả ở http://127.0.0.1:8095 để thử giao diện (đăng nhập bằng số mã, mật khẩu 123456). Một số test cũ (t1, t6, t9, t10) còn giả định luật v3 nên có FAIL là bình thường.
+- Bộ nghe trên máy: `node tests/nghe_may.test.js` (phổ âm thanh, bảng ngữ cảnh, tên kho và mã file khớp nhau).
 - Sau khi phát hành: mở trang thật, tải lại 1–2 lần, xem "Phiên bản …" ở góc trái dưới.
 
 ## 10. Quy tắc làm việc
@@ -257,18 +258,19 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Nghe liên tục tới khi bấm Dừng: mỗi lượt `continuous=false`, hết lượt mà đã nghe được chữ thì tự mở lượt mới; dừng khi một lượt im lặng, có lỗi, hoặc quá `MIC_MAX_MS` (3 phút).
 - Chèn ở con trỏ: nhớ vùng chọn khi ô mất focus (`MIC_SEL`, sự kiện `focusout`).
 - Lệnh đọc dấu `MIC_DAU` ("dấu chấm", "dấu phẩy", "dấu hỏi", "xuống dòng" – chỉ nhận cụm có chữ "dấu" để không đổi "chấm công"); từ chuyên môn `MIC_TU` (sag → SAG, atvslđ → ATVSLĐ…). Thêm từ: thêm một dòng `[micW('mẫu'), 'Chữ đúng']`.
-- ZeroTTS (zeroweight-ai) là đọc chữ thành tiếng, không dùng cho việc này. Whisper chạy trong trình duyệt (như Handy chạy trên máy) chưa làm: tải mô hình 40–250 MB mỗi máy, phải mở CSP `connect-src`.
+- ZeroTTS (zeroweight-ai) là đọc chữ thành tiếng, không dùng cho việc này.
 
-## Nói khi mất mạng – Whisper trên máy (web 4.10.0, 12/2026)
-- Luôn dùng một mô hình: `Xenova/whisper-small` q8 (~245 MB, huggingface.co) + bộ chạy (~15 MB, cdn.jsdelivr.net). Không có bản gọn (chủ app chọn).
-- Tự tải ngầm khi vào app lúc có mạng và khi có mạng lại (`NGHE.auto` trong nghe_offline.js, gọi từ main.js). Không tự tải nếu máy bật Tiết kiệm dữ liệu hoặc người dùng đã bấm "Xóa khỏi máy" (màn Tài khoản, `renderNgheCard`). Không phân biệt Wi-Fi / 4G. Trạng thái ở localStorage `vaeco_nghe_offline` {ready, off, always}.
-- Tải nối tiếp (`fetchAll` trong whisper_worker.js): file lớn chia khúc 8 MB (HTTP Range), lưu ở cache `giong-noi-offline-khuc`, đủ thì ghép vào `transformers-cache` đúng địa chỉ transformers.js tìm. Trình duyệt dọn mất thì lần vào sau tải lại. Mô hình không đi qua Netlify nên không tốn credit.
+## Bộ nghe tiếng Việt trên máy (web 4.11.0, 12/2026 – thay Whisper của 4.9–4.10)
+- Vì sao đổi: chủ app nói "giẻ lau bị bẩn" thì Google ra "rẻ lau bị bệnh", Whisper ra "zalo bị bệnh". Cùng 74 câu người thật nói (nhiều vùng miền), Whisper small sai 26% số chữ, mô hình mới sai 6%; dung lượng 90 MB thay vì 260 MB; mỗi câu khoảng 1 giây thay vì 15 giây (Chromium máy tính). Chưa đo trên điện thoại.
+- Các bộ thử khác (chỉ để đo, không có trong repo): 317 đoạn người thật nói có chữ hay gặp trong finding (Bud500) sai 5%; 74 câu finding tự viết, giọng máy đọc: Whisper sai 47%, mô hình mới 11%; "giẻ lau bị bẩn" qua 27 kiểu giọng máy: đúng 22.
+- Mô hình: Zipformer tiếng Việt 68 triệu tham số, int8, `doanhlt/cabin-asr-vi-zipformer-offline-r4` (Apache-2.0, tinh chỉnh từ VietASR, arxiv.org/abs/2505.21527). Kho đó của cá nhân nên có nguồn dự phòng cùng kiểu `zzasdf/viet_iter3_pseudo_label` (bản gốc VietASR, Apache-2.0): bảng `NGUON` trong nghe_worker.js, nguồn trước trả 401/403/404/410 thì sang nguồn sau. Ghim commit và SHA-256.
+- Bộ chạy: onnxruntime-web 1.31.1 bản CPU/wasm 1 luồng (MIT, cdn.jsdelivr.net). Không để mô hình hay bộ chạy ở Netlify (tốn credit).
+- Khi nào dùng (`NGHE.shouldUse`): tải xong là luôn dùng, cả khi có mạng; trừ khi người dùng tích "Có mạng thì dùng Google" ở màn Tài khoản. Chưa tải xong → nhận dạng của trình duyệt (Web Speech). Web Speech lỗi network / service-not-allowed / timeout → chuyển sang bộ nghe trên máy (`NGHE.canFallback`).
+- Tự tải ngầm khi vào app lúc có mạng và khi có mạng lại (`NGHE.auto`, gọi từ main.js). Không tự tải nếu máy bật Tiết kiệm dữ liệu hoặc người dùng đã bấm "Xóa khỏi máy". `NGHE.auto` cũng xóa kho Whisper cũ (`NGHE_CU`). Trạng thái ở localStorage `vaeco_nghe_offline` {ready: tên kho, ver: bản app lúc tải, off, google}.
+- Kho `giong-noi-offline-v2` (Cache Storage, `NGHE_CACHE` = `KHO`): tên file trong kho là mã SHA-256, riêng bảng ngữ cảnh tên cố định `ngu-canh`. File lớn tải từng khúc 8 MB vào `…-khuc`, đủ thì ghép. Đổi mô hình: sửa `NGUON`, đổi tên kho ở cả hai file, thêm tên cũ vào `NGHE_CU`.
+- Luồng: getUserMedia + ScriptProcessor ghi âm → bấm Dừng, thu thêm 0,25 giây → 16 kHz → bỏ bớt im lặng (`ngheCat`) → worker: phổ 80 dải → mô hình → giữ song song 16 câu, vừa nghe vừa tính ngữ cảnh và các chữ đọc giống nhau (`NguCanh.them`) → `NguCanh.chon` → chèn ở con trỏ bằng `micText`. Chỉ có tiếng ồn thì mô hình vẫn đoán bừa ("cảm ơn", "đây"): `coLoi` bỏ câu có điểm nghe quá thấp. Đoạn dài hơn 20 giây cắt ở chỗ lặng. Tối đa 2 phút mỗi lần. Chữ chỉ hiện sau khi bấm Dừng.
+- Ngữ cảnh (`ngu_canh.bin`, 3 MB, lớp `NguCanh`): tần suất chuỗi 2–3 chữ, học từ mC4 tiếng Việt (allenai/c4, ODC-BY 1.0), bài về an toàn lao động / bảo dưỡng và câu kiểu finding trong `tools/cau_finding.txt`. Nó chọn chữ khi đọc giống nhau: d/gi/r, s/x, ch/tr, l/n (nói ngọng), hỏi/ngã, n/ng và t/c cuối, v/d (`GIA`). Các trọng số đã dò trên giọng người thật, thay đổi nhỏ gần như không ảnh hưởng. Câu kiểu finding nặng gấp 3 mức hiện nay (`NANG`) thì lời nói thường bắt đầu sai thêm.
+- Muốn app ưu tiên thêm chữ chuyên môn: thêm vào `tools/cau_finding.txt`, chạy `python3 tools/tao_ngu_canh.py <thư mục tạm>`, chép dòng `NGU_CANH` script in ra vào nghe_worker.js, chạy `node tests/nghe_may.test.js`, tăng phiên bản app như mọi lần. Máy đã cài thấy bản app mới thì tự tải lại đúng file 3 MB này, trong lúc đó vẫn dùng bảng cũ.
+- Trả bộ nhớ: worker tắt sau 60 giây không dùng hoặc khi rời app (mở camera), lần sau nạp lại trong lúc người dùng đang nói.
 - Ô mô tả finding của bảng "Không đạt" (`#fsNote`) và Báo nhanh (`#qcNote`): bấm Lưu khi đang ghi âm / đang đổi chữ thì `NGHE.pending` giữ bảng lại, chờ chữ hiện ra.
-- Đã thử thật (Chromium máy tính, tắt hẳn mạng, giọng đọc máy): mỗi câu 3–4 giây mất khoảng 15 giây đổi chữ (1 luồng), sai vài chữ mỗi câu. Chưa đo trên điện thoại.
-- Bộ chạy: transformers.js 4.3.2 (`transformers.min.js`, Apache-2.0, gộp sẵn onnxruntime-web) + onnxruntime-web 1.31.0-dev.20260914-8d85527a0 bản CPU `ort-wasm-simd-threaded.{mjs,wasm}` (MIT, ~14 MB), tải từ cdn.jsdelivr.net, ghim phiên bản. `sw.js` (`NGHE_CDN`) lưu ở cache riêng `giong-noi-offline-v1` (không bị xóa khi đổi `VERSION`). Đổi phiên bản thư viện: sửa cả `whisper_worker.js` và `NGHE_CDN`; đổi tên cache phải đổi cả `NGHE_CACHE` trong nghe_offline.js.
-- Không để thư viện trong repo: GitHub Push Protection chặn vì `transformers.min.js` có chuỗi 32 ký tự giống khóa Mistral (báo nhầm). Muốn tự lưu thư viện thì chủ repo phải bấm cho phép trên GitHub.
-- Chạy trong Web Worker module (`whisper_worker.js`), wasm 1 luồng. CSP thẻ meta của index.html không áp cho worker (worker lấy CSP từ header của chính nó; Netlify không gửi CSP) nên không phải mở `connect-src`/`wasm-unsafe-eval`. Nếu sau này thêm CSP bằng header thì phải cho phép cdn.jsdelivr.net, huggingface.co, *.hf.co và `'wasm-unsafe-eval'` cho worker.
-- Khi nào dùng (`NGHE.shouldUse`): đã tải xong và (mất mạng | trình duyệt không có Web Speech | chọn "Luôn nghe trên máy"). Web Speech lỗi network / service-not-allowed / timeout → tự chuyển sang Whisper (`NGHE.canFallback`).
-- Luồng: getUserMedia + ScriptProcessor ghi âm → bấm Dừng → đổi về 16 kHz (OfflineAudioContext) → cắt im lặng hai đầu (`ngheCat`, im lặng hẳn thì không gửi) → Whisper (vi, chunk 30 s) → bỏ câu Whisper hay bịa (`NGHE_BIA`: "subscribe cho kênh…") và cụm lặp → chèn ở con trỏ bằng `micText`. Tối đa 2 phút mỗi lần.
-- Web đội (`/atvsld/`): kiểm tra web đội không gửi CSP/Permissions-Policy chặn worker, wasm, cdn.jsdelivr.net, huggingface.co hay micro.
-
+- CSP thẻ meta của index.html không áp cho worker (worker lấy CSP từ header của chính nó; Netlify không gửi CSP). Nếu thêm CSP bằng header thì worker cần: `script-src blob: 'wasm-unsafe-eval'`, `connect-src` cdn.jsdelivr.net, huggingface.co, *.hf.co. Web đội (`/atvsld/`): kiểm tra không gửi CSP/Permissions-Policy chặn worker, wasm, các địa chỉ trên hay micro.

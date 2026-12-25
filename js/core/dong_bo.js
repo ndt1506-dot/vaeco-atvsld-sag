@@ -111,7 +111,8 @@ async function syncNow(manual) {
   } finally {
     S.syncing = false;
     await refreshCounts();
-    if (S.view === 'deploy' || S.view === 'account') rerender();
+    if (S.view === 'deploy' && S.dep.date && $('#ckxTop')) checklistSynced();
+    else if (S.view === 'deploy' || S.view === 'account') rerender();
   }
 }
 

@@ -386,7 +386,7 @@ async function syncFromRoster() {
 /* ================= HẠNG MỤC ================= */
 function adItems() {
   const box = $('#adBody');
-  const all = (S.master.items || []).filter((i) => i.branch === AD.br);
+  const all = (S.master.items || []).map(normItem).filter((i) => i.branch === AD.br);
   const groups = {};
   all.forEach((i) => { (groups[i.team || '*'] = groups[i.team || '*'] || []).push(i); });
   const order = Object.keys(groups).sort((a, b) => (a === '*' ? -1 : b === '*' ? 1 : a.localeCompare(b)));
@@ -395,41 +395,40 @@ function adItems() {
       <div class="big-tabs">${['SAG', 'ATVSLD'].map((b) => `<button class="bt ${AD.br === b ? 'on' : ''}" data-br="${b}" type="button"><span aria-hidden="true">${b === 'SAG' ? '✈️' : '🛡️'}</span>${BR[b]}</button>`).join('')}</div>
       <div class="row-btns"><button class="btn primary" id="aiAdd" type="button">＋ Thêm hạng mục ${BR[AD.br]}</button>
         <span class="small muted">${isP1() ? 'Hạng mục "Dùng chung" áp dụng cho mọi đội; có thể thêm hạng mục riêng cho từng đội.' : 'Hạng mục dùng chung do P1 quản lý; bạn thêm được hạng mục riêng cho đội mình.'}</span></div>
-      <p class="small muted">Trong nội dung, đặt chữ trong [[ ]] để in đỏ nhấn mạnh, ví dụ: [[không để quên dụng cụ]].</p>
     </div>
     ${order.map((tm) => `<h3 class="sec-title">${tm === '*' ? 'Dùng chung' : esc(teamName(tm))}</h3>
-      <div class="it-list">${groups[tm].sort((a, b) => (a.section === b.section ? 0 : a.section === 'daily' ? -1 : 1) || a.sort - b.sort).map((i) => `<button class="it-row" data-it="${esc(i.item_id)}" type="button">
-        <span class="it-stt">${i.stt || ''}</span><span><b>${esc(i.group)}</b>${i.section === 'extra' ? ' <span class="pill gray">Phát sinh/định kỳ</span>' : ''}${i.photo_required ? ' <span class="pill warn">Bắt buộc ảnh</span>' : ''}
-        <small>${rich(String(i.content).slice(0, 180))}</small></span></button>`).join('')}</div>`).join('') || '<p class="muted">Chưa có hạng mục.</p>'}`;
+      <div class="it-list">${groups[tm].sort((a, b) => 'DGKP'.indexOf(a.phase) - 'DGKP'.indexOf(b.phase) || a.sort - b.sort).map((i) => `<button class="it-row" data-it="${esc(i.item_id)}" type="button">
+        <span class="it-stt">${i.stt || ''}</span><span><b>${esc(i.group)}</b> <span class="pill gray">${esc(PHASES[i.phase])} · ${i.lines.length} việc</span>${i.photo_required ? ' <span class="pill warn">Bắt buộc ảnh</span>' : ''}
+        <small>${esc(plain(i.lines.map((l) => l.text).join(' · ')).slice(0, 180))}</small></span></button>`).join('')}</div>`).join('') || '<p class="muted">Chưa có hạng mục.</p>'}`;
   $$('#adBody [data-br]').forEach((b) => b.addEventListener('click', () => { AD.br = b.dataset.br; adItems(); }));
   $('#aiAdd').addEventListener('click', () => itemForm(null));
   $$('#adBody [data-it]').forEach((b) => b.addEventListener('click', () => itemForm(all.find((i) => i.item_id === b.dataset.it))));
 }
 function itemForm(it) {
   const isNew = !it;
-  const v = it || { branch: AD.br, team: isP1() ? '*' : S.user.team, stt: '', group: '', content: '', method: '', duration: '', section: 'daily', photo_required: false };
+  const v = it || { branch: AD.br, team: isP1() ? '*' : S.user.team, stt: '', group: '', content: '', method: '', duration: '', section: 'daily', phase: 'D', photo_required: false };
   const can = isP1() || v.team === S.user.team;
   const dis = can ? '' : 'disabled';
   openSheet({
     title: isNew ? `Thêm hạng mục ${BR[v.branch]}` : `${v.stt ? v.stt + '. ' : ''}${v.group}`, meta: isNew ? '' : v.item_id, wide: true,
     body: `<div class="grid2">
       <label class="field"><span>Áp dụng cho</span>${isP1() ? `<select class="input" id="ifTeam" ${dis}><option value="*" ${v.team === '*' ? 'selected' : ''}>Dùng chung mọi đội</option>${(S.master.teams || []).filter((t) => (v.branch === 'SAG' ? t.sag : t.atvsld)).map((t) => `<option value="${esc(t.code)}" ${v.team === t.code ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="input ro-input">${v.team === '*' ? 'Dùng chung' : esc(teamName(v.team))}</div>`}</label>
-      <label class="field"><span>Phần</span><select class="input" id="ifSec" ${dis}><option value="daily" ${v.section !== 'extra' ? 'selected' : ''}>Hằng ngày (bắt buộc tick)</option><option value="extra" ${v.section === 'extra' ? 'selected' : ''}>Phát sinh / định kỳ (không bắt buộc)</option></select></label>
+      <label class="field"><span>Phần của ca</span><select class="input" id="ifSec" ${dis}>${Object.keys(PHASES).map((k) => `<option value="${k}" ${v.phase === k ? 'selected' : ''}>${PHASES[k]}${k === 'P' ? ' / định kỳ (không bắt buộc)' : ''}</option>`).join('')}</select></label>
       <label class="field"><span>STT</span><input class="input" id="ifStt" type="number" min="0" value="${esc(v.stt)}" ${dis}></label>
       <label class="field"><span>Nhóm hạng mục</span><input class="input" id="ifGroup" value="${esc(v.group)}" ${dis}></label>
       </div>
-      <label class="field"><span>Hạng mục kiểm tra chi tiết</span><textarea class="input" id="ifContent" rows="4" ${dis}>${esc(v.content)}</textarea></label>
+      <label class="field"><span>Các việc kiểm tra (mỗi dòng một việc)</span><textarea class="input" id="ifContent" rows="7" ${dis}>${esc(v.content)}</textarea>
+        <small class="muted">Chữ trước dấu hai chấm hiện đậm ở dòng riêng, ví dụ "An toàn: tàu đã nối đất". Thêm việc mới thì ghi xuống cuối.</small></label>
       <label class="field"><span>Phương pháp thực hiện</span><textarea class="input" id="ifMethod" rows="2" ${dis}>${esc(v.method || '')}</textarea></label>
       ${v.branch === 'ATVSLD' ? `<label class="field"><span>Thời lượng dự kiến</span><input class="input" id="ifDur" value="${esc(v.duration || '')}" ${dis} placeholder="5 phút"></label>` : ''}
       <label class="check neutral"><input type="checkbox" id="ifPhoto" ${v.photo_required ? 'checked' : ''} ${dis}> Bắt buộc ảnh khi FINDING</label>
-      ${v.branch === 'SAG' ? '<p class="small muted">SAG: mỗi hạng mục tick 2 buổi (sáng, chiều).</p>' : ''}
       ${!can ? '<p class="small muted">Hạng mục dùng chung – chỉ P1 sửa được.</p>' : ''}`,
     foot: `${!isNew && can ? '<button class="btn ghost danger" id="ifOff" type="button">Ẩn hạng mục</button>' : ''}<button class="btn ghost" data-if="0" type="button">Đóng</button>${can ? '<button class="btn primary" id="ifSave" type="button">Lưu</button>' : ''}`,
   });
   $('#sheetFoot [data-if]').addEventListener('click', closeSheet);
   const send = async (active) => {
     const item = { item_id: isNew ? '' : v.item_id, branch: v.branch, team: isP1() ? $('#ifTeam').value : S.user.team, stt: $('#ifStt').value, group: $('#ifGroup').value.trim(),
-      content: $('#ifContent').value.trim(), method: $('#ifMethod').value.trim(), duration: $('#ifDur') ? $('#ifDur').value.trim() : '', section: $('#ifSec').value,
+      content: $('#ifContent').value.trim(), method: $('#ifMethod').value.trim(), duration: $('#ifDur') ? $('#ifDur').value.trim() : '', section: $('#ifSec').value === 'P' ? 'extra' : 'daily', sessions: $('#ifSec').value,
       photo_required: $('#ifPhoto').checked, sort: $('#ifStt').value, active };
     try {
       const j = await api('saveItem', { item });

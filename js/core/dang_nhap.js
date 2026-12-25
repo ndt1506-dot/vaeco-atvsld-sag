@@ -4,8 +4,8 @@
 /* ---------- danh mục ---------- */
 const userById = (id) => (S.master.users || []).find((u) => u.vaeco_id === String(id || '').toUpperCase());
 const userName = (id) => (userById(id) || {}).full_name || id || '—';
-const itemsOf = (branch, team) => (S.master.items || []).filter((i) => i.branch === branch && (!i.team || i.team === '*' || i.team === team))
-  .sort((a, b) => (a.section === b.section ? 0 : a.section === 'daily' ? -1 : 1) || a.sort - b.sort || a.stt - b.stt);
+const itemsOf = (branch, team) => (S.master.items || []).map(normItem).filter((i) => i.branch === branch && (!i.team || i.team === '*' || i.team === team))
+  .sort((a, b) => (a.section === b.section ? 0 : a.section === 'daily' ? -1 : 1) || 'DGKP'.indexOf(a.phase) - 'DGKP'.indexOf(b.phase) || a.sort - b.sort || a.stt - b.stt);
 /** Đội người dùng được chọn xem: P1 có "Tất cả đội" */
 function teamSelect(id, value, withAll = true) {
   if (!isP1()) return `<div class="input ro-input">${esc(teamName(S.user.team))}</div><input type="hidden" id="${id}" value="${esc(S.user.team)}">`;
@@ -22,6 +22,7 @@ async function pullMaster(manual) {
   try {
     const j = await api('master', {});
     ['teams', 'zones', 'items', 'users', 'settings', 'my', 'shifts'].forEach((k) => { S.master[k] = j[k] || (k === 'settings' || k === 'shifts' ? {} : []); });
+    S.master.version = j.version || '';
     S.master.zones.sort((a, b) => Math.min(...a.days) - Math.min(...b.days));
     S.master.teams.forEach((t) => { t.to_list = TO_LIST[t.to_rule] || []; });
     S.master.users.forEach(fixRole);

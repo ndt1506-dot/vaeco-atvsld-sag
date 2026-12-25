@@ -98,8 +98,8 @@ function factsThang_(ym) {
   const g = {};
   kq.forEach((r) => {
     if (r.status !== 'NIL' && r.status !== 'FINDING') return;
-    const k = [r.shift_date, r.team, r.branch, r.item_id].join('|');
-    const o = g[k] || (g[k] = { thang: ym, ngay: String(r.shift_date).slice(0, 10), doi: r.team, nhanh: r.branch, item_id: r.item_id, nhom: r.item_group, so_lan_kiem: 0, nil: 0, finding: 0 });
+    const gid = groupId_(r.item_id), k = [r.shift_date, r.team, r.branch, gid].join('|');
+    const o = g[k] || (g[k] = { thang: ym, ngay: String(r.shift_date).slice(0, 10), doi: r.team, nhanh: r.branch, item_id: gid, nhom: r.item_group, so_lan_kiem: 0, nil: 0, finding: 0 });
     o.so_lan_kiem++; if (r.status === 'NIL') o.nil++; else o.finding++;
   });
   Object.keys(g).forEach((k) => { const o = g[k]; o.ty_le_finding = Math.round(o.finding / o.so_lan_kiem * 1000) / 1000; out.F_HANG_MUC_NGAY.push(o); });
@@ -110,7 +110,7 @@ function factsThang_(ym) {
     let fixN = 0; try { fixN = f.fix_photos_json ? JSON.parse(f.fix_photos_json).length : 0; } catch (e) { fixN = 0; }
     const anh = so_(f.photo_count) || ['photo1_id', 'photo2_id'].filter((c) => f[c]).length;
     out.F_PHAT_HIEN.push({ thang: ym, ngay: String(f.shift_date).slice(0, 10), doi: f.team, nhanh: f.branch, to: f.to, zone: f.zone, buoi: f.buoi,
-      item_id: f.item_id, nhom: f.item_group, nguon: f.source || 'Checklist', trang_thai_kp: f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở',
+      item_id: groupId_(f.item_id), nhom: f.item_group, nguon: f.source || 'Checklist', trang_thai_kp: f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở',
       bao_luc: f.reported_at, dong_luc: f.closed_at, gio_den_khi_dong: f.fix_status === 'CLOSED' ? soGio_(f.reported_at, f.closed_at) : '',
       nguoi_bao: f.reported_by, ten_nguoi_bao: f.reported_name, so_anh: anh, so_anh_kp: fixN, finding_id: f.finding_id, phieu_id: f.phieu_id });
   });
@@ -194,4 +194,4 @@ function caiKhoPhanTich() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_70_phan_tich_() { return '4.2.2'; }
+function ver_70_phan_tich_() { return '4.7.0'; }

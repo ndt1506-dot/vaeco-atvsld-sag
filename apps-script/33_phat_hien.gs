@@ -42,7 +42,7 @@ function saveQuick_(b, me) {
         }
         const duty = dutyTo_(t.to_rule, x.d);
         Object.assign(f, { shift_date: x.d, team: x.team, branch: it.branch, to: me.to || '', zone: toLabel_(t.to_rule, me.to) || dutyLabel_(t.to_rule, duty),
-          buoi: it.branch === 'SAG' ? (q.buoi === 'C' ? 'C' : 'S') : '', item_id: it.item_id, item_group: it.group,
+          buoi: PHASE_LABEL[q.buoi] || q.buoi === 'S' || q.buoi === 'C' ? q.buoi : '', item_id: it.item_id, item_group: it.group,
           item_content: String(it.content || '').replace(/\[\[|\]\]/g, '').slice(0, 500), note: String(q.note || '').slice(0, 2000) });
         photoCols_(f, q.photos, false);
         f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
@@ -135,4 +135,4 @@ function updateFinding_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_33_phat_hien_() { return '4.2.2'; }
+function ver_33_phat_hien_() { return '4.7.0'; }

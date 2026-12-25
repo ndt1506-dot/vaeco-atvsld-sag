@@ -1,10 +1,9 @@
 /* TRIỂN KHAI: việc của tôi + checklist SAG / ATVSLĐ (chạy offline) + theo dõi triển khai (P1/P2)
- * (từ v2.0.5) bảng theo mẫu CHECKLIST (cột NIL/FINDING tách riêng + cột Finding – Note), ký tên xác nhận (chữ ký tay), báo cáo Zalo theo mẫu mới */
+ * Màn chấm checklist ở views/checklist.js, danh mục và giờ mở từng phần ở core/hang_muc.js (v4.9) */
 'use strict';
 
 const DP = { phieus: [], recs: {}, mon: { date: null, team: null } };
 const rid = (pid, item, b) => `${pid}_${item}_${b}`;
-const sessionsOf = (it) => (it.branch === 'SAG' ? ['S', 'C'] : ['X']);
 const MAX_FINDINGS_PER_ITEM = 10;
 
 /* Một mục (một buổi) có thể có nhiều FINDING, mỗi finding một ô riêng: mô tả + ảnh.
@@ -36,11 +35,15 @@ function openDeployDate(date, branch) {
 }
 
 RENDER.deploy = async function () {
+  if (DP.drag) { DP.redraw = true; return; } // đang vuốt thẻ: vẽ lại sau khi thả tay
   const list = await myPhieus();
   if (S.dep.auto) {
     // Mở thẳng checklist hôm nay (chờ tải phân công lần đầu trong phiên nếu máy chưa có)
+    // (ca đêm chưa hết giờ điền thì ưu tiên phiếu hôm qua còn dở)
     const today = ymd();
-    if (list.some((p) => p.asg.shift_date === today)) { S.dep.date = today; S.dep.auto = false; }
+    const night = list.find((p) => p.asg.shift_date === addDays(today, -1) && p.status !== 'submitted' && !dayState(p.asg));
+    if (night) { S.dep.date = night.asg.shift_date; S.dep.auto = false; }
+    else if (list.some((p) => p.asg.shift_date === today)) { S.dep.date = today; S.dep.auto = false; }
     else if (S.pulledOnce || !navigator.onLine) S.dep.auto = false;
   }
   if (S.dep.date && list.some((p) => p.asg.shift_date === S.dep.date)) return renderChecklist(list.filter((p) => p.asg.shift_date === S.dep.date));
@@ -54,8 +57,9 @@ function renderMyWork(list) {
   const byDate = {};
   list.forEach((p) => { (byDate[p.asg.shift_date] = byDate[p.asg.shift_date] || []).push(p); });
   const dates = Object.keys(byDate);
-  const up = dates.filter((d) => d >= today).sort();
-  const past = dates.filter((d) => d < today).sort().reverse().slice(0, 10);
+  const live = (d) => d >= today || byDate[d].some((p) => p.status !== 'submitted' && !dayState(p.asg)); // ca đêm hôm qua còn điền được
+  const up = dates.filter(live).sort();
+  const past = dates.filter((d) => !live(d)).sort().reverse().slice(0, 10);
   const card = (d) => {
     const ps = byDate[d];
     return `<button class="work-card ${d === today ? 'today' : ''}" data-open="${d}" type="button">
@@ -84,9 +88,9 @@ function renderMyWork(list) {
   if (isMgr()) renderMonitor();
 }
 function phieuPill(p) {
-  const t = ymd();
-  if (p.status !== 'submitted' && p.asg.shift_date > t) return '<span class="pill gray">Chưa đến ngày</span>';
-  if (p.status !== 'submitted' && p.asg.shift_date < t) return `<span class="pill bad">Quá ngày${Number(p.done) ? ` · ${p.done}/${p.total}` : ''} – không nộp</span>`;
+  const st = dayState(p.asg);
+  if (p.status !== 'submitted' && st === 'future') return '<span class="pill gray">Chưa đến ngày</span>';
+  if (p.status !== 'submitted' && st === 'past') return `<span class="pill bad">Quá ngày${Number(p.done) ? ` · ${p.done}/${p.total}` : ''} – không nộp</span>`;
   if (p.status === 'submitted') return `<span class="pill ${p.asg.finding || p.finding ? 'bad' : 'ok'}">Đã nộp${p.submitted_at ? ' ' + fmtHM(p.submitted_at) : ''}</span>`;
   if (Number(p.done) > 0) return `<span class="pill warn">Đang làm ${p.done}/${p.total}</span>`;
   return '<span class="pill gray">Chưa làm</span>';
@@ -115,3 +119,11 @@ async function renderMonitor(fresh) {
     }, { slot: 'monList', box: '#monList', fresh: fresh === true });
   } catch (e) { if ($('#monList')) $('#monList').innerHTML = `<p class="muted">${e.kind === 'OFFLINE' ? 'Cần có mạng để xem tiến độ.' : esc(e.message)}</p>`; }
 }
+
+/* Đến giờ mở phần tiếp theo (hoặc hết giờ điền phiếu) thì tự vẽ lại màn chấm */
+const lockSig = () => dayState(DP.ph.asg) + '|' + DP.model.phases.map(phaseState).join();
+setInterval(() => {
+  if (S.view !== 'deploy' || !S.dep.date || !$('#ckxTop') || DP.sig === lockSig()) return;
+  if (document.activeElement && document.activeElement.matches('.fx-note')) return; // đang gõ khắc phục
+  RENDER.deploy();
+}, 20000);

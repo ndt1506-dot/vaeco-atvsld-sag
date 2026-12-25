@@ -12,36 +12,130 @@ function saveItem_(b, me) {
   if (!String(x.group || '').trim() || !String(x.content || '').trim()) throw new Error('Nhập nhóm hạng mục và nội dung kiểm tra');
   if (!r) { r = { item_id: (branch === 'SAG' ? 'SAG' : 'AT') + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase() }; t.rows.push(r); }
   Object.assign(r, { branch: branch, team: team, stt: Number(x.stt) || 0, group: String(x.group).trim(), content: String(x.content).trim(),
-    method: String(x.method || '').trim(), duration: String(x.duration || '').trim(), section: x.section === 'extra' ? 'extra' : 'daily',
-    sessions: branch === 'SAG' ? 'S,C' : '', photo_required: truthy_(x.photo_required), sort: Number(x.sort) || Number(x.stt) || 0,
+    method: String(x.method || '').trim(), duration: String(x.duration || '').trim(), section: (PHASE_LABEL[x.sessions] ? x.sessions === 'P' : x.section === 'extra') ? 'extra' : 'daily',
+    // app ≥ 4.9 gửi phần của ca; app cũ không gửi → giữ nguyên phần đang có
+    sessions: PHASE_LABEL[x.sessions] ? x.sessions : (r.sessions || ''), photo_required: truthy_(x.photo_required), sort: Number(x.sort) || Number(x.stt) || 0,
     active: x.active === undefined ? true : truthy_(x.active), updated_by: me.vaeco_id, updated_at: now_(), _dirty: true });
   save_(t);
   audit_(me, 'saveItem', r.item_id, { branch: branch, team: team, active: r.active });
   return { ok: true, item: pub_(r), items: itemsFor_(me) };
 }
 
+/** v4.7: mỗi dòng nội dung là một việc, mã "<nhóm>_<n>" (SAG02_1) → mã nhóm (SAG02) để thống kê theo nhóm. */
+function groupId_(id) { return String(id || '').replace(/_\d+$/, ''); }
+
 /* ============================ HẠNG MỤC MẪU ============================ */
-/* [[...]] = chữ nhấn mạnh (đỏ đậm) khi hiển thị */
+/* v4.7 – checklist theo ca: [mã, nhánh, phần D/G/K/P, tên nhóm, phương pháp, thời lượng, [các việc]].
+ * Phải khớp CHECKLIST trong js/core/hang_muc.js (tests/checklist_theo_ca.test.js so hai bên). */
 const SEED_ITEMS = [
-  ['SAG01', 'SAG', 1, 'Dụng cụ cá nhân (Tool Control)', '[[Kiểm tra việc chụp ảnh]] đảm bảo tính đúng, đủ của hòm dụng cụ cá nhân trước khi lên tàu; chụp ảnh gửi báo cáo lên nhóm Viber theo quy định.', 'Nhóm viber Chụp ảnh đối chiếu đầu ca, [[nhắc nhở nếu chưa chụp]]', '', 'daily'],
-  ['SAG02', 'SAG', 2, 'Hiện trạng & An toàn khu vực tàu', 'Kiểm tra nhanh quanh tàu (Walk-around) & khu vực Zone phụ trách: nối đất tàu bay, rào chắn/dây an toàn tại cửa mở không thang hoặc vị trí kích tàu.', 'Quan sát thực tế trước khi thi công, [[Report khi có finding]]', '', 'daily'],
-  ['SAG03', 'SAG', 3, 'Quản lý Hóa chất & Vật tư', 'Hóa chất sử dụng có nhãn nhận diện, đặt trên khay chống tràn; giẻ lau thấm dầu/hóa chất bỏ vào thùng chuyên dụng có nắp đậy.', 'Giám sát tại vị trí làm việc', '', 'daily'],
-  ['SAG04', 'SAG', 4, 'Kiểm soát FOD trên & quanh tàu', '[[Đảm bảo]] Thu gom sạch phoi kim loại, dây hãm (lockwire), giẻ lau, ốc vít thừa và vật dụng cá nhân ngay sau khi hoàn thành từng hạng mục trên tàu.', 'Kiểm tra sau mỗi task/hạng mục, [[Report khi có finding]]', '', 'daily'],
-  ['SAG05', 'SAG', 5, 'Thẻ cảnh báo & Khóa an toàn (Tag-out)', 'Kiểm tra đầy đủ thẻ cảnh báo "DO NOT OPERATE", băng cầu chì (CB collar/tag), lưới bảo vệ cửa tàu bay và dây chắn an toàn.', 'Rà soát buồng lái & khu vực thi công, [[Report khi có finding]]', '', 'daily'],
-  ['SAG06', 'SAG', 6, 'Cấu hình & An toàn tàu bay cuối ca', 'Đảm bảo tàu bay đã tắt nguồn điện (Power down), ngắt kết nối ắc quy (nếu yêu cầu), đóng các cửa/nắp khoang theo cấu hình bàn giao và duy trì nối đất an toàn.', 'Kiểm tra vòng quanh & trên tàu', '', 'daily'],
-  ['SAG07', 'SAG', 7, 'Kiểm soát Dụng cụ cuối ca', '[[Kiểm tra việc chụp ảnh]] đảm bảo tính đúng đủ của hòm dụng cụ cá nhân & dụng cụ mượn kho (Tool Crib) cuối ca; chụp ảnh gửi báo cáo lên nhóm Viber.', 'Nhóm viber Chụp ảnh đối chiếu cuối ca, [[nhắc nhở nếu chưa chụp]]', '', 'daily'],
-  ['SAG08', 'SAG', 8, 'Cách ly năng lượng & Hóa chất thừa', 'Kiểm tra việc xả hết áp suất khí nén/thủy lực thiết bị hỗ trợ, ngắt nguồn khí/điện thi công; thu hồi toàn bộ hóa chất, vật tư thừa về đúng vị trí.', 'Kiểm tra khu vực quanh tàu/dock', '', 'daily'],
-  ['SAG09', 'SAG', 9, '5S & Cố định thiết bị hỗ trợ', 'Kiểm tra công việc thu dọn sạch rác, [[khu vực tàu làm việc trên tàu bay.]]', 'Kiểm tra lần cuối trước khi rời vị trí, [[nhắc nhở nếu chưa chụp]]', '', 'daily'],
-  ['AT01', 'ATVSLD', 1, 'Con người & PTBVCN (Sức khỏe & Trang phục)', 'Quan sát thể trạng, tinh thần NLĐ (NLĐ không ổn tự báo cáo); kiểm tra mặc đúng đồng phục, đeo thẻ KSAN, giày bảo hộ cơ bản.', 'Kết hợp họp giao ban đầu ca & nhân viên tự báo cáo', '3 phút', 'daily'],
-  ['AT02', 'ATVSLD', 2, 'Việc nguy hiểm & Chứng chỉ an toàn', 'Rà soát việc phân công công việc đặc thù trong ngày (làm trên cao, không gian hạn chế, vận hành thiết bị...): đúng người có thẻ an toàn, sử dụng đủ PPE chuyên dụng (nhân viên được phân công có trách nhiệm báo cáo).', 'Đối chiếu bảng phân công công việc đầu ca [[→ nhân viên được phân công có trách nhiệm báo cáo. → report FINDING khi có sai lệch]]', '4 phút', 'daily'],
-  ['AT03', 'ATVSLD', 3, 'Hành vi & Thao tác an toàn', 'Quan sát thao tác làm việc tại khu vực Tổ: nhắc nhở ngay tại chỗ nếu sai tư thế, không đeo dây an toàn trên cao, chưa rào chắn khu vực nguy hiểm.', 'Đi lướt (Walk-through) khu vực Tổ phụ trách', '8 phút', 'daily'],
-  ['AT04', 'ATVSLD', 4, 'Môi trường 5S, Điện & PCCC tại Tổ', 'Kiểm tra lối đi thông thoáng, sàn không dầu mỡ trơn trượt; dây điện/ống khí không vắt ngang lối đi ẩm ướt; bình chữa cháy không bị che khuất.', 'Đi lướt (Walk-through) khu vực Tổ phụ trách', '7 phút', 'daily'],
-  ['AT05', 'ATVSLD', 5, '5S & Thu gom rác thải, tài liệu', '[[Kiểm tra việc]] thu dọn sạch rác thải, giẻ lau, form mẫu biểu tại bàn giá của Tổ; cất gọn hóa chất/vật tư thừa đúng nơi quy định.', 'Kiểm tra nhanh trước khi bàn giao ca, [[report nếu có FINDING]]', '5 phút', 'daily'],
-  ['AT06', 'ATVSLD', 6, 'Ngắt nguồn năng lượng & Chốt thiết bị', '[[Kiểm tra việc]] Tắt điện máy tính, quạt, điều hòa, thiết bị không sử dụng; kiểm tra cài chốt hãm bánh xe bàn giá, thang thuộc phạm vi Tổ quản lý.', 'Kiểm tra nhanh trước khi ra về, [[report nếu có FINDING]]', '3 phút', 'daily'],
-  ['AT07', 'ATVSLD', 7, 'Hướng dẫn an toàn đầu vào', 'Hướng dẫn trực tiếp biện pháp làm việc an toàn, chỉ dẫn khu vực nguy hiểm và cách dùng PPE cho NLĐ mới/thực tập sinh đến Tổ (Điểm c, Khoản 4, Điều 74).', 'Hướng dẫn trực tiếp tại hiện trường', 'Theo thực tế', 'extra'],
-  ['AT08', 'ATVSLD', 8, 'Bảo vệ hiện trường & Điều tra', 'Yêu cầu NLĐ ngừng việc nếu có nguy cơ trực tiếp; có mặt bảo vệ hiện trường và tham gia điều tra nguyên nhân sự cố/TNLĐ tại Tổ (Điểm c, Khoản 4 & Điểm c, Khoản 5, Điều 74).', 'Xử lý & phối hợp tại hiện trường', 'Theo thực tế', 'extra'],
-  ['AT09', 'ATVSLD', 9, 'Đóng góp Kế hoạch & Kiến nghị ATVSLĐ', 'Đóng góp ý kiến vào kế hoạch ATVSLĐ của Đội/Trung tâm; kiến nghị khắc phục các điểm mất an toàn chưa được giải quyết triệt để (Điểm c, d, đ, Khoản 4, Điều 74).', 'Tổng hợp ý kiến gửi Đội/Trung tâm', 'Theo định kỳ', 'extra'],
+  ['SAG01', 'SAG', 'D', 'Dụng cụ cá nhân (Tool Control)', 'Xem ảnh đối chiếu trên nhóm Viber, nhắc người chưa chụp', '', [
+    'Hòm dụng cụ cá nhân đúng, đủ trước khi lên tàu',
+    'Đã chụp ảnh hòm dụng cụ, gửi nhóm Viber']],
+  ['SAG02', 'SAG', 'D', 'Hiện trạng & An toàn khu vực tàu', 'Quan sát thực tế trước khi thi công', '', [
+    'Hiện trạng: đã đi một vòng quanh tàu (Walk-around) và khu vực Zone phụ trách, không có gì bất thường',
+    'An toàn: tàu đã nối đất',
+    'An toàn: cửa mở không có thang (nếu có) đã có rào chắn hoặc dây an toàn',
+    'An toàn: vị trí kích tàu (nếu có) đã có rào chắn hoặc dây an toàn']],
+  ['SAG03', 'SAG', 'G', 'Quản lý Hóa chất & Vật tư', 'Giám sát tại vị trí làm việc', '', [
+    'Hóa chất: loại đang dùng đều có nhãn nhận diện',
+    'Hóa chất: đặt trên khay chống tràn',
+    'Vật tư: giẻ lau thấm dầu hoặc thấm hóa chất đã bỏ vào thùng chuyên dụng có nắp đậy']],
+  ['SAG04', 'SAG', 'G', 'Kiểm soát FOD trên & quanh tàu', 'Kiểm tra ngay khi xong từng task/hạng mục', '', [
+    'Trên tàu: đã nhặt hết phoi kim loại, dây hãm (lockwire), ốc vít thừa',
+    'Trên tàu: không bỏ sót giẻ lau',
+    'Trên tàu: không để quên vật dụng cá nhân',
+    'Quanh tàu: không có rác, phoi kim loại, vật lạ']],
+  ['SAG05', 'SAG', 'K', 'Thẻ cảnh báo & Khóa an toàn (Tag-out)', 'Rà soát buồng lái và khu vực thi công', '', [
+    'Thẻ cảnh báo: đủ thẻ "DO NOT OPERATE"',
+    'Khóa an toàn: đủ CB collar/tag ở bảng cầu chì',
+    'Khóa an toàn: đủ lưới bảo vệ cửa tàu',
+    'Khóa an toàn: đủ dây chắn an toàn']],
+  ['SAG06', 'SAG', 'K', 'Cấu hình & An toàn tàu bay cuối ca', 'Kiểm tra vòng quanh và trên tàu. Đếm đủ dụng cụ (nhóm 7) rồi mới đóng nắp khoang', '', [
+    'Cấu hình: các cửa, nắp khoang đã đóng theo cấu hình bàn giao',
+    'An toàn: đã tắt nguồn điện tàu (Power down), hoặc đã bàn giao cho ca sau làm tiếp',
+    'An toàn: đã ngắt kết nối ắc quy (nếu có yêu cầu)',
+    'An toàn: tàu vẫn được nối đất']],
+  ['SAG07', 'SAG', 'K', 'Kiểm soát Dụng cụ cuối ca', 'Xem ảnh đối chiếu trên nhóm Viber, nhắc người chưa chụp', '', [
+    'Hòm dụng cụ cá nhân đúng, đủ',
+    'Dụng cụ mượn kho (Tool Crib, nếu có) đúng, đủ',
+    'Đã chụp ảnh dụng cụ, gửi nhóm Viber']],
+  ['SAG08', 'SAG', 'K', 'Cách ly năng lượng & Hóa chất thừa', 'Kiểm tra khu vực quanh tàu, dock', '', [
+    'Cách ly năng lượng: thiết bị hỗ trợ đã xả hết áp suất khí nén, thủy lực',
+    'Cách ly năng lượng: đã ngắt nguồn khí, nguồn điện thi công',
+    'Hóa chất thừa: đã thu hồi hết hóa chất, vật tư thừa quanh tàu, trả đúng vị trí']],
+  ['SAG09', 'SAG', 'K', '5S & Cố định thiết bị hỗ trợ', 'Kiểm tra lần cuối trước khi rời vị trí', '', [
+    '5S Sàng lọc: đã đưa hết rác, đồ không dùng ra khỏi tàu',
+    '5S Sắp xếp: panel, vật tư tháo ra để đúng giá, giá có thẻ đúng tàu',
+    '5S Sạch sẽ: khu vực làm việc trên tàu đã dọn sạch',
+    '5S Săn sóc: xem lại lần cuối, ba điểm trên vẫn đạt',
+    '5S Sẵn sàng: mọi người tự dọn chỗ mình làm, không phải nhắc',
+    'Cố định thiết bị hỗ trợ: bàn, giá, thang dock quanh tàu đã cài chốt']],
+  ['AT01', 'ATVSLD', 'D', 'Con người & PTBVCN (Sức khỏe & Trang phục)', 'Quan sát khi họp giao ban đầu ca, NLĐ tự báo cáo', '3 phút', [
+    'Con người: sức khỏe, tinh thần NLĐ ổn định (ai không ổn phải tự báo)',
+    'Trang phục: mặc đúng đồng phục',
+    'Trang phục: đeo thẻ KSAN',
+    'PTBVCN: đi giày bảo hộ']],
+  ['AT02', 'ATVSLD', 'D', 'Việc nguy hiểm & Chứng chỉ an toàn', 'Đối chiếu bảng phân công đầu ca, người được giao có trách nhiệm báo cáo', '4 phút', [
+    'Việc nguy hiểm: đã rà các việc đặc thù trong ca (trên cao, không gian hạn chế, vận hành thiết bị...)',
+    'Việc nguy hiểm: người được giao có đủ PPE chuyên dụng',
+    'Chứng chỉ an toàn: người được giao có thẻ an toàn']],
+  ['AT03', 'ATVSLD', 'G', 'Hành vi & Thao tác an toàn', 'Đi lướt khu vực Tổ (Walk-through), thấy sai thì nhắc ngay tại chỗ', '8 phút', [
+    'Hành vi: người làm trên cao (nếu có) đều đeo dây an toàn',
+    'Hành vi: khu vực nguy hiểm (nếu có) đã được rào chắn',
+    'Thao tác: NLĐ làm đúng tư thế']],
+  ['AT04', 'ATVSLD', 'G', 'Môi trường 5S, Điện & PCCC tại Tổ', 'Đi cùng một vòng với nhóm 3', '7 phút', [
+    '5S Sàng lọc: lối đi thông thoáng, không có đồ thừa',
+    '5S Sắp xếp: vật tư, dụng cụ, thang để ngăn nắp, đúng chỗ',
+    '5S Sạch sẽ: sàn không dầu mỡ, không trơn trượt',
+    '5S Săn sóc: vạch kẻ lối đi còn rõ, chỗ làm việc đủ ánh sáng',
+    '5S Sẵn sàng: mọi người tự giữ gọn chỗ mình làm, không phải nhắc',
+    'Điện: dây điện, ống khí không vắt ngang lối đi ẩm ướt',
+    'PCCC: bình chữa cháy không bị che khuất']],
+  ['AT05', 'ATVSLD', 'K', '5S & Thu gom rác thải, tài liệu', 'Kiểm tra nhanh bàn giá của Tổ trước khi bàn giao ca', '5 phút', [
+    '5S Sàng lọc: đã bỏ đồ hỏng, đồ không dùng khỏi bàn giá của Tổ',
+    '5S Sắp xếp: hóa chất, vật tư thừa của Tổ đã cất gọn, đúng nơi quy định',
+    '5S Sạch sẽ: bàn giá của Tổ đã lau sạch',
+    '5S Săn sóc: xem lại trước khi bàn giao, ba điểm trên vẫn đạt',
+    '5S Sẵn sàng: mọi người tự dọn chỗ mình làm, không phải nhắc',
+    'Rác thải: đã thu gom hết rác, giẻ lau',
+    'Tài liệu: đã thu gọn form, mẫu biểu']],
+  ['AT06', 'ATVSLD', 'K', 'Ngắt nguồn năng lượng & Chốt thiết bị', 'Kiểm tra nhanh trước khi ra về', '3 phút', [
+    'Ngắt nguồn: đã tắt máy tính, quạt, điều hòa, trừ khi ca sau đang dùng',
+    'Ngắt nguồn: đã tắt các thiết bị không sử dụng',
+    'Chốt thiết bị: bàn giá, thang của Tổ đã cài chốt hãm bánh xe']],
+  ['AT07', 'ATVSLD', 'P', 'Hướng dẫn an toàn đầu vào', 'Hướng dẫn trực tiếp tại hiện trường cho NLĐ mới, thực tập sinh (Điểm c, Khoản 4, Điều 74)', 'Khi có người mới', [
+    'Đã hướng dẫn biện pháp làm việc an toàn',
+    'Đã chỉ các khu vực nguy hiểm',
+    'Đã hướng dẫn cách dùng PPE']],
+  ['AT08', 'ATVSLD', 'P', 'Bảo vệ hiện trường & Điều tra', 'Xử lý, phối hợp tại hiện trường (Điểm c, Khoản 5, Điều 74)', 'Khi có sự cố, tai nạn', [
+    'Bảo vệ hiện trường: đã yêu cầu NLĐ ngừng việc nếu có nguy cơ trực tiếp',
+    'Bảo vệ hiện trường: đã có mặt tại hiện trường',
+    'Điều tra: đã tham gia tìm nguyên nhân sự cố, TNLĐ tại Tổ']],
+  ['AT09', 'ATVSLD', 'P', 'Đóng góp Kế hoạch & Kiến nghị ATVSLĐ', 'Tổng hợp ý kiến gửi Đội/Trung tâm (Điểm c, d, đ, Khoản 4, Điều 74)', 'Hằng tháng, quý', [
+    'Đóng góp kế hoạch: đã góp ý kế hoạch ATVSLĐ của Đội/Trung tâm',
+    'Kiến nghị: đã gửi kiến nghị khắc phục các điểm mất an toàn chưa xử lý triệt để']],
 ];
+/** Dòng HANG_MUC của một hạng mục mẫu (không gồm người sửa, giờ sửa) */
+function seedRow_(x) {
+  const stt = Number(x[0].slice(-2));
+  return { item_id: x[0], branch: x[1], team: '*', stt: stt, group: x[3], content: x[6].join('\n'), method: x[4], duration: x[5],
+    section: x[2] === 'P' ? 'extra' : 'daily', sessions: x[2], sort: stt, active: true };
+}
+/** Chạy tay một lần khi lên v4.7: ghi checklist theo ca vào 18 dòng dùng chung của HANG_MUC. Giữ nguyên hạng mục riêng của đội và ô "bắt buộc ảnh". */
+function apDungChecklistMoi() {
+  const t = cfg_('HANG_MUC');
+  let doi = 0, them = 0;
+  SEED_ITEMS.forEach((x) => {
+    let r = t.rows.find((i) => i.item_id === x[0]);
+    if (!r) { r = { photo_required: false }; t.rows.push(r); them++; } else doi++;
+    Object.assign(r, seedRow_(x), { updated_by: SYS.vaeco_id, updated_at: now_(), _dirty: true });
+  });
+  save_(t);
+  const kq = { doi: doi, them: them };
+  audit_(SYS, 'apDungChecklistMoi', '', kq);
+  Logger.log(JSON.stringify(kq));
+  return kq;
+}
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_51_hang_muc_() { return '4.2.0'; }
+function ver_51_hang_muc_() { return '4.7.0'; }

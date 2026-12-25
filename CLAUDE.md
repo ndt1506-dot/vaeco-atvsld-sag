@@ -47,6 +47,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `lib/db.js` | IndexedDB: phiếu, kết quả, ảnh chờ gửi |
 | `core/quyen.js` | `APP_VERSION`, `ROLES`, `normRole`, `canTake`, `canSetRole`, `rolesBelow`, `myTeams` – **luật quyền phía máy**, phải khớp `apps-script/10_xac_thuc_quyen.gs` |
 | `core/tien_ich.js` | `$ $$ esc fold fmtDate…`, `isP1/isMgr/isP4` |
+| `core/hang_muc.js` | Checklist mới (v4.9): phần của ca `PHASES`, danh mục `CHECKLIST`, giờ mở từng phần `phaseWindow` – phải khớp `51_hang_muc.gs`, `20_doi_ma_ca.gs` |
 | `core/ma_ca.js` | Mã ca (`shiftInfo`, `shiftText`), zone/tổ (`zoneLabel`, `toKeyOf`, `toLabel`), thứ tự người (`personCmp`, `toOrder`) |
 | `core/api.js` | Trạng thái `S`, `api()`, `cached()` |
 | `core/web_doi.js` | Chạy như app con trong web nội bộ đội (`WEB_DOI`, v4.7) |
@@ -232,3 +233,13 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Mọi đường dẫn file trong app phải là tương đối (`js/…`, `./…`), không bắt đầu bằng `/`, để chạy được ở `/atvsld/`.
 - Thêm file/thư mục mới ở gốc repo mà app cần: thêm vào `FILES` trong `deploy/update-atvsld.sh` của web đội.
 - Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 10 phút.
+
+## Checklist theo đầu / giữa / cuối ca (web 4.9.0 / máy chủ 4.7.0, 12/2026)
+- Phần của ca (`sessions` trong HANG_MUC, `buoi` trong KET_QUA/PHAT_HIEN): `D` đầu ca, `G` giữa ca, `K` cuối ca, `P` phát sinh (ATVSLĐ, không bắt buộc). `S`/`C`/`X` là phiếu cũ: app vẫn mở được, vẽ theo buổi sáng / chiều.
+- Mỗi dòng trong `content` là một việc chấm riêng: `item_id` = `<mã nhóm>_<dòng>` (`SAG02_1`), kết quả `<phieu_id>_SAG02_1_D`. Thứ tự dòng là khóa → **không chèn/xóa dòng giữa chừng** khi đã có phiếu, chỉ thêm xuống cuối. Thống kê gộp về nhóm bằng `groupId_`.
+- Giờ mở: đầu ca từ 0h ngày làm; giữa ca = vào ca + 60 phút; cuối ca = vào ca + 300 phút; tất cả mở đến hết ngày. Ca qua nửa đêm: đến 60 phút sau khi tan ca (`NIGHT_GRACE` hai bên phải giống nhau). Mã ca không có giờ: tính từ việc chấm đầu tiên. Mã có hai khoảng giờ: chỉ tính khoảng đầu.
+- App chỉ cho chạm = đạt, vuốt phải (hoặc nút cờ) = không đạt → bắt mô tả/ảnh. Chấm xong việc cuối tự mở bảng ký; phải ký mới nộp. Chữ ký chỉ lưu trên máy người ký.
+- Thông báo (`shiftReminder`, trigger 15 phút có sẵn): sắp vào ca, đã vào ca, còn khoảng 1 giờ hết ca. Ca không có giờ thì không nhắc.
+- Đổi danh mục trên sổ thật: chạy tay `apDungChecklistMoi()` (`51_hang_muc.gs`) **sau** khi đã triển khai máy chủ 4.7.0. App 4.9.0 gặp máy chủ cũ thì dùng `CHECKLIST` có sẵn trong app.
+- Phát hành: máy chủ 4.7.0 → `apDungChecklistMoi()` → gộp web, làm liền nhau.
+- Test: `node tests/checklist_theo_ca.test.js` (danh mục hai bên, giờ mở mọi mã ca, nhắc đúng một lần).

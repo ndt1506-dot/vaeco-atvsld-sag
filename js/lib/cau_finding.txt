@@ -1,0 +1,1090 @@
+# Những điều máy biết về câu finding, cho nút Nói (js/lib/nghe_chon.js đọc file này ngay trong máy, không cần chạy công cụ gì).
+# Dùng để đoán đúng chữ khi giọng nói bị nghe lệch: "rồi lâu bị bệnh, thắng đốc chưa kéo vào" → "giẻ lau bị bẩn, thang dock chưa kéo vào".
+# Đây không phải danh sách bắt buộc: chữ không có ở đây vẫn nói được, chỉ là câu giống ở đây thì được ưu tiên hơn.
+# Thêm chữ: viết thêm vào đúng mục, chữ thường, không cần xếp thứ tự. Xong chạy: node tests/nghe_may.test.js
+#   [từ nước ngoài]      cách viết đúng : các cách máy hay nghe thành, cách nhau bằng |
+#   [vật : tình trạng]   mỗi vật ghép với mọi tình trạng cùng dòng, cách nhau bằng |, cụm hay gặp viết trước
+#   [đánh số]            vật hay đi với số: "bình chữa cháy số ba"
+#   [chỗ], [mở đầu]      ghép thêm vào sau / trước
+#   [câu]                câu trọn vẹn, mỗi dòng một câu
+
+[từ nước ngoài]
+dock : đốc|đóc|đốt|đốp|đót|đông
+hangar : hăng ga|hen ga|hang ga|hàng ga|hăng gà|han ga|hãng ga|hen gà|hàng gà|hanga
+cargo : ca gô|các gô|cao gô|cát gô|cao goo|cago|kago|ca go|cao go
+panel : pa nen|ba nen|pa neo|ba neo|pha nen|panen|pa lên
+checklist : chếch lít|chếch lit|chét lít|chách lít|chếch lích
+camera : ca mê ra|ca me ra
+exit : ếch xít|ét xít|e xít
+lock wire : lốc oai|lóc oai|lốc quai|lốc hoai|lốc vai|lóc quai
+spoiler : xì poi lơ|sờ poi lơ|spoi lơ|xờ poi lơ
+flap : phờ láp|phláp|lờ láp|phơ láp
+slat : xì lát|xờ lát|sờ lát|si lát
+fan cowl : phan cao|phen cao|phan cau|phen cau|phan cào
+cowling : cao linh|cau linh|cao ling
+engine : en gin|en din|en din|ên gin|en ghin
+wheel : quiu|uyu|uy
+brake : brếch|bờ rếch|phờ rếch
+galley : ga li|ga ly|gê li|ga lê|gà ly
+lavatory : la va to ri|la va tô ri|la vơ to ri
+cabin : ca bin|ca bien|cà bin
+cockpit : cóc pít|cốc pít|cóc bít|cốc bít
+test : tét|tés|tếch|téc
+towbar : tâu ba|tô ba|tao ba|tau ba|thao ba|tâu bar
+jack : giắc|rắc|dắc|chắc|giắt
+sensor : sen xơ|xen xơ|sen sơ
+connector : con nếch tơ|co nếch tơ|còn nếch tơ|cô nếch tơ
+sealant : si lần|xi lần|si lừn|xi lừn|xi lan
+skydrol : sờ cai đờ rô|xì cai đrôn|cai đrôn|sờ cai đrôn
+tool : tun|tuồn|tua
+tool box : tun bốc|tun bóc|tua bốc
+tag : tác|tắc|tách
+card : cạc|các|cát
+job card : dóp cạc|giốp cạc|dốp cạc|giốp các
+cover : ca vơ|cờ vơ|cao vơ|cô vơ
+valve : van
+pump : bơm
+pin : pin
+sag : sác|xác|sắc|xát|sát
+fod : phót|phốt|phóc|phóp
+apu : a pê u|a phê u|ây bi du|ây pi diu
+gpu : gi pi du|gờ pê u|gi pi diu
+gse : gi ét i|gờ ét e|gi ét y
+mek : méc|mếch
+led : lét|lếch|léc
+wifi : oai phai|quai phai
+atvslđ : a tê vê ét lờ đê|a tê vê sờ lờ đê|an toàn vệ sinh lao động đê
+trolley : trô ly|trô li|chô ly|tro ly
+container : con tê nơ|công tê nơ|con ten nơ|công ten nơ
+pylon : pai lon|bai lon|pai lông
+winglet : uynh lét|quynh lét|uyn lét
+wing : uynh|uyn
+rudder : ra đơ|rơ đơ
+bypass : bai pát|bai pá|bai bát
+seal : xiu|siu
+filter : phiu tơ|phin tơ|phiu tờ
+hydraulic : hai đờ rô líc|hy đrô líc|hai đrô líc
+borescope : bo sờ cốp|bo xì cốp|bo scốp
+headset : hét sét|hét xét
+logbook : lóc búc|lốc búc|lóc bút
+techlog : tếch lóc|téc lóc|tét lốc|tếch lốc
+stand : sờ ten|xì ten|xờ ten
+ppe : pê pê e|pi pi i|pi bi i
+msds : em ét đi ét|em ét đê ét
+aog : a ô gi|a ô giê
+viber : vai bơ|vai bờ
+zalo : gia lô|da lô|za lô
+walkie talkie : quốc ki tốc ki|oắc ki tắc ki
+
+[vật : tình trạng]
+giẻ lau|giẻ|giẻ lau dầu|giẻ lau thấm dầu|giẻ lau bẩn|giẻ lau đã dùng|khăn lau|giấy lau : bị bẩn|bẩn|bị rách|dính dầu|dính dầu mỡ|dính hóa chất|thấm dầu|để bừa bãi|để bừa|để trên sàn|để trên bàn|để trên thang|để trên tàu bay|để quên trên tàu|bỏ quên trên tàu|vứt bừa bãi|vứt trên sàn|vứt dưới sàn|vứt lung tung|chưa bỏ vào thùng|chưa bỏ vào thùng rác|chưa bỏ đúng thùng|chưa thu gom|chưa thu dọn|chưa dọn|để không đúng chỗ|để không đúng nơi quy định|để lẫn với rác thường|không bỏ vào thùng chuyên dụng|rơi trên sàn|còn trên sàn|không gom lại
+sàn|sàn nhà|sàn hangar|sàn xưởng|sàn kho|nền|nền nhà|nền xưởng|mặt sàn|sàn làm việc|sàn thao tác|sàn dock|sàn thang|sàn tàu|sàn khoang hàng|bậc thang|cầu thang|lối đi|hành lang|khu vực làm việc|bãi đỗ : bị bẩn|bẩn|rất bẩn|bị dơ|bị ướt|ướt|bị trơn|trơn|trơn trượt|bị dính dầu|dính dầu|dính dầu mỡ|có dầu|có vết dầu|có vết dầu loang|có dầu mỡ|có nước|có nước đọng|đọng nước|bị đọng nước|bị bong tróc|bị bong sơn|bị nứt|bị lún|bị thủng|bị hỏng|bị vỡ gạch|nhiều bụi|đầy bụi|nhiều rác|có rác|có nhiều rác|có mảnh vụn|có vật lạ|có ốc vít|có dụng cụ rơi|chưa lau|chưa lau sạch|chưa dọn|chưa dọn sạch|chưa quét|chưa vệ sinh|không sạch|không sạch sẽ|bừa bộn|lộn xộn|không gọn gàng|bị chắn|có vật cản|có nhiều vật cản|thiếu ánh sáng|gây trơn trượt|gây nguy hiểm|có hóa chất đổ
+thang|thang dock|dock|thang dock số một|thang dock số hai|dock thân|dock đuôi|dock cánh|dock động cơ|thang nâng|thang chữ a|thang nhôm|thang di động|thang bậc|xe thang|xe dock|bục|bục đứng|giàn giáo|sàn công tác|thang máy|thang cứu sinh : chưa kéo vào|chưa được kéo vào|chưa kéo ra|chưa được kéo ra|chưa lên rào chắn|chưa dựng rào chắn|chưa dựng lan can|chưa lên lan can|chưa lên chốt|chưa kéo về|chưa kéo về vị trí|chưa kéo vào vị trí|chưa đẩy vào|chưa đẩy ra|chưa đưa về vị trí|chưa đưa vào vị trí|chưa hạ|chưa hạ xuống|chưa hạ hết|chưa thu lại|chưa thu gọn|chưa cất|chưa trả về chỗ cũ|chưa khóa|chưa khóa bánh|chưa khóa bánh xe|chưa cài chốt|chưa chèn bánh|chưa chốt|chưa cố định|chưa kiểm định|chưa kiểm tra|không khóa bánh|không khóa bánh xe|không chèn bánh|không có chèn bánh|không có lan can|không có tay vịn|không có chốt|không có chốt an toàn|không có tem kiểm định|không chắc chắn|không ổn định|không hạ được|không lên được|không nâng được|không hoạt động|để sai vị trí|để không đúng vị trí|để chắn lối đi|để bừa bãi|để sát tàu bay|để gần tàu bay|chắn lối đi|chắn cửa thoát hiểm|đỗ sai vị trí|bị hỏng|bị gãy|bị gãy chân|bị gãy bậc|bị cong|bị lung lay|bị rung|bị kẹt|bị kẹt bánh|bị rỉ sét|bị gỉ|bị tróc sơn|bị bẩn|dính dầu|bị mòn chân đế|mất chân đế cao su|thiếu lan can|thiếu chốt|bị xịt lốp|bị non hơi|bị rò dầu|bị chảy dầu|hết hạn kiểm định|quá hạn kiểm định|chạm vào tàu bay|va vào tàu bay
+xe đẩy|xe đẩy dụng cụ|xe đẩy hàng|xe nâng|xe nâng hàng|xe nâng người|xe kéo|xe kéo tàu bay|xe điện|xe đạp|xe máy|xe ô tô|xe con|xe tải|xe cứu hỏa|xe cấp điện|xe cấp khí|xe nạp dầu|xe hút chất thải|xe rác|rơ moóc|xe chở vật tư : để sai vị trí|để không đúng vị trí|để không đúng nơi quy định|để bừa bãi|để chắn lối đi|để chắn cửa|để trong hangar|đỗ sai vị trí|đỗ sai quy định|đỗ chắn lối đi|đỗ trước cửa thoát hiểm|đỗ trong khu vực cấm|đỗ gần tàu bay|chưa cất|chưa kéo vào|chưa kéo ra|chưa kéo ra ngoài|chưa đưa về vị trí|chưa trả về chỗ cũ|chưa khóa bánh|chưa kéo phanh tay|chưa chèn bánh|chưa sạc|chưa kiểm định|không khóa bánh|không kéo phanh tay|không chèn bánh|không có chèn bánh|không có người trông|không có đèn|không có biển số|không có tem kiểm định|không nổ máy được|không hoạt động|không lên điện|bị hỏng|bị hỏng phanh|bị hỏng đèn|bị kẹt bánh|bị xịt lốp|bị non hơi|bị mòn lốp|bị nứt lốp|bị rò dầu|bị chảy dầu|bị rò dầu thủy lực|bị thủng xăm|bị gãy tay cầm|bị móp|bị trầy xước|chạy quá tốc độ|chạy nhanh trong hangar|chạy sai làn đường|hết ắc quy|hết điện|hết dầu|hết hạn kiểm định|quá hạn kiểm định|rò dầu|chảy dầu|còn cắm chìa khóa|chở quá tải
+dụng cụ|tool|tool box|dụng cụ cá nhân|dụng cụ đo|dụng cụ chuyên dụng|dụng cụ dùng chung|hộp dụng cụ|hòm dụng cụ|hòm đồ|túi dụng cụ|khay dụng cụ|tủ dụng cụ|giá dụng cụ|bộ dụng cụ|tua vít|tô vít|cờ lê|cờ lê lực|cần siết lực|mỏ lết|kìm|kìm bấm|kìm cắt|búa|búa cao su|cưa|cưa sắt|dao|dao rọc giấy|kéo|dũa|đục|tuýp|đầu tuýp|khẩu|lục giác|thước|thước kẹp|thước dây|thước lá|pan me|đồng hồ đo|đồng hồ so|đồng hồ vạn năng|mũi khoan|đá mài|đá cắt|súng bắn keo|súng bắn vít|súng hơi|bút thử điện|đèn pin|gương soi|nam châm|kính lúp|nhíp|phễu|bơm mỡ|ca lê|kéo cắt|máy khoan|máy mài|máy cắt|khoan pin : để bừa bãi|để bừa|để bừa trên sàn|để trên sàn|để dưới sàn|để trên bàn|để trên thang|để trên cánh|để trên tàu bay|để trên dock|để trên càng|để trong khoang|để trong khoang hàng|để quên trên tàu|để quên trên tàu bay|để quên trong khoang|bỏ quên trên tàu|bỏ quên trên tàu bay|bỏ quên trên cánh|để lộn xộn|để lẫn lộn|để không đúng vị trí|để không đúng chỗ|để sai chỗ|để không gọn gàng|chưa cất|chưa cất gọn|chưa cất vào hộp|chưa cất vào tủ|chưa trả|chưa trả kho|chưa trả về tủ|chưa thu dọn|chưa kiểm tra|chưa kiểm đếm|chưa đếm lại|chưa kiểm định|chưa hiệu chuẩn|chưa vệ sinh|chưa lau sạch|chưa khóa|chưa ghi sổ|chưa ký mượn|không có tem|không có tem kiểm định|không có tem hiệu chuẩn|không có tên|không có nhãn|không có số hiệu|không có mã số|không có vỏ bọc|không có nắp che|không đủ|không khớp với danh sách|không đúng số lượng|không khóa|không có khóa|bị thiếu|bị mất|bị hỏng|bị gãy|bị cong|bị mẻ|bị mòn|bị cùn|bị gỉ|bị rỉ sét|bị han gỉ|bị bẩn|bị dính dầu|bị nứt|bị nứt cán|bị sứt|bị tòe đầu|bị hỏng khóa|bị lỏng|bị kẹt|thiếu một cái|thiếu hai cái|thiếu nắp|hết hạn kiểm định|hết hạn hiệu chuẩn|quá hạn kiểm định|quá hạn hiệu chuẩn|dính dầu mỡ|rơi trên sàn|rơi xuống sàn|treo trên cao không buộc dây|không buộc dây chống rơi
+dây điện|dây nguồn|dây cáp|dây cáp điện|dây cáp nguồn|cáp nguồn|ổ cắm|ổ cắm điện|ổ điện|ổ cắm kéo dài|phích cắm|công tắc|cầu dao|cầu dao điện|tủ điện|bảng điện|hộp điện|aptomat|dây nối dài|dây tiếp đất|dây nối đất|dây tiếp mát|đường điện|máng điện|ống luồn dây : bị hở|hở|bị hở mạch|bị đứt|bị rách vỏ|bị tróc vỏ|bị nứt vỏ|bị sờn|bị chập|bị cháy|bị cháy đen|bị cháy xém|bị nóng|bị lỏng|bị vỡ|bị vỡ nắp|bị bung|bị tuột|bị gãy|bị hỏng|bị mất nắp|bị ẩm|bị ướt|bị dính nước|bị quá tải|bị chuột cắn|quá tải|quá cũ|hở lõi đồng|lộ lõi đồng|để ngang lối đi|vắt ngang lối đi|kéo ngang lối đi|chắn lối đi|nằm trên sàn|để trên sàn ướt|để trên sàn|để gần nước|để gần hóa chất|không gọn gàng|không đi trong ống|không có nắp|không có nắp che|không có nắp đậy|không có vỏ bọc|không có tem|không có biển cảnh báo|không khóa|không nối đất|không có dây tiếp đất|không đúng tiêu chuẩn|chưa khóa|chưa đóng|chưa đóng nắp|chưa ngắt|chưa ngắt điện|chưa rút|chưa tắt|chưa nối|chưa nối đất|chưa cắm|chưa thu gọn|chưa cuộn lại|chưa có biển cảnh báo|đấu nối tạm|đấu nối sai|có tia lửa điện|có mùi khét|có mùi cháy|có vật để chắn phía trước|đấu tắt|câu móc tùy tiện
+đèn|đèn chiếu sáng|đèn trần|đèn hangar|đèn hành lang|đèn nhà vệ sinh|đèn cầu thang|đèn sự cố|đèn thoát hiểm|đèn báo|đèn cảnh báo|đèn exit|bóng đèn|đèn pha|đèn led|hệ thống đèn|hệ thống chiếu sáng|chuông|chuông báo cháy|đầu báo khói|còi báo động|loa|camera : không sáng|không hoạt động|không lên|không kêu|bị hỏng|bị cháy|bị cháy bóng|bị vỡ|bị nứt|bị mờ|bị nhấp nháy|nhấp nháy|bị rơi|bị lỏng|bị tuột|bị bám bụi|bị bẩn|bị che khuất|bị mất|không đủ sáng|thiếu sáng|yếu|quá tối|chưa bật|chưa tắt|chưa thay|chưa sửa|cháy|cháy hai bóng|cháy nhiều bóng|cháy một bóng
+bình chữa cháy|bình cứu hỏa|bình bột|bình khí co hai|bình bọt|tủ chữa cháy|vòi chữa cháy|vòi cứu hỏa|họng nước chữa cháy|trụ nước chữa cháy|cuộn vòi|lăng phun|thiết bị chữa cháy|xe chữa cháy đẩy tay|nội quy phòng cháy : hết hạn|hết hạn kiểm tra|hết hạn kiểm định|hết hạn sử dụng|quá hạn|quá hạn kiểm tra|quá hạn kiểm định|chưa kiểm tra|chưa kiểm định|chưa kiểm tra định kỳ|chưa có tem|chưa ghi ngày kiểm tra|không có tem|không có tem kiểm định|không có tem kiểm tra|không có thẻ kiểm tra|không có biển báo|không có chốt|không có chốt an toàn|không có kẹp chì|không có vòi|không đủ áp suất|không đủ áp|không đúng vị trí|không đúng chủng loại|không có|mất chốt|mất kẹp chì|mất vòi|mất áp|thiếu áp|áp suất thấp|kim áp suất ở vạch đỏ|kim đồng hồ ở vùng đỏ|bị che khuất|bị che|bị chắn|bị chắn lối|bị vật khác che|bị đổ|bị bẩn|bị bám bụi|bị hỏng|bị hỏng đồng hồ|bị gỉ|bị rỉ sét|bị nứt vòi|bị tụt áp|bị mất|bị thiếu|để dưới đất|để trên sàn|để ngoài trời|để không đúng vị trí|để sai vị trí|để xa khu vực làm việc|có vật để chắn phía trước|dùng để chèn cửa|treo quá cao|thiếu một bình|thiếu hai bình
+cửa|cửa ra vào|cửa thoát hiểm|lối thoát hiểm|cửa hangar|cửa cuốn|cửa kính|cửa sổ|cửa kho|cửa phòng|cửa tủ|cửa nhà vệ sinh|cửa khoang|cửa khoang hàng|cửa buồng hàng|cửa cargo|cửa buồng cargo|cửa khoang cargo|cửa cabin|cửa panel|cửa khoang điện tử|cửa galley|cửa tàu bay|cổng|barie|khóa cửa|bản lề cửa|tay nắm cửa|đường thoát hiểm|sơ đồ thoát hiểm : bị khóa|bị khóa trái|bị kẹt|bị hỏng|bị hỏng khóa|bị hỏng bản lề|bị vỡ|bị vỡ kính|bị nứt|bị cong|bị lệch|bị xệ|bị chắn|bị chặn|bị che|bị che khuất|bị mờ|bị bẩn|bị gỉ|không đóng|không đóng được|không đóng kín|không mở được|không khóa|không khóa được|không có biển báo|không có biển chỉ dẫn|không có đèn chỉ dẫn|không có chốt|không có lưới chắn|chưa đóng|chưa được đóng|chưa đóng lại|chưa khóa|chưa mở|chưa chốt|chưa cài chốt|chưa có biển báo|có vật cản|có hàng hóa chắn lối|có xe chắn lối|có hàng để chắn|để mở|mở không có người trông|thiếu dây chắn|không có dây chắn an toàn|không có lan can bảo vệ
+hóa chất|can hóa chất|chai hóa chất|thùng hóa chất|lọ hóa chất|bình xịt|bình xịt gỉ|keo|sơn|dung môi|cồn|axeton|mek|xăng|dầu|dầu mỡ|dầu thủy lực|dầu động cơ|dầu nhớt|dầu thải|mỡ|mỡ bôi trơn|nhiên liệu|can dầu|thùng dầu|thùng phuy|phuy dầu|nước rửa|nước tẩy rửa|chất tẩy|chai ni tơ|bình ni tơ|bình ô xy|chai khí|bình khí nén|bình ga|ắc quy|pin : không có nhãn|không có nhãn mác|không có nhãn nhận diện|không có tên|không ghi tên|không có phiếu an toàn|không có tài liệu an toàn|không có hạn sử dụng|không đậy nắp|không có nắp|không có nắp đậy|không có khay chống tràn|không có khay hứng|không có dây chằng|không có giá đỡ|không để đúng nơi quy định|không để trong tủ|chưa đậy nắp|chưa cất|chưa cất vào tủ|chưa cất vào tủ hóa chất|chưa dán nhãn|chưa thu gom|chưa trả kho|chưa bàn giao|chưa có nhãn|bị đổ|bị đổ ra sàn|bị tràn|bị tràn ra sàn|bị rò rỉ|bị chảy|bị loang|bị mờ nhãn|bị mất nhãn|bị hở nắp|bị phồng|bị gỉ|bị móp|bị hỏng van|bị rò khí|đổ ra sàn|tràn ra sàn|chảy ra sàn|rơi vãi trên sàn|dính trên sàn|loang trên sàn|để trên sàn|để dưới sàn|để ngoài trời|để ngoài nắng|để gần nguồn nhiệt|để gần ổ điện|để gần tủ điện|để gần nguồn lửa|để bừa bãi|để không đúng nơi quy định|để lẫn với thực phẩm|để lẫn lộn|để trong chai nước uống|đựng trong chai nước|đựng trong chai không nhãn|hết hạn|hết hạn sử dụng|quá hạn sử dụng|đổ xuống cống|đổ vào thùng rác thường|vượt quá số lượng cho phép
+thùng rác|thùng đựng rác|thùng đựng giẻ|thùng đựng giẻ lau|thùng đựng giẻ dầu|thùng rác nguy hại|thùng rác thải|rác|rác thải|rác sinh hoạt|rác thải nguy hại|chất thải|chất thải nguy hại|phế liệu|bao bì|vỏ hộp|túi ni lông|vỏ chai|chai nước|mảnh vụn|phoi kim loại|mạt sắt|vụn sơn|băng dính|giấy vụn : đầy|đã đầy|quá đầy|bị đầy|bị tràn|tràn ra ngoài|chưa đổ|chưa mang đi đổ|chưa thu gom|chưa dọn|chưa dọn sạch|chưa phân loại|chưa bỏ đúng thùng|chưa đậy nắp|không có nắp|không có nắp đậy|không đậy nắp|không đậy kín|không phân loại|không có nhãn|không có nhãn phân loại|không có túi lót|không bỏ đúng thùng|không đúng loại|bị vỡ|bị thủng|bị mất nắp|bị hỏng nắp|bị hỏng|bị bẩn|bị mùi|có mùi hôi|có mùi|để lẫn lộn|để lẫn với nhau|để sai vị trí|để bừa bãi|để trên sàn|để ngoài lối đi|vứt bừa bãi|vứt trên sàn|rơi vãi trên sàn|còn trên sàn|còn trên tàu bay|còn trong khoang|bay trong sân đỗ|bay vào khu vực tàu bay|thiếu
+mũ bảo hộ|mũ|kính bảo hộ|kính|găng tay|găng tay bảo hộ|găng tay cách điện|găng tay chống hóa chất|giày bảo hộ|giày|ủng|quần áo bảo hộ|đồng phục|áo phản quang|áo mưa|khẩu trang|mặt nạ|mặt nạ phòng độc|mặt nạ hàn|nút tai|chụp tai|bịt tai|dây an toàn|dây đai an toàn|đai an toàn|dây cứu sinh|móc dây an toàn|tạp dề|trang bị bảo hộ|đồ bảo hộ|phương tiện bảo vệ cá nhân : bị rách|bị thủng|bị hỏng|bị hỏng khóa|bị nứt|bị vỡ|bị xước|bị mờ|bị mòn|bị mòn đế|bị bẩn|bị dính dầu|bị sờn|bị đứt|bị đứt quai|bị gãy khóa|bị cũ|bị phai màu|bị mất|bị thiếu|không đủ|không đủ số lượng|không đúng loại|không đúng chủng loại|không đúng quy cách|không vừa|không sạch|không có|không có tem kiểm định|không sử dụng|không được sử dụng|chưa được cấp|chưa cấp phát|chưa thay|chưa thay mới|chưa kiểm định|chưa kiểm tra|chưa cất|hết hạn|hết hạn kiểm định|quá hạn kiểm định|quá hạn sử dụng|để bừa bãi|để trên sàn|để lộn xộn|để không đúng chỗ|thiếu|cũ|cũ quá|rách|bẩn
+nhân viên|người lao động|kỹ thuật viên|thợ máy|công nhân|anh em|thực tập sinh|học viên|người làm việc|nhân viên vệ sinh|nhân viên kỹ thuật|người của đơn vị khác|nhà thầu|công nhân nhà thầu|lái xe|người lái xe|người điều khiển xe|người điều khiển xe nâng|một nhân viên|hai nhân viên|một số nhân viên|một kỹ thuật viên|có nhân viên|có người : không đội mũ|không đội mũ bảo hộ|không đeo kính|không đeo kính bảo hộ|không đeo găng tay|không đeo khẩu trang|không đeo mặt nạ|không đeo nút tai|không đeo dây an toàn|không đeo dây đai an toàn|không đeo thẻ|không đeo thẻ nhân viên|không móc dây an toàn|không cài quai mũ|không đi giày bảo hộ|không mặc áo phản quang|không mặc đồng phục|không mặc quần áo bảo hộ|không sử dụng bảo hộ lao động|không sử dụng đồ bảo hộ|không có chứng chỉ|không có thẻ an toàn|không có giấy phép lái xe|không có người giám sát|không có người cảnh giới|không tuân thủ quy định|không tuân thủ quy trình|không tham gia họp đầu ca|không ký sổ|chưa đội mũ|chưa đội mũ bảo hộ|chưa đeo kính bảo hộ|chưa đeo dây an toàn|chưa mặc áo phản quang|chưa được huấn luyện|chưa được đào tạo|chưa có thẻ an toàn|chưa ký phiếu|chưa ký sổ|đi dép lê|đi dép|đi dép trong hangar|mặc quần đùi|hút thuốc|hút thuốc trong hangar|hút thuốc trong khu vực cấm|hút thuốc không đúng nơi quy định|dùng điện thoại|dùng điện thoại khi làm việc|dùng điện thoại khi lái xe|nghe điện thoại khi lái xe|sử dụng điện thoại|sử dụng điện thoại khi nạp dầu|đùa nghịch|chạy trong hangar|ngủ trong ca|ngủ trên tàu bay|đứng dưới vật nâng|đứng dưới cẩu|đứng trên thang chữ a|đứng ở bậc trên cùng|trèo lên lan can|trèo qua lan can|đứng trên cánh không có dây an toàn|làm việc trên cao không có dây an toàn|làm việc trên cao|làm việc một mình|làm việc sai tư thế|nâng vật nặng sai tư thế|ăn uống trong khu vực làm việc|đeo nhẫn khi làm việc|đeo đồng hồ khi làm việc|tháo nắp che bảo vệ|bị thương|bị thương ở tay|bị trượt ngã|bị ngã|bị va đầu|bị đứt tay|bị bỏng|bị điện giật|bị dầu bắn vào mắt|bị kẹp tay
+biển báo|biển cảnh báo|biển chỉ dẫn|biển cấm lửa|biển cấm hút thuốc|biển báo nguy hiểm|biển tên|thẻ cảnh báo|thẻ treo|thẻ an toàn|cờ cảnh báo|cờ đỏ|cọc tiêu|rào chắn|dây chắn|dây cảnh báo|dây an toàn khu vực|vạch kẻ|vạch sơn|vạch kẻ đường|vạch kẻ lối đi|vạch giới hạn|nhãn|nhãn mác|nhãn cảnh báo|tem|tem kiểm định|tem nhãn|bảng tên|bảng hướng dẫn|bảng thông tin|nội quy|quy trình|hướng dẫn sử dụng|sơ đồ : bị mờ|bị mờ chữ|mờ|bị mất|bị rách|bị rơi|bị đổ|bị bong|bị bong tróc|bị phai màu|bị che|bị che khuất|bị bẩn|bị cũ|bị hỏng|bị gãy|bị lỗi thời|không rõ|không rõ chữ|không đọc được|không nhìn thấy|không có|không đúng|không đúng quy định|không đúng vị trí|không đủ|không cập nhật|không treo|chưa có|chưa treo|chưa đặt|chưa dán|chưa dán lại|chưa kẻ lại|chưa sơn lại|chưa cập nhật|chưa thay|chưa tháo|chưa gỡ|chưa thu lại|chưa căng|để sai vị trí|để bừa bãi|thiếu|hết hạn|quá hạn
+tàu bay|máy bay|động cơ|động cơ số một|động cơ số hai|nắp động cơ|nắp ca pô|cửa hút gió|cánh quạt|lá cánh quạt|càng|càng mũi|càng chính|bánh xe|lốp|lốp tàu bay|phanh|cánh|cánh tà|cánh lái|cánh liệng|đuôi|thân tàu bay|khoang hàng|khoang cargo|buồng cargo|cargo|khoang khách|cabin|cockpit|galley|lavatory|buồng lái|khoang điện tử|khoang càng|fan cowl|cowling|spoiler|flap|slat|cửa sổ buồng lái|kính buồng lái|ghế hành khách|bếp|buồng vệ sinh|ăng ten|đèn hạ cánh|ống pi tô|ống tĩnh áp|đầu ống pi tô|panel|tấm panel|nắp panel|nắp khoang|chốt càng|chốt an toàn càng|bình ắc quy tàu bay|apu : bị bẩn|bị xước|bị trầy xước|bị móp|bị nứt|bị hỏng|bị rò dầu|bị rò dầu thủy lực|bị rò nhiên liệu|bị chảy dầu|bị mòn|bị thủng|bị lỏng|bị bung|bị gỉ|bị ăn mòn|bị bong sơn|bị dính dầu|bị cháy|bị kẹt|có vết nứt|có vết xước|có vết móp|có vết dầu|có dầu chảy|có vật lạ|có rác|có dụng cụ để quên|chưa đóng|chưa đóng nắp|chưa đóng kín|chưa khóa|chưa chốt|chưa lắp|chưa lắp lại|chưa lắp chốt|chưa cài chốt|chưa bắt vít|chưa bọc|chưa che|chưa bịt|chưa đậy|chưa che chắn|chưa vệ sinh|chưa lau|chưa nối đất|chưa tiếp đất|chưa chèn bánh|chưa kéo vào hangar|chưa kéo ra|chưa đặt cọc tiêu|chưa bọc bảo vệ|không có chụp bảo vệ|không có nắp che|không có nắp bịt|không có cờ đỏ|không có chèn|không có chèn bánh|không có cọc tiêu|không có dây tiếp đất|không được che chắn|không được nối đất|không có người cảnh giới|thiếu vít|thiếu ốc|thiếu chốt|thiếu chèn bánh|mất nắp|mất vít|mất ốc|để mở|để mở không có biển cảnh báo|để trên sàn|để dưới đất
+towbar|jack|sensor|chèn bánh|chèn|chụp động cơ|chụp bảo vệ|chụp pi tô|nắp bịt|chốt|chốt an toàn|chốt hãm|kích|kích nâng|kích thủy lực|con đội|cẩu|cẩu trục|cầu trục|móc cẩu|cáp cẩu|dây cẩu|dây cáp|tời|tời điện|xích|ma ní|pa lăng|giá đỡ|giá đỡ động cơ|giá kê|kê gỗ|thiết bị nâng|thiết bị|thiết bị mặt đất|thiết bị hỗ trợ|thiết bị đo|máy nén khí|máy hàn|máy hút bụi|máy bơm|máy phát điện|máy tính|máy in|màn hình|quạt|quạt điện|quạt công nghiệp|quạt thông gió|quạt hút|điều hòa|máy điều hòa|máy sưởi|máy rửa : bị hỏng|bị hư|bị gãy|bị nứt|bị cong|bị gỉ|bị rỉ sét|bị sờn|bị đứt|bị mòn|bị lỏng|bị kẹt|bị rò dầu|bị chảy dầu|bị rò hơi|bị xì hơi|bị rò khí|bị chảy nước|bị rò nước|bị nóng|bị rung|bị kêu|kêu to|rung mạnh|có tiếng kêu lạ|có tiếng ồn lớn|bị cháy|bị chập điện|bị bẩn|bị bám bụi|bị mất|bị thiếu|bị trượt|bị tụt áp|không hoạt động|không chạy|không lên nguồn|không mát|không khóa|không có khóa|không có chốt|không có chốt an toàn|không có chốt chống tuột|không có nắp che|không có lồng bảo vệ|không có tem|không có tem kiểm định|không có biển cảnh báo|không có hướng dẫn sử dụng|không có dây tiếp đất|không nối đất|không đúng chủng loại|không đủ tải|không đúng vị trí|chưa cất|chưa trả|chưa trả kho|chưa trả về vị trí|chưa thu gọn|chưa lắp|chưa đặt|chưa tháo|chưa tắt|chưa ngắt điện|chưa xả áp|chưa xả hết khí|chưa kiểm định|chưa kiểm tra|chưa bảo dưỡng|chưa vệ sinh|chưa kéo vào|chưa kéo ra|chưa hạ|chưa sửa|hết hạn kiểm định|quá hạn kiểm định|quá tải|để sai vị trí|để bừa bãi|để trên sàn|để chắn lối đi|để ngoài trời|đặt sai vị trí|đặt không đúng|thiếu một cái|thiếu
+vật tư|vật tư thừa|vật tư hỏng|phụ tùng|phụ tùng tháo ra|thiết bị tháo ra|linh kiện|ốc|vít|ốc vít|ốc vít thừa|bu lông|đai ốc|vòng đệm|long đen|đinh tán|chốt chẻ|dây lock wire|gioăng|gioăng cao su|dây thít|đinh vít|mảnh kim loại|vật lạ|vật ngoại lai|đồ dùng cá nhân|đồ cá nhân|điện thoại|bút|chìa khóa|tài liệu|giấy tờ|thùng hàng|thùng các tông|hàng hóa|kiện hàng|pa lét|kệ hàng|kệ|giá|giá kệ|giá để đồ|tủ|tủ đồ|tủ cá nhân|tủ vật tư|bàn|bàn làm việc|ghế|ghế ngồi : để bừa bãi|để bừa|để bừa trên sàn|để trên sàn|để dưới sàn|để trên bàn|để trên thang|để trên cánh|để trên tàu bay|để trong khoang|để trong động cơ|để quên trên tàu|bỏ quên trên tàu|bỏ quên trên tàu bay|bỏ quên trong khoang|bỏ quên trong động cơ|để lộn xộn|để lẫn lộn|để chung với vật tư tốt|để không đúng vị trí|để sai vị trí|để chắn lối đi|để chắn cửa thoát hiểm|để chắn bình chữa cháy|để chắn tủ điện|để quá cao|để cao quá|xếp quá cao|xếp không gọn|xếp không chắc chắn|không gọn gàng|không có nhãn|không có thẻ|không có thẻ nhận dạng|không có tem|không có thẻ vật tư|không được che đậy|không bọc bảo vệ|chưa cất|chưa cất gọn|chưa trả kho|chưa thu dọn|chưa thu hồi|chưa dọn|chưa dán nhãn|chưa treo thẻ|chưa bọc|chưa phân loại|bị rơi|bị rơi trên sàn|bị rơi vào động cơ|bị mất|bị thiếu|bị hỏng|bị gãy|bị gãy chân|bị lung lay|bị nghiêng|bị xô lệch|bị đổ|bị bẩn|bị bụi|bị quá tải|rơi trên sàn|rơi vãi trên sàn|còn trên sàn|còn trong khoang|còn trên tàu bay|quá tải|thừa|bừa bộn|lộn xộn|không ngăn nắp|không khóa|không cố định vào tường
+nhà vệ sinh|phòng vệ sinh|phòng nghỉ|phòng họp|phòng trực|phòng làm việc|văn phòng|nhà kho|kho|kho vật tư|kho dụng cụ|kho hóa chất|kho dầu|xưởng|hangar|khu vực hangar|khu vực sơn|khu vực kho|khu vực hóa chất|khu vực để xe|khu vực để dụng cụ|khu vực hút thuốc|khu vực nạp dầu|khu vực sửa chữa|sân đỗ|bãi đỗ xe|trần nhà|trần|tường|tường nhà|mái|mái nhà|mái tôn|cống|rãnh thoát nước|nắp cống|hố ga|bồn rửa|bồn rửa tay|vòi nước|vòi rửa mắt|bồn rửa mắt|vòi sen khẩn cấp|ống nước|đường ống nước : bị bẩn|bẩn|mất vệ sinh|có mùi hôi|có mùi hóa chất|hôi|bị dột|dột|bị thấm nước|bị thấm|bị ngập|bị ngập nước|bị đọng nước|bị tắc|bị nghẹt|bị rò nước|bị rò rỉ|bị chảy nước|bị hỏng|bị vỡ|bị nứt|bị bong sơn|bị bong tróc|bị sập|bị thủng|bị mất|bị ẩm mốc|bị mốc|bừa bộn|lộn xộn|không gọn gàng|không ngăn nắp|không sạch sẽ|không có nước|không có nước rửa tay|không có giấy|không có xà phòng|không có đèn|không đủ ánh sáng|không có quạt hút|không có thông gió|không có khay chống tràn|không có bình chữa cháy|không có biển báo|không có biển cảnh báo|không có rào chắn|không có người trực|không khóa|không khóa cửa|chưa dọn|chưa dọn dẹp|chưa dọn vệ sinh|chưa vệ sinh|chưa sửa|chưa khóa|thiếu ánh sáng|thiếu bình chữa cháy|thiếu biển báo|quá nóng|quá tối|quá bụi|nóng|nhiều bụi|nhiều muỗi|nhiều côn trùng|có chuột|có rác|có nhiều rác|có vết nứt|xuống cấp
+hộp cứu thương|tủ thuốc|túi sơ cứu|hộp sơ cứu|túi cứu thương|cáng cứu thương : thiếu thuốc|thiếu băng gạc|thiếu bông băng|thiếu cồn|thiếu dụng cụ|không có thuốc|không đủ thuốc|không đủ dụng cụ|không đủ cơ số|không có danh mục|không có người phụ trách|không có|hết thuốc|hết hạn|có thuốc hết hạn|có thuốc quá hạn|chưa kiểm tra|chưa bổ sung|chưa kiểm tra định kỳ|bị khóa|bị mất|bị hỏng|bị bẩn|để không đúng vị trí|để sai vị trí|bị che khuất
+sổ|sổ theo dõi|sổ giao ca|sổ ghi chép|sổ mượn dụng cụ|sổ kiểm tra|hồ sơ|tài liệu bảo dưỡng|tài liệu kỹ thuật|phiếu công việc|thẻ công việc|phiếu kiểm tra|phiếu giao việc|biểu mẫu|biên bản|danh sách dụng cụ|danh mục hóa chất|checklist|bảng phân công|bảng chấm công|lịch trực|giấy phép làm việc|giấy phép : chưa ghi|chưa ghi đầy đủ|chưa ghi ngày|chưa ghi tên|chưa điền|chưa điền đủ|chưa ký|chưa ký tên|chưa ký xác nhận|chưa ký nhận|chưa đóng|chưa cập nhật|chưa bàn giao|chưa nộp|chưa trả|chưa cất|không ghi|không ghi đầy đủ|không ghi ngày|không ký|không có chữ ký|không có|không đầy đủ|không cập nhật|không khớp|không đúng mẫu|không mang theo|không có tại vị trí làm việc|ghi sai|ghi sai ngày|bị thiếu|bị mất|bị rách|bị bẩn|bị mờ|để bừa bãi|để trên sàn|đã cũ|hết hạn|quá hạn|dùng bản cũ|thiếu chữ ký|thiếu thông tin|thiếu
+ống dẫn khí|ống khí|ống khí nén|ống hơi|dây hơi|ống dẫn dầu|ống dầu|ống thủy lực|ống mềm|ống cao su|ống xả|đường ống|khớp nối|đầu nối|van|van khóa|van an toàn|đồng hồ áp suất|đồng hồ|khay hứng dầu|khay|xô|chậu|nắp|nắp thùng|nắp hộp|nắp che|nắp bảo vệ|lưới bảo vệ|tấm chắn|tấm che|vỏ bọc|bạt che|lò xo|bánh răng|dây cu roa|vòng bi|bản lề|khóa|ổ khóa|lan can|tay vịn : bị rò hơi|bị xì hơi|bị rò khí|bị rò dầu|bị rò rỉ|bị chảy dầu|bị nứt|bị thủng|bị rách|bị sờn|bị phồng|bị gập|bị gãy|bị lỏng|bị lỏng ốc|bị tuột|bị vỡ|bị vỡ kính|bị hỏng|bị hỏng kim|bị kẹt|bị gỉ|bị rỉ sét|bị mòn|bị cong|bị móp|bị bẩn|bị đầy|bị tràn|bị mất|bị thiếu|rò hơi|rò dầu|rò khí|xì hơi|kêu to|để ngang lối đi|vắt ngang lối đi|để trên sàn|để bừa bãi|không cuộn gọn|không cuộn lại|không có nắp|không có nắp bịt|không có tem kiểm định|không đóng|không đậy|không chắc chắn|không khóa|không lên kim|không về không|chỉ sai|chưa cuộn lại|chưa cất|chưa thu gọn|chưa đóng|chưa khóa|chưa đậy|chưa bịt|chưa lắp|chưa lắp lại|chưa thay|chưa siết chặt|chưa xả áp|chưa đổ dầu|hết hạn kiểm định|quá hạn kiểm định
+vết dầu|vết dầu loang|vết dầu mỡ|vết nước|vết bẩn|vết hóa chất|vết sơn|vết mỡ|vết keo|vũng dầu|vũng nước|dầu loang : chưa lau|chưa được lau|chưa lau sạch|chưa lau hết|chưa dọn|chưa được dọn|chưa xử lý|chưa được xử lý|chưa vệ sinh|loang rộng|loang ra lối đi|gây trơn|gây trơn trượt|rất trơn|đã khô|chưa khô|chưa rõ nguồn|chưa rõ nguyên nhân|không ai lau|còn trên sàn
+phanh|phanh xe|phanh tay|phanh chân|phanh xe đẩy|phanh xe kéo|phanh xe nâng|phanh thang|bánh xe đẩy|bánh xe thang|bánh xe dock|bánh thang|lốp xe|còi xe|còi lùi|đèn xe|đèn xi nhan|đèn phanh|gương xe|tay lái|vô lăng|dây đai xe|ghế xe|ắc quy xe|chìa khóa xe|biển số xe|càng xe nâng : không ăn|không hoạt động|không nhả|không kêu|không sáng|không có|không đủ hơi|bị hỏng|bị mòn|bị xịt|bị xẹp|bị xẹp hơi|bị non hơi|bị kẹt|bị lỏng|bị nứt|bị nổ|bị thủng|bị gãy|bị vỡ|bị cong|bị mất|bị rơi|bị yếu|quá mòn|mòn hết|chưa thay|chưa sửa|chưa bơm|chưa nhả|cần thay|cần bơm thêm|hết điện|yếu|thiếu ốc
+bộ đàm|điện thoại bàn|máy bộ đàm|pin bộ đàm|sạc bộ đàm|tai nghe|tai nghe chống ồn|đồng hồ treo tường|bảng tin|máy lọc nước|cây nước|ấm đun nước|tủ lạnh|lò vi sóng|máy quét|máy quét mã|mạng|mạng internet|wifi|hệ thống|phần mềm|máy tính bảng : hết pin|hết giấy|hết mực|không lên|không lên nguồn|không lên hình|không vào được|không liên lạc được|không nghe rõ|không nghe được|không hoạt động|không có tín hiệu|không có người trực|không đủ|bị hỏng|bị mất|bị nhiễu|bị rè|bị chậm|bị lỗi|bị treo|bị khóa|bị rơi vỡ|chưa sạc|chưa sạc pin|chưa bàn giao|chưa trả|chưa tắt|chưa rút điện|chưa vệ sinh|chưa thay|thiếu
+máng che|máng che dây|máng cáp|nẹp dây|ống bảo vệ|tấm lót|tấm lót sàn|thảm|thảm cao su|thảm chống trượt|thảm cách điện|tấm chắn chân|gờ chắn chân|tấm che mưa|rèm che|rèm ngăn|vách ngăn|lưới an toàn|lưới chắn|lưới chắn rác|lưới che|mái che|đệm|đệm bảo vệ|đệm cao su|đệm chống va|mút xốp|xốp bọc : bị hỏng|bị rách|bị thủng|bị bong|bị bung|bị bung ra|bị tuột|bị rơi|bị vỡ|bị cong|bị mòn|bị cuộn mép|bị vênh|bị xô lệch|bị bẩn|bị mất|bị thiếu|bị hở|bị rỉ sét|chưa lắp|chưa lắp lại|chưa trải|chưa đặt|chưa căng|chưa buộc|chưa cố định|chưa thay|không có|không đủ|không kín|không chắc chắn|để sai vị trí|thiếu|thiếu một tấm|thiếu hai tấm
+bệ đỡ|bệ|bệ thử|giá treo|giá xe|giá lốp|giá để lốp|giá để cánh|giá để hóa chất|giá để vật tư|giá để giày|xe chở lốp|xe chở động cơ|xe chở bình khí|bàn nguội|ê tô|bàn máy|máy khoan bàn|máy mài hai đá|máy cắt sắt|máy ép|máy uốn|máy tiện|máy phun sơn|súng phun sơn|máy nén|bình tích áp|nồi hơi|bình áp lực : chưa khóa|chưa khóa bánh|chưa cố định|chưa kiểm định|chưa bắt chặt|chưa vệ sinh|chưa tắt|chưa rút điện|chưa xả áp|chưa che đậy|chưa có người vận hành|không có|không khóa|không chắc chắn|không có tem|không có tem kiểm định|không có tấm chắn|không có kính chắn|không có che chắn|không có nắp che|không có biển tải trọng|không có hướng dẫn|không có dây tiếp đất|bị gãy|bị cong|bị nứt|bị lung lay|bị nghiêng|bị rung|bị kêu|bị hỏng|bị rò hơi|bị kẹt|bị bẩn|bị gỉ|bị quá tải|quá tải|hết hạn kiểm định|quá hạn kiểm định|đặt sát lối đi
+tay|chân|đầu|lưng|mắt|ngón tay|bàn tay|bàn chân|cổ tay|đầu gối : bị đau|bị thương|bị trầy xước|bị rách|bị chảy máu|bị sưng|bị bỏng|bị kẹp|bị đứt|bị dầu bắn vào|bị bụi bay vào|bị va vào dock|bị va vào cánh|bị va vào thang
+
+[đánh số]
+bình chữa cháy|bình|cửa|cửa hangar|cửa cuốn|cửa thoát hiểm|thang|thang dock|thang nâng|dock|hangar|kho|xe|xe kéo|xe đẩy|xe nâng|xe điện|xe thang|động cơ|bánh|bánh xe|lốp|phanh|tủ|tủ điện|tủ dụng cụ|ổ điện|ổ cắm|hòm|hòm dụng cụ|tổ|khu vực|vị trí|phòng|máy|máy nén khí|quạt|đèn|cẩu|cầu trục|giá|kệ|thùng|ghế|bàn|cột|ô|khoang|panel|cargo|galley|nhóm|ca
+
+[chỗ]
+trên sàn|dưới sàn|trên bàn|trên giá|trên kệ|trên tàu bay|trên cánh|trên thang|trên dock|trong hangar|trong xưởng|trong kho|trong tủ|trong khoang hàng|trong buồng lái|trong khoang|trong động cơ|trong nhà vệ sinh|dưới cánh|dưới cánh trái|dưới cánh phải|dưới bụng tàu|dưới động cơ|ngoài sân đỗ|ngoài trời|tại hangar|tại hangar một|tại hangar hai|tại hangar ba|tại khu vực làm việc|tại vị trí làm việc|tại kho|tại xưởng|tại cửa số một|tại cửa số hai|tại cửa số ba|tại cửa số bốn|tại càng mũi|tại càng chính|tại động cơ số một|tại động cơ số hai|ở khu vực sơn|ở khu vực để xe|ở khu vực hóa chất|ở khu vực càng|ở khu vực động cơ|ở khu vực đuôi|ở khoang cargo|trong khoang cargo|ở cửa cargo|trong cabin|trong cockpit|ở galley|ở lavatory|ở cửa ra vào|ở cửa hangar|ở lối đi|ở hành lang|ở cầu thang|ở góc hangar|ở phòng nghỉ|ở phòng trực|ở tầng một|ở tầng hai|gần cửa|gần cửa thoát hiểm|gần tủ điện|gần lối đi|gần cầu thang|gần tàu bay|gần động cơ|gần nhà vệ sinh|gần khu vực hút thuốc|cạnh tủ điện|cạnh tủ dụng cụ|cạnh cửa|cạnh tàu bay|cạnh cầu thang|phía trước|phía sau|phía trước cửa|phía sau hangar|bên trái|bên phải|đầu ca|giữa ca|cuối ca|sau khi làm xong|sau khi làm việc|sau khi sử dụng|sau khi dùng|khi làm việc|khi làm việc trên cao|trước khi làm việc|trước khi kéo tàu|trên tay vịn|trên lan can|trên nóc tủ|trên tường|trên trần|trên cao|trên xe|trên ghế|trên khoang|trong thùng|trong hộp|trong hòm|trong ngăn kéo|trong phòng|trong phòng nghỉ|trong ca|trong lúc làm việc|dưới gầm xe|dưới gầm bàn|dưới gầm thang|dưới thang|dưới dock|dưới đất|dưới mưa|ngoài hangar|ngoài hành lang|ngoài cửa|ngoài lối đi|cạnh hóa chất|cạnh bình chữa cháy|cạnh ổ điện|cạnh càng chính|cạnh càng mũi|cạnh động cơ|cạnh lối đi|cạnh bồn rửa|cạnh thùng rác|cạnh bàn làm việc|gần bình chữa cháy|gần thùng rác|gần ổ điện|gần cửa ra vào|gần khu vực sơn|gần cầu dao|sát tường|sát tàu bay|sát cửa|giữa lối đi|giữa hangar|quanh tàu|quanh tàu bay|xung quanh tàu|xung quanh khu vực làm việc|tại tổ|tại phòng nghỉ|tại lối đi|tại sân đỗ|ở tổ|ở sân đỗ|ở kho|ở bãi xe|ở phòng họp|ở máy mài|ở cánh trái|ở cánh phải|ở phía đuôi|ở phía mũi|ở vị trí số một|ở vị trí số hai|vào cuối ca|vào đầu ca|từ hôm qua|từ ca trước|từ tuần trước|nhiều ngày|cả ngày|qua đêm|một cái|hai cái|ba cái|một chỗ|hai chỗ|nhiều chỗ|một bên|hai bên|một chân|hai chân
+
+[mở đầu]
+có|có nhiều|còn|còn nhiều|thiếu|thiếu một|thiếu hai|mất|chưa có|không có|không thấy|phát hiện|phát hiện có|nhiều|một|hai|ba|bốn|một số|cần thay|cần sửa|cần dọn|cần kiểm tra|cần bổ sung|đề nghị thay|đề nghị bổ sung|đề nghị sửa|đã thay|đã sửa|đã dọn|đã cất|đã thu dọn|đã kiểm tra|đã bổ sung|đã lau|quên|bỏ quên|để quên|khu vực có|trên sàn có|trong hangar có|dưới sàn có|có một|có hai|có ba|còn một|còn hai|còn sót|sót|bỏ sót|bị thiếu|chưa thu|chưa cất|chưa đóng|chưa khóa|chưa kéo|chưa lắp|chưa tháo|chưa tắt|chưa thay|chưa sửa|chưa dọn|chưa lau|không đóng|không khóa|không đeo|không đội|không tắt|mấy|vài|nhiều chỗ|ở hangar có|tại hangar có|trên cánh có|trên bàn có|trên dock có|trong khoang có|trong kho có|dưới gầm có|lối đi có|cần lau|cần siết lại|cần khóa|cần cất|cần kéo|cần đóng|cần lắp|đã lắp|đã khóa|đã đóng|đã kéo|đã tháo|đã trả|đã đổ|đã chuyển|đã dán|đã treo|đã đặt|đã tắt|đã báo
+
+[câu]
+giẻ lau bị bẩn, sàn bị bẩn, thang dock chưa kéo vào
+chưa lên rào chắn
+chưa dựng rào chắn
+chưa có rào chắn
+chưa đặt rào chắn
+sàn có vết dầu mỡ
+cửa buồng cargo chưa đóng
+cửa cargo chưa đóng
+thang dock chưa được kéo vào
+giẻ lau bị bẩn
+sàn bị bẩn
+thang dock chưa kéo vào
+trên sàn có vết dầu loang rộng, chưa được lau
+dầu chảy từ động cơ xuống sàn
+dầu thủy lực nhỏ giọt ở khu vực càng chính
+nước từ điều hòa chảy xuống sàn gây trơn
+khu vực làm việc bừa bộn, dụng cụ để lẫn với giẻ lau
+dụng cụ không được kiểm đếm trước khi kết thúc ca
+kết thúc ca chưa dọn dẹp khu vực làm việc
+hết ca chưa thu dọn dụng cụ
+hết ca chưa trả dụng cụ về kho
+giao ca không có biên bản
+chưa bàn giao ca
+làm việc trên cao không có dây an toàn
+làm việc trên cánh không đeo dây an toàn
+làm việc dưới tàu bay không đội mũ bảo hộ
+làm việc với hóa chất không đeo găng tay
+làm việc với hóa chất không đeo khẩu trang
+mài không đeo kính bảo hộ
+khoan không đeo kính bảo hộ
+hàn không có mặt nạ
+sơn không đeo mặt nạ phòng độc
+phun sơn không có quạt hút
+thử động cơ không có người cảnh giới
+kéo tàu bay không đủ người cảnh giới
+kéo tàu bay không có người đi hai bên cánh
+nâng tàu bay không có rào chắn
+kích tàu bay chưa đặt biển cảnh báo
+nạp nhiên liệu không nối đất
+nạp nhiên liệu có người đứng gần
+thử thủy lực không có biển cảnh báo
+mở điện tàu bay không thông báo
+chưa cắt điện trước khi sửa chữa
+chưa treo thẻ cảnh báo trong buồng lái
+chưa treo biển cấm đóng điện
+chưa cài chốt an toàn càng
+chưa lắp chốt càng
+chưa đặt chèn bánh tàu bay
+chưa đặt cọc tiêu quanh tàu bay
+chưa nối đất cho tàu bay
+chưa rào khu vực làm việc
+chưa căng dây cảnh báo
+khu vực nguy hiểm không có rào chắn
+khu vực kích nâng không có rào chắn
+có người đi vào khu vực cấm
+có người lạ trong hangar
+có mùi xăng trong khoang
+có mùi hóa chất nồng nặc
+có tiếng xì hơi ở đường ống
+có khói ở tủ điện
+có nguy cơ cháy nổ
+có nguy cơ trượt ngã
+có nguy cơ điện giật
+có nguy cơ rơi dụng cụ
+có nguy cơ hút vật lạ vào động cơ
+dễ gây trượt ngã
+dễ gây cháy nổ
+dễ gây tai nạn
+gây cản trở lối đi
+gây mất an toàn
+vật rơi từ trên cao xuống
+dụng cụ rơi từ trên dock xuống
+ốc vít rơi vào khoang động cơ
+không tìm thấy dụng cụ sau khi làm xong
+thiếu một cờ lê trong bộ dụng cụ
+thiếu một tua vít trong hộp
+kìm và cờ lê để lẫn trong thùng rác
+hai bình chữa cháy hết hạn
+ba bình chữa cháy chưa kiểm tra tháng này
+bình chữa cháy bị xe đẩy che khuất
+lối thoát hiểm bị thang chắn
+cửa thoát hiểm bị chặn bởi thùng hàng
+vạch kẻ lối đi bị xe đỗ đè lên
+xe nâng chạy trong hangar không bật đèn
+xe điện để trước cửa thoát hiểm
+xe kéo không có đèn cảnh báo
+xe đẩy hỏng phanh
+bánh xe thang bị kẹt
+phanh thang không ăn
+khóa bánh thang bị hỏng
+chân thang không có đế cao su
+thang dùng xong chưa cất
+thang dock để cách xa tàu bay
+thang dock chưa đẩy sát vào tàu bay
+thang dock chưa hạ lan can
+lan can dock chưa dựng lên
+lan can dock bị hở
+lan can dock bị tháo ra chưa lắp lại
+dock chưa khóa bánh
+dock có khe hở lớn với tàu bay
+đệm cao su của dock bị rách
+đệm cao su bị bong
+dây hơi vắt ngang lối đi
+dây điện chạy ngang lối đi
+dây điện ngâm trong nước
+dây điện bị xe đè lên
+ổ cắm cắm quá nhiều thiết bị
+tủ điện mở không khóa
+tủ điện không có biển cảnh báo
+tủ điện bị đồ đạc che chắn
+đèn không đủ sáng để làm việc
+đèn ở khu vực càng không sáng
+quạt không có lồng bảo vệ
+quạt để gần nước
+quạt thổi bụi vào khu vực làm việc
+máy nén khí kêu to
+máy hút bụi hỏng
+máy sấy bị hỏng
+điều hòa không mát
+nhà vệ sinh hết giấy
+nhà vệ sinh hết nước
+nhà vệ sinh không có xà phòng rửa tay
+bình nước uống hết nước
+cốc uống nước bẩn
+thức ăn để trong khu vực làm việc
+ăn uống trong hangar
+đồ ăn thừa để trên bàn
+quần áo treo bừa bãi
+giày dép để lộn xộn
+chăn gối để trên tàu bay
+hút thuốc trong nhà vệ sinh
+tàn thuốc vứt trên sàn
+đầu mẩu thuốc lá ở cửa hangar
+gạt tàn đầy
+khu vực hút thuốc không có bình chữa cháy
+thùng cát không có xẻng
+chai dầu để cạnh ổ điện
+can xăng để trong hangar
+hóa chất để ngoài tủ
+hóa chất dùng xong không đậy nắp
+hóa chất đựng trong chai nước suối
+tủ hóa chất không khóa
+tủ hóa chất không có danh mục
+không có phiếu an toàn hóa chất
+không có thùng đựng giẻ dầu
+không có thùng rác nguy hại
+giẻ dầu để chung với rác sinh hoạt
+rác nguy hại để lẫn rác thường
+pin hỏng vứt vào thùng rác thường
+kim tiêm vứt trong thùng rác
+bóng đèn vỡ chưa thu dọn
+kính vỡ trên sàn
+đinh nhọn trên sàn
+dây lock wire rơi trên sàn
+mảnh dây lock wire còn trên cánh
+vụn kim loại trong khoang
+bụi bẩn trong khoang
+băng dính còn dính trên thân tàu
+nắp bịt chưa tháo
+cờ đỏ chưa tháo
+chụp pi tô chưa tháo
+chụp động cơ chưa đậy
+đường ống tháo ra chưa bịt đầu
+đầu nối điện chưa bọc
+đầu dây điện chưa bọc
+panel tháo ra để dưới đất
+panel tháo ra không có túi đựng vít
+vít tháo ra để lẫn lộn
+vít tháo ra không có nhãn
+phụ tùng tháo ra không có thẻ
+phụ tùng hỏng để lẫn phụ tùng tốt
+động cơ tháo ra không che đậy
+ghế hành khách tháo ra xếp quá cao
+tài liệu bảo dưỡng để trên cánh
+không có tài liệu bảo dưỡng tại vị trí làm việc
+tài liệu không phải bản mới nhất
+phiếu công việc chưa ký đầy đủ
+công việc làm xong chưa ký
+ký khống phiếu công việc
+chưa làm mà đã ký
+làm việc không theo tài liệu
+bỏ qua bước kiểm tra
+chưa kiểm tra chéo
+chưa thử lại sau khi lắp
+nhân viên mới chưa được hướng dẫn
+nhân viên chưa có thẻ ra vào
+nhân viên đi vào vạch đỏ
+nhân viên chưa nắm được quy trình
+chưa phổ biến an toàn đầu ca
+không họp đầu ca
+trời mưa to có sấm sét
+trời nắng nóng
+gió to làm đổ biển báo
+nhiệt độ trong hangar cao
+tiếng ồn lớn
+mái hangar dột nước xuống sàn
+cửa hangar không đóng khi mưa
+nước mưa tạt vào hangar
+nắp cống bị mất
+nắp hố ga bị vỡ
+nền bị sụt lún
+gạch bị bong
+kính cửa sổ bị vỡ
+trần thạch cao bị rơi
+tổ kiến trên tường
+có chuột trong kho
+có chim trong hangar
+có chó mèo trong hangar
+đã khắc phục
+đã khắc phục xong
+đã khắc phục ngay
+đã xử lý
+đã xử lý xong
+đã xử lý tại chỗ
+đã nhắc nhở
+đã nhắc nhở nhân viên
+đã nhắc nhở nhân viên đeo dây an toàn
+đã nhắc nhở nhân viên đeo kính bảo hộ
+đã nhắc nhở người vi phạm
+đã nhắc nhở lái xe
+đã lau sạch
+đã lau sạch dầu
+đã lau sàn
+đã lau khô sàn
+đã dọn sạch
+đã dọn dẹp
+đã dọn dẹp sạch sẽ
+đã dọn vệ sinh
+đã quét dọn
+đã thu gom giẻ lau
+đã thu gom rác
+đã bỏ giẻ lau vào thùng
+đã bỏ vào thùng rác
+đã đổ rác
+đã cất dụng cụ
+đã cất vào tủ
+đã cất vào kho
+đã trả kho
+đã trả dụng cụ về kho
+đã trả về vị trí
+đã đưa về vị trí
+đã đưa về vị trí quy định
+đã kéo thang vào
+đã kéo dock vào
+đã kéo thang vào vị trí
+đã đẩy thang ra khỏi lối đi
+đã di chuyển xe đi chỗ khác
+đã chuyển xe ra ngoài
+đã sắp xếp lại
+đã sắp xếp gọn gàng
+đã thay mới
+đã thay bình mới
+đã thay bóng đèn
+đã thay găng tay mới
+đã thay dây mới
+đã sửa
+đã sửa xong
+đã sửa chữa
+đã siết lại ốc
+đã lắp lại nắp
+đã lắp lại lan can
+đã đậy nắp
+đã đóng nắp
+đã đóng cửa
+đã khóa tủ
+đã khóa bánh xe
+đã chèn bánh
+đã ngắt điện
+đã rút phích cắm
+đã tắt đèn
+đã cuộn dây gọn gàng
+đã bọc lại dây điện
+đã dán băng dính
+đã dán nhãn
+đã dán tem
+đã đặt biển cảnh báo
+đã treo thẻ cảnh báo
+đã rào chắn khu vực
+đã căng dây cảnh báo
+đã bổ sung
+đã bổ sung bình chữa cháy
+đã bổ sung thuốc
+đã bổ sung nhãn
+đã báo cáo
+đã báo cáo đội trưởng
+đã báo cho đội trưởng
+đã báo cho tổ trưởng
+đã báo cho kho
+đã báo cho phòng kỹ thuật
+đã báo cho bộ phận sửa chữa
+đã báo thợ điện
+đã báo phòng hành chính
+đã gửi yêu cầu sửa chữa
+đã gửi yêu cầu thay mới
+đã yêu cầu nhân viên đội mũ
+đã yêu cầu dọn dẹp ngay
+đã yêu cầu nhà thầu dừng làm việc
+đã dừng công việc
+đã hướng dẫn lại nhân viên
+đã cách ly dụng cụ hỏng
+đã loại bỏ dụng cụ hỏng
+đã treo thẻ hỏng
+đã tìm thấy dụng cụ
+đang chờ vật tư
+đang chờ thay thế
+đang chờ sửa chữa
+đang xử lý
+đang theo dõi
+sẽ thay trong ca sau
+sẽ sửa trong ngày mai
+sẽ báo cáo cấp trên
+chờ kho cấp mới
+bàn giao cho ca sau
+đề nghị thay mới
+đề nghị sửa chữa
+đề nghị kẻ lại vạch
+đề nghị lắp thêm đèn
+đề nghị bổ sung bình chữa cháy
+đề nghị nhắc nhở nhân viên
+đề nghị kiểm tra lại
+cần có biện pháp che chắn
+cần vệ sinh lại khu vực
+cần thu dọn ngay
+cần kiểm tra lại toàn bộ
+không có tàu bay
+không có tàu bay trong hangar
+không có tàu bay làm việc
+hôm nay không có tàu
+hôm nay đội nghỉ
+đội nghỉ bù
+đội nghỉ lễ
+ngày nghỉ của đội
+không có công việc trên cao
+không có công việc hóa chất
+không sử dụng thang
+không sử dụng dock
+không có kích nâng tàu bay
+không áp dụng cho ca này
+ca đêm không có việc
+đội đi học tập trung
+đội tăng cường cho đội khác
+tàu bay a ba hai mốt ở hangar một
+tàu a ba hai không
+tàu a ba năm mươi
+tàu bô inh bảy tám bảy
+tàu vê en a sáu trăm mười
+tàu số hiệu tám trăm chín mươi
+sàn bẩn, giẻ lau bẩn
+giẻ lau bị bẩn, để bừa trên sàn
+sàn bị bẩn, có vết dầu
+sàn trơn, có dầu mỡ
+thang chưa kéo vào, chưa lên rào chắn
+thang dock chưa kéo vào, chưa khóa bánh
+cửa chưa đóng, không có rào chắn
+đèn hỏng, chưa thay
+dụng cụ để bừa bãi, chưa cất
+bình chữa cháy hết hạn, chưa thay
+sàn có dầu, chưa lau
+trên sàn có vết dầu chưa lau
+trên cánh có vết dầu chưa lau
+vết dầu trên sàn chưa được lau sạch
+dầu nhỏ giọt từ động cơ xuống sàn
+dầu nhỏ giọt từ càng chính
+càng chính bị rò dầu
+càng mũi chưa cài chốt
+cạnh càng chính có giẻ lau
+cạnh càng mũi có vũng dầu
+dây điện không có máng che
+dây điện bị đứt lộ lõi đồng
+dây điện lộ lõi đồng
+dây điện kéo ngang lối đi
+dây cáp bị sờn mấy sợi
+dây cáp bị đứt mấy sợi
+cáp tời bị sờn
+cáp tời bị xoắn
+cáp cẩu bị sờn
+bình ô xy không có dây chằng
+bình khí để đứng không có dây chằng
+bình khí nén chưa chằng buộc
+hàng hóa chưa chằng buộc
+chưa chằng buộc chắc chắn
+vật nặng để trên cao chưa chằng
+phanh không ăn
+phanh xe đẩy không ăn
+phanh bị mòn
+đã báo tổ điện
+đã báo tổ điện sửa
+đã báo tổ điện nước
+đã báo tổ cơ khí
+đã báo tổ trưởng
+đã báo bộ phận an toàn
+đã báo cho ca sau
+đã báo cho bên quản lý hangar
+đã báo cho người phụ trách
+đã nhắc anh em
+đã nhắc anh em trong tổ
+đã nhắc nhở và thu dọn
+đã nhắc người để sai vị trí
+đã nhắc nhở tại chỗ
+đã khắc phục tại chỗ
+đã khắc phục bằng cách lau sạch
+đã khắc phục bằng cách kéo thang vào
+đã lên rào chắn
+đã dựng rào chắn
+đã đặt rào chắn
+đã kéo thang dock vào
+đã kéo thang dock vào vị trí
+đã kéo thang dock ra
+đã đóng cửa cargo
+đã đóng cửa buồng cargo
+đã đóng cửa khoang
+đã lau vết dầu
+đã lau vết dầu mỡ
+đã lau sạch vết dầu mỡ
+đã lau sạch sàn
+đã dọn sạch sàn
+đã giặt giẻ lau
+đã thay giẻ lau
+đã thay giẻ lau mới
+đã vứt giẻ lau bẩn
+đã bỏ giẻ lau bẩn vào thùng
+đã nhặt ốc vít
+đã nhặt vật lạ
+đã nhặt hết rác
+đã thu hồi dụng cụ
+đã đếm lại dụng cụ
+đã cài chốt
+đã cài chốt an toàn
+đã khóa bánh
+đã khóa bánh thang
+đã hạ thang
+đã hạ thang dock
+đã thu gọn dây điện
+đã cuốn dây điện
+đã cuốn gọn ống khí
+đã bơm lại lốp
+đã nạp lại bình
+đã đổi bình mới
+đã dán lại nhãn
+đã dán lại tem
+đã viết lại nhãn
+đã kẻ lại vạch
+đã sơn lại vạch kẻ
+đã chuyển ra ngoài hangar
+đã chuyển về kho
+đã đưa vào kho
+đã đưa đi sửa
+đã mang đi sửa
+đã mang đi đổ
+đã mang đi kiểm định
+đã gửi đi kiểm định
+đã xả áp
+đã ngắt nguồn
+đã ngắt cầu dao
+đã tắt máy
+đã tắt quạt
+đã tắt điều hòa
+đã tắt nguồn điện tàu bay
+đã nối đất tàu bay
+đã nối dây tiếp đất
+đã mở cửa thoát hiểm
+đã dọn lối thoát hiểm
+đã chuyển đồ chắn lối đi
+đã mặc áo phản quang
+đã đội mũ bảo hộ
+đã đeo dây an toàn
+đã đeo kính bảo hộ
+đã cấp găng tay mới
+đã cấp giày mới
+người dùng xong không trả về chỗ cũ
+dùng xong không cất
+dùng xong không dọn
+dùng xong không khóa
+dùng xong không tắt
+dùng xong để luôn trên sàn
+làm xong chưa dọn
+làm xong chưa thu dọn dụng cụ
+làm xong chưa đóng cửa khoang
+làm xong chưa lắp lại panel
+làm xong chưa hạ thang
+làm xong chưa kéo thang ra
+làm xong chưa ký
+sau khi làm xong chưa dọn dẹp
+sau khi làm xong chưa cất dụng cụ
+sau khi dùng xong chưa cất
+người đi lại dễ bị vấp
+người đi lại dễ bị trượt ngã
+dễ bị vấp ngã
+dễ bị trượt
+dễ bị rơi
+dễ bị đổ
+dễ bị va đầu
+dễ va vào người đi lại
+dễ gây cháy
+dễ rơi vào động cơ
+có nguy cơ rơi xuống
+có nguy cơ gãy
+có nguy cơ đổ
+có nguy cơ va chạm với tàu bay
+có nguy cơ bị kẹp tay
+không đảm bảo an toàn
+không an toàn
+không đủ điều kiện an toàn
+không đảm bảo vệ sinh
+không đảm bảo ánh sáng
+không ai trông coi
+không ai dọn
+không có người phụ trách
+không có người trông coi
+không đúng nơi quy định
+không theo quy định
+không có trong danh mục
+không rõ của ai
+không rõ nguồn gốc
+không biết của tổ nào
+của ca trước để lại
+của nhà thầu để lại
+của khách để quên
+hai người đứng trên một thang
+đứng trên thang không có người giữ
+đứng trên dock không đeo dây an toàn
+đứng trên nóc tàu không đeo dây an toàn
+làm việc trên nóc tàu
+đi bộ ngoài vạch kẻ
+đi vào khu vực kéo tàu
+đi qua dưới cánh không đội mũ
+va đầu vào cánh tà
+va đầu vào ăng ten
+va đầu vào gờ cửa
+vấp vào dây điện
+vấp vào ống khí
+trượt chân trên sàn có dầu
+trượt chân trên cầu thang
+ngã từ trên thang xuống
+rơi từ trên dock xuống
+bị dụng cụ rơi vào chân
+bị cửa kẹp tay
+bị cạnh sắc cứa vào tay
+cạnh sắc chưa bọc
+cạnh bàn sắc nhọn
+mép tôn sắc
+góc nhọn chưa bọc
+lỗ hở trên sàn chưa che
+khe hở trên sàn dock
+khe hở giữa dock và tàu
+khe hở lớn không có tấm che
+sàn dock có lỗ thủng
+sàn dock bị ọp ẹp
+lan can bị thấp
+lan can bị thiếu một đoạn
+cầu thang thiếu tay vịn
+cầu thang thiếu ánh sáng
+bậc thang bị mòn
+bậc thang bị gãy
+bậc cuối bị bong
+đèn nhấp nháy khó nhìn
+đèn trên dock không sáng
+khu vực tối không nhìn rõ
+trời tối thiếu ánh sáng
+hộp đèn bị vỡ
+nắp ổ điện bị vỡ
+ổ điện bị cháy đen
+ổ điện bị lỏng
+phích cắm bị lỏng
+dây sạc bị hở
+sạc điện thoại qua đêm
+sạc xe điện qua đêm
+sạc xe điện không có người trông
+sạc ắc quy trong hangar
+bếp điện dùng trong phòng nghỉ
+ấm siêu tốc không rút điện
+đun nước không có người trông
+xe đạp để trong hangar
+xe máy để chắn lối đi
+xe đẩy hàng để giữa lối đi
+xe đẩy dụng cụ chưa khóa bánh
+xe nâng chở quá tải
+xe nâng nâng người không có lồng
+xe kéo đi quá nhanh
+xe chạy sát tàu bay
+xe tiếp cận tàu bay không có người cảnh giới
+xe chưa kéo phanh tay
+xe chưa rút chìa khóa
+tàu bay chưa nối đất
+tàu bay chưa chèn bánh
+tàu bay kéo vào hangar chưa đóng cửa khoang
+cửa khoang mở không có rào chắn
+cửa tàu bay mở không có thang
+cửa tàu bay mở không có lưới chắn
+cửa khách mở không có dây chắn
+cửa buồng hàng mở
+cửa buồng hàng chưa đóng
+cửa khoang càng chưa cài chốt
+nắp ca pô chưa đóng
+nắp ca pô chưa chốt
+nắp động cơ mở không có thanh chống
+thanh chống nắp ca pô bị hỏng
+tấm panel để trên sàn
+tấm panel chưa bắt vít
+vít panel để lẫn lộn
+vít panel bị thiếu
+ghế khách bị bẩn
+thảm cabin bị bẩn
+thảm cabin chưa che
+sàn cabin chưa che
+sàn cabin có dầu mỡ
+sàn cargo có rác
+sàn cargo có nước
+sàn cargo chưa vệ sinh
+trong cargo có giẻ lau
+trong buồng cargo có dụng cụ
+trong buồng lái có rác
+trong khoang càng có dầu
+trong khoang điện tử có bụi
+trên cánh có dụng cụ
+trên cánh có giẻ lau
+trên cánh có vít
+trên nóc tủ có bụi
+trên nóc tủ để đồ
+trên kệ cao để đồ nặng
+trong tủ điện có đồ
+trong tủ chữa cháy để đồ
+trong ngăn kéo để lẫn lộn
+trong phòng nghỉ có mùi hôi
+trong phòng nghỉ để đồ bừa bộn
+trong hangar có người hút thuốc
+trong hangar có xe máy
+trong hangar nóng quá
+trong hangar nhiều bụi
+ngoài sân đỗ có rác
+ngoài sân đỗ có vật lạ
+sân đỗ có đá dăm
+sân đỗ có ổ gà
+sân đỗ bị nứt
+sân đỗ đọng nước mưa
+sân đỗ thiếu đèn
+túi ni lông bay trên sân đỗ
+rác bay vào gần động cơ
+rác chưa đổ từ hôm qua
+rác đầy tràn ra ngoài
+thùng rác không có nắp
+thùng rác để sai chỗ
+thùng rác để gần tàu bay
+thùng đựng giẻ dầu bị đầy
+thùng đựng giẻ dầu không có nắp
+thùng đựng giẻ dầu để ngoài nắng
+thiếu thùng đựng giẻ lau dầu
+thiếu thùng rác
+thiếu biển báo
+thiếu biển cảnh báo sàn trơn
+thiếu rào chắn
+thiếu dây chắn an toàn
+thiếu chèn bánh
+thiếu cọc tiêu
+thiếu bình chữa cháy
+thiếu người cảnh giới
+thiếu đèn
+thiếu dụng cụ
+thiếu dụng cụ trong hòm
+thiếu găng tay
+thiếu kính bảo hộ
+thiếu nút tai
+thiếu xà phòng
+thiếu giấy lau
+thiếu khay hứng dầu
+thiếu khay chống tràn
+thiếu nhãn trên chai
+thiếu tem trên thang
+thiếu tấm chắn
+thiếu tay vịn
+hết giẻ lau
+hết giấy lau
+hết găng tay
+hết nước uống
+hết pin
+hết mực in
+hết thuốc sát trùng
+hết băng gạc
+hết cồn
+chưa chụp ảnh hòm dụng cụ
+chưa gửi ảnh dụng cụ lên nhóm
+chưa kiểm đếm dụng cụ
+chưa đếm dụng cụ cuối ca
+chưa họp giao ban
+chưa đi kiểm tra vòng quanh tàu
+chưa thu gom giẻ lau
+chưa thu gom rác
+chưa thu hồi hóa chất thừa
+chưa trả hóa chất về kho
+chưa đậy nắp thùng
+chưa đậy nắp hóa chất
+chưa xả áp thiết bị
+chưa ngắt nguồn điện
+chưa ngắt nguồn khí
+chưa ngắt ắc quy
+chưa tắt đèn
+chưa tắt quạt
+chưa tắt điều hòa
+chưa tắt máy tính
+chưa rút phích cắm
+chưa cuộn ống khí
+chưa cuộn dây điện
+chưa kéo thang ra
+chưa kéo thang vào
+chưa kéo dock vào
+chưa hạ thang
+chưa hạ dock
+chưa đóng cửa cargo
+chưa đóng cửa khoang
+chưa đóng cửa kho
+chưa đóng nắp panel
+chưa khóa cửa kho
+chưa khóa tủ hóa chất
+chưa khóa bánh thang
+chưa cài chốt thang
+chưa cài chốt hãm bánh xe
+chưa lau sàn
+chưa lau dầu
+chưa lau bàn
+chưa quét sàn
+chưa đổ rác
+chưa thay bóng đèn
+chưa thay băng gạc
+chưa ký sổ giao ca
+chưa bàn giao dụng cụ
+chưa treo thẻ
+chưa dán tem
+chưa dán nhãn
+chưa có nhãn
+chưa có tem
+chưa có biển báo
+chưa có người trực
+chưa có người cảnh giới
+chưa có thẻ an toàn
+chưa có giấy phép
+chưa huấn luyện an toàn
+chưa đội mũ
+chưa đeo kính
+chưa đeo găng tay
+chưa đeo khẩu trang
+chưa mặc đồng phục
+chưa đi giày bảo hộ
+chưa có găng tay
+đọng nước dưới sàn
+nước chảy từ mái xuống
+nước chảy ra lối đi
+nước mưa hắt vào
+mưa dột vào tủ điện
+ống nước bị vỡ
+ống nước chảy nhỏ giọt
+vòi nước không khóa
+vòi nước chảy suốt ngày
+bồn rửa bị tắc
+nhà vệ sinh tắc
+nhà vệ sinh bẩn
+nhà vệ sinh có mùi
+nhà vệ sinh hỏng khóa
+nhà vệ sinh không có đèn
+quạt trần kêu to
+quạt trần rung mạnh
+quạt hỏng
+máy lạnh hỏng
+máy lạnh chảy nước
+cửa kính bị nứt
+cửa kính vỡ
+cửa sổ không đóng
+cửa cuốn bị kẹt
+cửa cuốn không lên
+cửa cuốn không xuống được
+cửa hangar kêu to
+cửa hangar mở không hết
+cửa thoát hiểm không mở được
+cửa thoát hiểm bị khóa trái
+đường thoát hiểm bị chắn
+lối đi bị chắn
+lối đi hẹp
+lối đi có dây điện
+lối đi có nhiều đồ
+lối đi bị xe đẩy chắn
+vạch kẻ bị mờ
+vạch kẻ mờ hết
+vạch kẻ chưa sơn lại
+nền nhà bị bong
+nền nhà có dầu
+nền nhà trơn
+nền trơn dễ ngã
+nền hangar bị nứt
+trần bị dột
+trần bị thủng
+tường bị nứt
+tường bị ẩm mốc
+tủ thuốc hết băng gạc
+tủ thuốc có thuốc hết hạn
+tủ đồ bừa bộn
+tủ đồ không khóa
+bàn làm việc bừa bộn
+bàn làm việc bẩn
+bàn giá chưa cài chốt
+bàn giá bẩn
+giá để hàng quá tải
+giá để đồ bị nghiêng
+ghế bị gãy
+ghế hỏng
+máy tính hỏng
+máy in hỏng
+máy in hết giấy
+bộ đàm hỏng
+bộ đàm hết pin
+đồng hồ bị hỏng
+đồng hồ hết hạn kiểm định
+đồng hồ chỉ sai
+cờ lê lực hết hạn hiệu chuẩn
+cờ lê bị mòn
+tua vít bị gãy
+tua vít bị sứt đầu
+kìm bị hỏng
+búa bị lỏng cán
+búa long cán
+dao để hở lưỡi
+dao rọc giấy để trên bàn
+khoan không có nắp che
+đá mài bị nứt
+đá mài bị mòn
+máy mài không có tấm chắn
+mài bắn tia lửa
+hàn gần bình khí
+hàn gần thùng dầu
+hàn không có bình chữa cháy
+cắt sắt không đeo kính
+khoan trên cao không đeo dây
+sơn không có thông gió
+sơn trong phòng kín
+sơn không đeo mặt nạ
+mùi sơn nồng nặc
+mùi dầu trong khoang
+mùi khét ở ổ điện
+có mùi khét
+có mùi gas
+có khói
+có tia lửa
+có tiếng nổ nhỏ
+có tiếng kêu lạ
+có nhiều muỗi
+có rắn trong kho
+có tổ ong
+có mảnh kính vỡ
+có đinh trên sàn
+có ốc vít trên sàn
+có dụng cụ trên cánh
+có giẻ lau trong khoang
+có giẻ lau trên sàn
+có dây lock wire trên sàn
+có người hút thuốc
+có người ngủ
+có người không đội mũ
+có người đứng dưới cẩu
+có trẻ em vào hangar
+có khách vào không đeo thẻ
+hôm nay không có việc
+hôm nay không có tàu bay
+hôm nay cả tổ đi học
+hôm nay tổ nghỉ
+hôm nay mất điện
+mất điện từ sáng
+mất nước từ sáng
+tàu bay chưa về
+tàu bay đi rồi
+tàu bay đang bay
+tàu bay về muộn
+không có tàu trong ca
+không có tàu bay cần làm
+không có hóa chất
+không sử dụng hóa chất
+không làm việc trên cao
+không có việc nguy hiểm
+không có người mới
+không có sự cố
+không có gì bất thường
+không phát hiện gì
+không có vấn đề gì
+mọi thứ bình thường
+mọi thứ đều tốt
+tất cả đều đạt
+ốc vít và dây lock wire rơi trên sàn
+giẻ lau và ốc vít còn trên sàn
+giẻ lau và dụng cụ để lẫn lộn
+kìm và tua vít để trên cánh
+dụng cụ và vật tư để lẫn lộn
+dụng cụ và giẻ lau để bừa bãi
+bàn và ghế để chắn lối đi
+sàn bẩn và trơn
+sàn có dầu và nước
+quạt kêu to và rung
+máy kêu to và rung mạnh
+kêu to và nóng
+đã thu dọn và cất vào tủ
+đã thu gom và bỏ vào thùng rác
+đã dọn sạch và lau khô
+đã lau sạch và đặt biển cảnh báo
+đã khóa và rút chìa khóa
+đã nhắc nhở và yêu cầu dọn dẹp
+đã báo và chờ sửa chữa
+cần dọn sạch và lau khô
+không đội mũ và không đeo kính
+không có găng tay và kính bảo hộ
+dây tiếp đất của tàu bay bị đứt
+dây tiếp đất của tàu bay bị lỏng
+nắp của thùng rác bị mất
+cửa của kho bị hỏng khóa
+chìa khóa của xe để trên bàn
+chìa khóa để trên bàn
+chìa khóa cắm trên xe
+chìa khóa tủ để ngoài
+tay nắm bị gãy
+cần điều khiển bị gãy
+cần điều khiển chưa treo thẻ
+cần điều khiển dock bị hỏng
+nút điều khiển dock bị hỏng
+điều khiển cẩu bị hỏng
+điều khiển cửa cuốn bị hỏng
+không tắt đèn khi ra về
+không tắt quạt khi ra về
+không tắt máy khi ra ngoài
+không tắt điều hòa khi ra về
+không đậy kín nắp thùng
+không đậy kín nắp hóa chất
+nắp đậy không kín
+chưa sạc hết bình
+sạc không vào
+mưa to nước tràn vào hangar
+mưa tạt vào khu vực làm việc
+gãy lưng tựa
+gãy một chân
+thang gãy một chân
+ghế gãy lưng tựa
+kính chắn máy mài bị vỡ
+kính bảo vệ máy mài bị vỡ
+khay hứng dầu bị tràn
+khay hứng dầu bị đầy
+đã báo cáo giám đốc
+giám đốc đi kiểm tra
+phó giám đốc nhắc nhở
+đốc công nhắc nhở
+trưởng ca nhắc nhở
+đội trưởng đã nhắc nhở
+đoàn kiểm tra nhắc nhở
+nhắc nhở nhiều lần chưa khắc phục
+nhắc nhiều lần vẫn vi phạm
+chưa khắc phục
+vẫn chưa sửa
+vẫn chưa thay
+vẫn còn bẩn
+vẫn còn dầu
+vẫn còn rác
+lỗi này lặp lại
+lần trước đã nhắc
+hôm qua đã báo
+báo từ tuần trước chưa sửa
+da tay bị khô
+da tay bị ngứa
+da tay bị bỏng rát
+da bị ngứa do hóa chất
+dị ứng với hóa chất
+mắt bị cay
+mắt bị đỏ
+bị cay mắt do bụi
+bị nhức đầu do mùi hóa chất
+bị chóng mặt
+bị say nắng
+bị mệt
+gửi ảnh lên nhóm zalo
+đã gửi ảnh lên nhóm viber
+đã báo trên nhóm zalo

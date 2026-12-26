@@ -3,17 +3,22 @@
  *  bảng ngữ cảnh (ngu_canh.bin, cùng app). Tải dở thì lần sau tải tiếp (nghe_worker.js). Lưu ở cache NGHE_CACHE.
  *  Không tự tải khi máy bật Tiết kiệm dữ liệu, hoặc người dùng đã bấm "Xóa khỏi máy" ở màn Tài khoản.
  *  Bấm Nói → ghi âm; bấm Dừng → bỏ bớt im lặng hai đầu → mô hình đổi thành chữ → chèn vào chỗ con trỏ.
+ *  Ghi âm (v4.12): MediaRecorder ghi ở luồng riêng của trình duyệt nên máy bận cũng không mất tiếng; tắt các bộ lọc tiếng của
+ *  máy (chống vọng, chống ồn, tự chỉnh to nhỏ) vì chúng làm méo tiếng; nút chỉ hiện "Dừng" khi micro đã thật sự mở.
  *  Khi nào dùng (NGHE.shouldUse): đã tải xong thì luôn dùng, cả khi có mạng; trừ khi người dùng chọn "Có mạng thì dùng Google".
  *  Chưa tải xong thì dùng nhận dạng của trình duyệt (giong_noi.js); nhận dạng đó lỗi thì chuyển sang đây (NGHE.canFallback). */
 'use strict';
 
-const NGHE_KEY = 'vaeco_nghe_offline';        // { ready: tên kho đã tải đủ, ver: bản app lúc tải, off: người dùng đã xóa khỏi máy, google: có mạng thì dùng Google }
+const NGHE_KEY = 'vaeco_nghe_offline';        // { ready: tên kho đã tải đủ, ver: bản app lúc tải, off: người dùng đã xóa khỏi máy, google: có mạng thì dùng Google, thuCu: máy không đọc được file MediaRecorder,
+                                              //   giong: máy nghe giọng người dùng này chắc tới đâu, trung bình các lần nói }
 const NGHE_CACHE = 'giong-noi-offline-v2';    // trùng KHO trong nghe_worker.js
 const NGHE_CU = ['transformers-cache', 'giong-noi-offline-v1', 'giong-noi-offline-khuc']; // mô hình Whisper 260 MB của bản 4.9–4.10
 const NGHE_MB = 90;
 const NGHE_MAX_MS = 2 * 60 * 1000; // ghi tối đa 2 phút mỗi lần
 const NGHE_DUOI_MS = 250;          // bấm Dừng rồi vẫn thu thêm một nhịp: hay bấm khi chưa dứt tiếng cuối
 const NGHE_NGHI_MS = 60 * 1000;    // không dùng thì trả lại bộ nhớ
+const NGHE_MIC = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+const NGHE_KIEU = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']; // kiểu file ghi âm: Android/Chrome, iPhone, còn lại
 /** Mô-đun wasm nhỏ nhất có lệnh SIMD – máy không chạy được thì bộ nghe cũng không chạy được. */
 const NGHE_SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
 
@@ -21,7 +26,7 @@ const NGHE = {
   w: null, runs: {}, runId: 0,
   dl: null,    // { loaded, total } khi đang tải
   err: '',     // lý do lần tải gần nhất hỏng
-  rec: null,   // phiên ghi âm: { ta, wrap, before, after, stream, ctx, proc, chunks, sr, timer, t0 }
+  rec: null,   // phiên ghi âm: { ta, wrap, before, after, stream, chunks, timer, dangThu, mr | ctx + proc + sr }
   busy: null,  // ô đang chờ đổi chữ
   idle: 0,     // hẹn giờ trả bộ nhớ
 
@@ -106,40 +111,32 @@ const NGHE = {
   async start(ta, wrap, before, after) {
     this.cancel();
     clearTimeout(this.idle);
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const r = this.rec = { ta, wrap, before, after, chunks: [], t0: Date.now() };
-    micUi(wrap, true); micHint(wrap, 'Đang mở micro…');
-    try { r.ctx = new AC(); } catch (e) { this.fail(r, 'Máy không mở được bộ ghi âm.'); return; }
+    const r = this.rec = { ta, wrap, before, after, chunks: [] };
+    micUi(wrap, 'cho'); micHint(wrap, 'Đang mở micro, chờ một chút…');
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: NGHE_MIC }); }
     catch (e) { this.fail(r, e && e.name === 'NotAllowedError' ? 'App chưa được phép dùng micro (bật trong cài đặt trang web của trình duyệt).' : 'Không mở được micro của máy.'); return; }
-    if (this.rec !== r) { stream.getTracks().forEach((t) => t.stop()); return; } // đã hủy trong lúc chờ quyền
     r.stream = stream;
-    try { await r.ctx.resume(); } catch (e) { /* đã chạy */ }
-    r.sr = r.ctx.sampleRate;
-    micBuzz(); // rung trước khi thu, để tiếng rung không lẫn vào lời nói
-    const src = r.ctx.createMediaStreamSource(stream);
-    r.proc = r.ctx.createScriptProcessor(4096, 1, 1);
-    r.proc.onaudioprocess = (e) => { if (!r.closed) r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
-    src.connect(r.proc); r.proc.connect(r.ctx.destination);
+    if (this.rec !== r) { this.close(r); return; } // đã hủy trong lúc chờ quyền
+    try { await ngheThu(r); } catch (e) { this.fail(r, 'Máy không mở được bộ ghi âm.'); return; }
+    if (this.rec !== r) return;
+    r.dangThu = true;
+    micUi(wrap, true); micHint(wrap, 'Đang nghe… nói xong bấm Dừng');
     r.timer = setTimeout(() => { if (this.rec === r) this.stop(); }, NGHE_MAX_MS);
-    micHint(wrap, 'Đang nghe… nói xong bấm Dừng');
     this.worker().postMessage({ type: 'load' }); // nạp mô hình song song khi đang nói
   },
-  /** Dừng ghi âm. Ngừng micro ngay; trả lại các mẫu âm thanh đã ghi. */
+  /** Tắt micro và mọi thứ của phiên ghi âm */
   close(r) {
     r.closed = true;
     clearTimeout(r.timer);
+    try { if (r.mr && r.mr.state !== 'inactive') r.mr.stop(); } catch (e) { /* đã dừng */ }
     try { r.proc && r.proc.disconnect(); } catch (e) { /* đã ngắt */ }
     try { r.stream && r.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* đã dừng */ }
     try { r.ctx && r.ctx.close(); } catch (e) { /* đã đóng */ }
-    let n = 0; r.chunks.forEach((c) => { n += c.length; });
-    const all = new Float32Array(n); let o = 0;
-    r.chunks.forEach((c) => { all.set(c, o); o += c.length; });
-    return all;
   },
   fail(r, why) {
-    if (this.rec === r) { this.rec = null; this.close(r); }
+    if (this.rec !== r) { this.close(r); return; } // đã hủy trong lúc mở micro
+    this.rec = null; this.close(r);
     micUi(r.wrap, false);
     micKeyboard(r.ta, r.wrap, why);
   },
@@ -158,27 +155,33 @@ const NGHE = {
   async stop() {
     const r = this.rec;
     if (!r) return;
+    if (!r.dangThu) { this.cancel(); return; } // micro chưa mở xong: coi như đổi ý
     this.rec = null;
     const job = this.busy = { ta: r.ta, wrap: r.wrap, cancelled: false };
     micUi(r.wrap, false);
     r.wrap.classList.add('busy');
     micHint(r.wrap, 'Đang đổi thành chữ…');
     await new Promise((ok) => setTimeout(ok, NGHE_DUOI_MS));
-    const raw = this.close(r);
+    let raw = null;
+    try { raw = await ngheThuXong(r); } catch (e) { if (r.mr) this.save({ thuCu: true }); } // không đọc được file vừa ghi → lần sau ghi kiểu cũ
+    this.close(r);
     micBuzz();
     if (job.cancelled) return;
+    if (!raw) { this.done(job); micHint(r.wrap, 'Máy không đọc được đoạn vừa ghi. Bấm Nói để thử lại.'); return; }
     try {
-      const audio = ngheCat(await ngheTo16k(raw, r.sr || 16000));
+      const audio = ngheCat(raw);
       if (!audio) { this.done(job); micHint(r.wrap, 'Chưa nghe được. Bấm Nói để thử lại.'); return; }
       const id = ++this.runId;
       const out = await new Promise((ok, no) => {
         this.runs[id] = { ok, no };
-        this.worker().postMessage({ type: 'run', id, audio }, [audio.buffer]);
+        this.worker().postMessage({ type: 'run', id, audio, giong: this.cfg().giong }, [audio.buffer]);
       });
       if (job.cancelled) return;
       this.done(job);
       const text = String(out.text || '').trim();
       if (!text) { micHint(r.wrap, 'Chưa nghe rõ. Bấm Nói để thử lại.'); return; }
+      const { giong } = this.cfg();
+      this.save({ giong: giong == null ? out.chac : 0.8 * giong + 0.2 * out.chac }); // quen dần giọng người dùng máy này
       if (!r.ta.isConnected) return;
       const t = micText(r.before, text, r.after, r.ta.maxLength);
       r.ta.value = t.text;
@@ -202,6 +205,53 @@ const NGHE = {
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) NGHE.nghi(); });
 
+/** Bắt đầu thu tiếng vào r, xong khi đã thật sự thu. Rung ngay trước khi thu để tiếng rung không lẫn vào lời nói. */
+function ngheThu(r) {
+  const kieu = window.MediaRecorder && !NGHE.cfg().thuCu && NGHE_KIEU.find((k) => MediaRecorder.isTypeSupported(k));
+  if (kieu) {
+    return new Promise((ok, no) => {
+      const m = r.mr = new MediaRecorder(r.stream, { mimeType: kieu, audioBitsPerSecond: 128000 });
+      m.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
+      m.onerror = (e) => no(e.error || new Error('MediaRecorder'));
+      m.onstart = ok;
+      micBuzz();
+      m.start();
+      setTimeout(ok, 1000); // có máy không báo đã bắt đầu
+    });
+  }
+  // kiểu cũ: tiếng đi qua luồng chính của app, máy bận thì có thể mất từng đoạn ngắn
+  r.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  r.sr = r.ctx.sampleRate;
+  return r.ctx.resume().catch(() => {}).then(() => {
+    micBuzz();
+    const src = r.ctx.createMediaStreamSource(r.stream);
+    r.proc = r.ctx.createScriptProcessor(4096, 1, 1);
+    r.proc.onaudioprocess = (e) => { if (!r.closed) r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(r.proc); r.proc.connect(r.ctx.destination);
+  });
+}
+/** Dừng thu → các mẫu âm thanh 16 kHz */
+async function ngheThuXong(r) {
+  if (r.mr) {
+    if (r.mr.state !== 'inactive') await new Promise((ok, no) => { r.mr.onstop = ok; r.mr.stop(); setTimeout(() => no(new Error('Không dừng được bộ ghi âm')), 3000); });
+    return ngheGiaiMa(new Blob(r.chunks, { type: r.mr.mimeType }));
+  }
+  let n = 0; r.chunks.forEach((c) => { n += c.length; });
+  const all = new Float32Array(n); let o = 0;
+  r.chunks.forEach((c) => { all.set(c, o); o += c.length; });
+  return ngheTo16k(all, r.sr);
+}
+/** File ghi âm (webm, mp4) → các mẫu âm thanh 16 kHz */
+async function ngheGiaiMa(blob) {
+  const buf = await blob.arrayBuffer();
+  let b;
+  try { b = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(buf.slice(0)); } // trình duyệt tự đổi về 16 kHz
+  catch (e) { // máy không nhận 16 kHz → giải mã ở tần số của máy rồi đổi
+    const c = new (window.AudioContext || window.webkitAudioContext)();
+    try { b = await c.decodeAudioData(buf); } finally { c.close(); }
+  }
+  return ngheTo16k(b.getChannelData(0), b.sampleRate);
+}
 /** Đổi tần số lấy mẫu về 16 kHz (mô hình cần 16 kHz). */
 async function ngheTo16k(data, sr) {
   if (!data.length || sr === 16000) return data;
@@ -214,7 +264,8 @@ async function ngheTo16k(data, sr) {
   const out = await oc.startRendering();
   return new Float32Array(out.getChannelData(0));
 }
-/** Bỏ bớt im lặng hai đầu cho nhanh (khung 20 ms), chừa nửa giây để không mất âm nhẹ. Trả null nếu không có tiếng gì. */
+/** Bỏ bớt im lặng hai đầu cho nhanh (khung 20 ms), chừa nửa giây để không mất âm nhẹ; tiếng thu nhỏ quá thì cho to lên.
+ *  Trả null nếu không có tiếng gì. */
 function ngheCat(a) {
   const F = 320, n = Math.floor(a.length / F);
   if (n < 10) return null; // < 0,2 giây
@@ -225,13 +276,15 @@ function ngheCat(a) {
     for (let j = i * F; j < (i + 1) * F; j++) s += a[j] * a[j];
     rms[i] = Math.sqrt(s / F); if (rms[i] > peak) peak = rms[i];
   }
-  if (peak < 0.003) return null;
-  const thr = Math.min(0.01, Math.max(0.002, peak * 0.05)); // không vượt 0,01: một tiếng động to không làm mất lời nói nhỏ
+  if (peak < 0.0005) return null; // micro không ra tiếng; chỉ có tiếng ồn thì nghe_may.js tự loại
+  const thr = Math.min(0.01, peak * 0.05); // không vượt 0,01: một tiếng động to không làm mất lời nói nhỏ
   let first = 0, last = n - 1;
   while (first < n && rms[first] < thr) first++;
   while (last > first && rms[last] < thr) last--;
-  const pad = 8000;
-  return a.slice(Math.max(0, first * F - pad), Math.min(a.length, (last + 1) * F + pad));
+  const pad = 8000, out = a.slice(Math.max(0, first * F - pad), Math.min(a.length, (last + 1) * F + pad));
+  const to = Math.min(30, 0.1 / peak);
+  if (to > 1) for (let i = 0; i < out.length; i++) out[i] *= to;
+  return out;
 }
 
 /** Cập nhật thanh tải trên thẻ (nếu đang mở màn Tài khoản) mà không vẽ lại cả thẻ. */

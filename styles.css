@@ -1378,7 +1378,8 @@ textarea, select, input { font-family: inherit; }
 .row-btns > .mic-wrap { flex: 1 1 100%; }
 .mic-btn { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* v4.9 – Nghe giọng nói trên máy (nghe_offline.js) */
-.mic-wrap.busy .mic-btn { opacity: .55; pointer-events: none; }
+.mic-wrap.busy .mic-btn, .mic-wrap.wait .mic-btn { opacity: .55; }
+.mic-wrap.busy .mic-btn { pointer-events: none; }
 .ng-bar { height: 8px; border-radius: 99px; background: var(--brand-soft); overflow: hidden; margin: 6px 0; }
 .ng-bar i { display: block; height: 100%; background: var(--brand); transition: width .3s; }
 .ng-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }

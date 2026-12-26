@@ -143,5 +143,38 @@ function datLaiMatKhauDoi_(team) {
   } finally { lock.releaseLock(); }
 }
 
+/* ---------- TÀI KHOẢN P0 ẨN (toàn quyền, không nằm trong sổ USERS) ----------
+ * Mã đăng nhập + mật khẩu KHÔNG để trong repo công khai. Cách đặt:
+ *   1) Apps Script → Cài đặt dự án → Thuộc tính tập lệnh: thêm một thuộc tính
+ *        tên   V3_P0_SETUP
+ *        giá trị theo dạng  <Mã VAECO>|<mật khẩu>   (ngăn cách bằng dấu |)
+ *   2) Chạy hàm datTaiKhoanP0() một lần.
+ * Hàm sẽ băm mật khẩu, lưu V3_P0_ID / V3_P0_SALT / V3_P0_HASH và XÓA V3_P0_SETUP
+ * (mật khẩu thô không còn ở đâu cả). Đổi mật khẩu: đặt lại V3_P0_SETUP rồi chạy lại. */
+function datTaiKhoanP0() {
+  const pr = props_();
+  const raw = String(pr.getProperty(P + 'P0_SETUP') || '').trim();
+  const i = raw.indexOf('|');
+  if (i < 0) throw new Error('Thêm thuộc tính tập lệnh ' + P + 'P0_SETUP = "<Mã VAECO>|<mật khẩu>" trước khi chạy.');
+  const id = vaeId_(raw.slice(0, i));
+  const pw = raw.slice(i + 1);
+  if (!id || !pw) throw new Error(P + 'P0_SETUP phải có dạng "<Mã VAECO>|<mật khẩu>".');
+  const salt = hex_(randBytes_(16));
+  pr.setProperty(P + 'P0_ID', id);
+  pr.setProperty(P + 'P0_SALT', salt);
+  pr.setProperty(P + 'P0_HASH', hashPw_(pw, salt));
+  pr.deleteProperty(P + 'P0_SETUP');
+  const r = { tai_khoan_p0: id, da_dat: true };
+  Logger.log(JSON.stringify(r));
+  return r;
+}
+/** Gỡ hẳn tài khoản P0 ẩn (xóa cả ba thuộc tính). */
+function xoaTaiKhoanP0() {
+  const pr = props_();
+  [P + 'P0_ID', P + 'P0_SALT', P + 'P0_HASH', P + 'P0_SETUP'].forEach((k) => pr.deleteProperty(k));
+  Logger.log('Đã gỡ tài khoản P0.');
+  return { da_go: true };
+}
+
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.9.0'; }
+function ver_90_cai_dat_() { return '4.10.0'; }

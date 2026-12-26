@@ -53,151 +53,61 @@ function enablePKT_() {
   if (s && !/PKT/i.test(s)) setSetting_('scan_teams', s.replace(/\s*$/, '') + ', PKT');
   props_().setProperty(P + 'PKT_ON', now_());
 }
-/** Mỗi 15 phút, ba loại nhắc cho người được phân công (mỗi loại một lần mỗi phiếu):
+/** Lịch chạy 5 phút một lần. Mỗi phân công nhắc mỗi loại đúng một lần (khóa ở V3_SHIFT_SENT):
  *  - T: 30 phút trước giờ vào ca (ca bắt đầu từ 7:30 trở xuống đã có nhắc 7:00 sáng);
- *  - D (v4.7): vừa đến giờ vào ca → mở checklist, chấm phần đầu ca;
- *  - K (v4.7): còn 60 phút hết ca mà phiếu chưa nộp → hoàn thành phần cuối ca và ký. Xét cả ca đêm bắt đầu từ hôm qua. */
+ *  - D / G / C (v4.9): đến giờ mở phần đầu ca / giữa ca (+60 phút) / cuối ca (+300 phút);
+ *  - K / R (v4.9): còn 60 phút / 20 phút hết ca mà phiếu chưa nộp. Xét cả ca đêm bắt đầu từ hôm qua.
+ *  App đang mở thì tự kêu tiếng riêng theo cùng các mốc này (js/lib/nhac_ca.js). */
+const SHIFT_KINDS = 'TDGCKR'; // trùng lúc thì chỉ gửi loại đứng sau
 function shiftReminder() {
-  const today = ymd_(), yest = addDays_(today, -1);
+  const today = ymd_(), yest = addDays_(today, -1), now = Date.now();
   const pr = props_();
   let sent = {};
   try { sent = JSON.parse(pr.getProperty(P + 'SHIFT_SENT') || '{}'); } catch (e) { sent = {}; }
-  Object.keys(sent).forEach((k) => { if (k.slice(0, 10) < yest) delete sent[k]; });
+  const keyOf = (a, k) => a.shift_date + '|' + (k === 'T' ? '' : k + '|') + a.asg_id; // T giữ khóa như bản trước để không nhắc trùng lúc nâng cấp
+  const hits = asgBetween_(yest, today, null)
+    .map((a) => ({ a: a, kinds: shiftRemindKinds_(a, now).filter((k) => !sent[keyOf(a, k)]) })).filter((x) => x.kinds.length);
+  if (!hits.length) return { sent: 0 }; // phần lớn các lượt dừng ở đây, chỉ đọc bảng phân công
   const off = {};
   uniqMonths_([today, yest]).forEach((ym) => { try { needReplace_(ym).forEach((x) => { off[x.a.asg_id] = 1; }); } catch (e) { /* bỏ qua */ } });
+  const ph = phieuMap_(yest, today);
   const due = {}; // loại|người → các phiếu
-  let ph = null;
-  asgBetween_(yest, today, null).filter((a) => !off[a.asg_id]).forEach((a) => {
-    const kinds = shiftRemindKinds_(a, Date.now());
-    kinds.forEach((k) => {
-      const key = a.shift_date + '|' + (k === 'T' ? '' : k + '|') + a.asg_id; // T giữ khóa như bản trước để không nhắc trùng lúc nâng cấp
-      if (sent[key]) return;
-      if (k === 'K') { ph = ph || phieuMap_(yest, today); if ((ph[a.asg_id] || {}).status === 'submitted') return; }
-      sent[key] = 1;
-      const g = k + '|' + normId_(a.vaeco_id);
-      (due[g] = due[g] || []).push(a);
-    });
+  hits.filter((x) => !off[x.a.asg_id]).forEach((x) => {
+    x.kinds.forEach((k) => { sent[keyOf(x.a, k)] = 1; });
+    if ((ph[x.a.asg_id] || {}).status === 'submitted') return;
+    const g = x.kinds[x.kinds.length - 1] + '|' + normId_(x.a.vaeco_id);
+    (due[g] = due[g] || []).push(x.a);
   });
+  Object.keys(sent).forEach((k) => { if (k.slice(0, 10) < yest) delete sent[k]; });
   pr.setProperty(P + 'SHIFT_SENT', JSON.stringify(sent));
-  const msgs = Object.keys(due).map((g) => shiftRemindMsg_(g.charAt(0), g.slice(2), due[g]));
+  const msgs = Object.keys(due).map((g) => shiftRemindMsg_(g.charAt(0), g.slice(2), due[g], now));
   return msgs.length ? pushSend_(msgs) : { sent: 0 };
 }
 function uniqMonths_(days) { const o = {}; days.forEach((d) => { o[ymOf_(d)] = 1; }); return Object.keys(o); }
-/** Lúc này cần nhắc loại nào cho phân công này: 'T' trước ca, 'D' đầu ca, 'K' còn 60 phút hết ca. Lịch chạy 15 phút một lần nên để khoảng đón 40 phút. */
+/** Lúc này cần nhắc loại nào cho phân công này, theo thứ tự SHIFT_KINDS. Các mốc phải khớp NHAC.marks (js/lib/nhac_ca.js) và PHASE_AFTER (js/core/hang_muc.js). */
 function shiftRemindKinds_(a, nowMs) {
   const s = shiftSpan_(a.work_code);
   if (!s) return []; // mã không có giờ ca (trực oncall…): chỉ có nhắc 7:00 sáng
-  const m = (nowMs - dayStart_(a.shift_date)) / 60000, out = [];
-  if (s[0] > PUSH_MORNING_HOUR * 60 + 30 && s[0] - m > 0 && s[0] - m <= 40) out.push('T');
-  if (m >= s[0] && m < s[0] + 40) out.push('D');
-  if (m >= s[1] - 60 && m < s[1] - 20) out.push('K');
-  return out;
+  const m = (nowMs - dayStart_(a.shift_date)) / 60000;
+  const at = (x, to) => x < s[1] && m >= x && m < to;
+  const on = { T: s[0] > PUSH_MORNING_HOUR * 60 + 30 && at(s[0] - 30, s[0]), D: at(s[0], s[0] + 40), G: at(s[0] + 60, Math.min(s[0] + 100, s[1])),
+    C: at(s[0] + 300, Math.min(s[0] + 340, s[1])), K: at(s[1] - 60, s[1] - 20), R: at(s[1] - 20, s[1]) };
+  return SHIFT_KINDS.split('').filter((k) => on[k]);
 }
-function shiftRemindMsg_(k, to, list) {
+function shiftRemindMsg_(k, to, list, nowMs) {
   const a = list[0], brs = brsText_(list), line = dayLine_(a.shift_date, a.team, a.work_code);
   const o = { to: to, url: './?date=' + a.shift_date };
   if (k === 'T') return Object.assign(o, { tag: 'shift-' + a.shift_date, title: 'Sắp vào ca ' + a.work_code + ' – ' + brs,
     body: 'Bạn có lịch kiểm tra ' + brs + ' ca ' + a.work_code + ' hôm nay\n' + line + '\nĐiền checklist trong giờ ca.' });
-  if (k === 'D') return Object.assign(o, { tag: 'shift-dau-' + a.shift_date, title: 'Đã vào ca ' + a.work_code + ' – ' + brs,
-    body: 'Mở checklist ' + brs + ', kiểm tra phần đầu ca\n' + line });
-  return Object.assign(o, { tag: 'shift-cuoi-' + a.shift_date, title: 'Còn khoảng 1 giờ hết ca – ' + brs,
-    body: 'Hoàn thành checklist ' + brs + ' phần cuối ca và ký xác nhận\n' + line });
+  Object.assign(o, { kind: k, date: a.shift_date, tag: 'nhac-' + a.shift_date + '-' + k, ttl: k === 'R' ? 1200 : 2400 }); // máy tắt mạng lâu quá thì bỏ, không báo muộn
+  const open = { D: 'đầu ca', G: 'giữa ca', C: 'cuối ca' }[k];
+  if (open) return Object.assign(o, { title: 'Đã mở checklist ' + open, body: 'Kiểm tra ' + brs + ' phần ' + open + '\n' + line });
+  const left = Math.max(1, Math.ceil(shiftSpan_(a.work_code)[1] - (nowMs - dayStart_(a.shift_date)) / 60000));
+  return Object.assign(o, { title: 'Còn ' + left + ' phút hết ca', body: (k === 'R' ? 'Chưa nộp' : 'Kiểm tra lại') + ' checklist ' + brs + '. Làm nốt và ký xác nhận.\n' + line });
 }
-/* ---------- PHÂN CẤP (tab PHAN_CAP trong sổ hệ thống) ---------- */
-/** {VAE…: {team, role}} – P1/P2/P3 ghi trong PHAN_CAP: giữ đội ghi trong bảng khi quét chấm công. */
-function mgrPinMap_() {
-  if (MEMO.pin) return MEMO.pin;
-  const out = {};
-  let rows = [];
-  try { rows = cfg_('PHAN_CAP').rows; } catch (e) { rows = []; }
-  rows.forEach((r) => {
-    const id = normId_(r.vaeco_id);
-    const role = String(r.role || '').trim() ? roleOf_(r.role) : '';
-    if (!/^VAE\d+$/.test(id) || !role || rankOf_(role) > 3) return;
-    if (!out[id] || rankOf_(role) < rankOf_(out[id].role)) out[id] = { team: p2Team_(r.team), role: role };
-  });
-  return (MEMO.pin = out);
-}
-/** Nạp phân cấp từ tab PHAN_CAP vào tài khoản: cấp cao nhất của mỗi người; P1/P2/P3 theo đội ghi trong bảng (P2 ở nhiều đội → mgr_teams);
- *  Line Đội 5 (LUF/VNA); người không có trong bảng → P4_SAG. Chạy một lần sau khi sửa bảng (hàm apDungPhanCap). */
-function applyPhanCap_() {
-  const pc = cfg_('PHAN_CAP').rows;
-  if (!pc.length) return { skipped: 'Tab PHAN_CAP trống' };
-  MEMO.pin = null;
-  const t = cfg_('USERS');
-  const map = {};
-  t.rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
-  let st = null;
-  const want = {}, miss = [];
-  pc.forEach((r) => {
-    let id = normId_(r.vaeco_id);
-    const team = p2Team_(r.team);
-    if (!/^VAE\d+$/.test(id) && r.full_name) {
-      st = st || staff_(ymOf_(ymd_()));
-      const nm = String(r.full_name).trim().toLowerCase();
-      const hit = Object.keys(st).filter((x) => String(st[x].name || '').trim().toLowerCase() === nm && staffIn_(st, x, team));
-      id = hit.length === 1 ? hit[0] : '';
-    }
-    if (!id) { miss.push(r.full_name + ' (' + team + ')'); return; }
-    const w = want[id] = want[id] || { role: '', teams: [], chuc_vu: '', line: '', name: r.full_name, atv: '' };
-    const role = String(r.role || '').trim() ? roleOf_(r.role) : '';
-    if (role) {
-      if (!w.role || rankOf_(role) < rankOf_(w.role)) { w.role = role; if (rankOf_(role) <= 3) w.teams = [team]; if (r.chuc_vu) w.chuc_vu = r.chuc_vu; }
-      else if (role === w.role && rankOf_(role) <= 3 && w.teams.indexOf(team) < 0) w.teams.push(team);
-    }
-    if (r.line) w.line = String(r.line).toUpperCase();
-    if (role === 'P3') w.atv = 'P3'; // dòng P3 (kể cả P4_ATVSLD cũ) → P1/P2 đồng thời thuộc P3
-  });
-  let changed = 0, added = 0;
-  const bump = (u) => { u.token_ver = (Number(u.token_ver) || 0) + 1; };
-  Object.keys(want).forEach((id) => {
-    const w = want[id];
-    let u = map[id];
-    if (!u) {
-      if (!w.role || rankOf_(w.role) > 3) return; // P4 chưa có tài khoản: đợi quét bảng chấm công
-      u = { vaeco_id: id, full_name: w.name, team: w.teams[0], role: w.role, active: true, manual: false, updated_by: 'PHAN_CAP', updated_at: now_(), _dirty: true };
-      t.rows.push(u); map[id] = u; added++;
-    }
-    const before = JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]);
-    if (w.role) {
-      if (roleOf_(u.role) !== w.role) bump(u);
-      u.role = w.role;
-      if (rankOf_(w.role) <= 3) { u.team = w.teams[0]; u.mgr_teams = w.teams.slice(1).join(', '); u.home_team = ''; u.home_role = ''; }
-      else u.mgr_teams = '';
-    }
-    if (w.chuc_vu) u.chuc_vu = w.chuc_vu;
-    if (w.line) u.line = w.line;
-    u.atv = w.role && rankOf_(w.role) <= 2 ? w.atv : '';
-    if (JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]) !== before) { u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++; }
-  });
-  // không có cấp trong bảng → P4_SAG (kể cả P2/P3 cũ)
-  t.rows.forEach((u) => {
-    const id = normId_(u.vaeco_id);
-    if (!id || (want[id] && want[id].role)) return;
-    if (roleOf_(u.role) !== 'P4_SAG' || String(u.role) !== 'P4_SAG') {
-      if (roleOf_(u.role) !== 'P4_SAG') bump(u);
-      u.role = 'P4_SAG'; u.mgr_teams = ''; u.atv = ''; u.home_role = ''; u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++;
-    }
-  });
-  save_(t);
-  const cache = CacheService.getScriptCache();
-  const keys = Object.keys(map).map((id) => 'u3:' + id);
-  for (let i = 0; i < keys.length; i += 100) cache.removeAll(keys.slice(i, i + 100));
-  const cnt = {};
-  t.rows.forEach((u) => { if (u.vaeco_id) cnt[roleOf_(u.role)] = (cnt[roleOf_(u.role)] || 0) + 1; });
-  audit_(SYS, 'applyPhanCap', '', 'Đổi ' + changed + ' · thêm ' + added + ' · ' + JSON.stringify(cnt));
-  return { changed: changed, added: added, roles: cnt, chua_tim_thay: miss };
-}
-/** Chạy tay trong trình soạn thảo sau khi sửa tab PHAN_CAP. */
-function apDungPhanCap() { const r = applyPhanCap_(); Logger.log(JSON.stringify(r)); return r; }
-function installTriggers() {
-  ScriptApp.getProjectTriggers().filter((t) => ['hourlyRefresh', 'weeklyRefresh', 'newMonthCheck', 'monthClose', 'pushMorning', 'pushSchedule', 'periodClose', 'yearClose'].indexOf(t.getHandlerFunction()) >= 0)
-    .forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'dailyRefresh').forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(12).nearMinute(0).inTimezone(TZ).create(); // giữa ngày
-  ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(23).nearMinute(30).inTimezone(TZ).create(); // cuối ngày
-  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'shiftReminder').forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('shiftReminder').timeBased().everyMinutes(15).create(); // nhắc trước ca, đầu ca, 60 phút trước khi hết ca
+/** Chạy tay một lần khi lên v4.9: đổi lịch nhắc trong ca từ 15 phút sang 5 phút một lần (không đụng các lịch khác). */
+function datLichNhacCa() {
+  datLichNhacCa(); // nhắc mở từng phần, 60 và 20 phút trước khi hết ca
   ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create();
   if (!setting_('scan_teams')) setSetting_('scan_teams', SCAN_TEAMS_DEFAULT.join(', '), 'Các đội quét bảng chấm công (cách nhau dấu phẩy). BGĐ không quét.');
   enablePKT_();
@@ -233,5 +143,38 @@ function datLaiMatKhauDoi_(team) {
   } finally { lock.releaseLock(); }
 }
 
+/* ---------- TÀI KHOẢN P0 ẨN (toàn quyền, không nằm trong sổ USERS) ----------
+ * Mã đăng nhập + mật khẩu KHÔNG để trong repo công khai. Cách đặt:
+ *   1) Apps Script → Cài đặt dự án → Thuộc tính tập lệnh: thêm một thuộc tính
+ *        tên   V3_P0_SETUP
+ *        giá trị theo dạng  <Mã VAECO>|<mật khẩu>   (ngăn cách bằng dấu |)
+ *   2) Chạy hàm datTaiKhoanP0() một lần.
+ * Hàm sẽ băm mật khẩu, lưu V3_P0_ID / V3_P0_SALT / V3_P0_HASH và XÓA V3_P0_SETUP
+ * (mật khẩu thô không còn ở đâu cả). Đổi mật khẩu: đặt lại V3_P0_SETUP rồi chạy lại. */
+function datTaiKhoanP0() {
+  const pr = props_();
+  const raw = String(pr.getProperty(P + 'P0_SETUP') || '').trim();
+  const i = raw.indexOf('|');
+  if (i < 0) throw new Error('Thêm thuộc tính tập lệnh ' + P + 'P0_SETUP = "<Mã VAECO>|<mật khẩu>" trước khi chạy.');
+  const id = vaeId_(raw.slice(0, i));
+  const pw = raw.slice(i + 1);
+  if (!id || !pw) throw new Error(P + 'P0_SETUP phải có dạng "<Mã VAECO>|<mật khẩu>".');
+  const salt = hex_(randBytes_(16));
+  pr.setProperty(P + 'P0_ID', id);
+  pr.setProperty(P + 'P0_SALT', salt);
+  pr.setProperty(P + 'P0_HASH', hashPw_(pw, salt));
+  pr.deleteProperty(P + 'P0_SETUP');
+  const r = { tai_khoan_p0: id, da_dat: true };
+  Logger.log(JSON.stringify(r));
+  return r;
+}
+/** Gỡ hẳn tài khoản P0 ẩn (xóa cả ba thuộc tính). */
+function xoaTaiKhoanP0() {
+  const pr = props_();
+  [P + 'P0_ID', P + 'P0_SALT', P + 'P0_HASH', P + 'P0_SETUP'].forEach((k) => pr.deleteProperty(k));
+  Logger.log('Đã gỡ tài khoản P0.');
+  return { da_go: true };
+}
+
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.7.0'; }
+function ver_90_cai_dat_() { return '4.10.0'; }

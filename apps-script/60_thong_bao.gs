@@ -10,11 +10,11 @@ function pushSend_(msgs) {
   msgs.forEach((m) => {
     t.rows.filter((s) => truthy_(s.active) && normId_(s.vaeco_id) === normId_(m.to)).forEach((s) => {
       try {
-        const payload = utf8_(JSON.stringify({ title: m.title, body: m.body, url: m.url || './', tag: m.tag || '' }));
+        const payload = utf8_(JSON.stringify({ title: m.title, body: m.body, url: m.url || './', tag: m.tag || '', kind: m.kind, date: m.date }));
         reqs.push({
           url: s.endpoint, method: 'post', contentType: 'application/octet-stream', muteHttpExceptions: true,
           payload: s8_(pushEncrypt_({ p256dh: s.p256dh, auth: s.auth }, payload)),
-          headers: { TTL: String(PUSH_TTL), 'Content-Encoding': 'aes128gcm', Urgency: 'high', Authorization: vapidHeader_(s.endpoint, keys, cache) },
+          headers: { TTL: String(m.ttl || PUSH_TTL), 'Content-Encoding': 'aes128gcm', Urgency: 'high', Authorization: vapidHeader_(s.endpoint, keys, cache) },
         });
         meta.push(s);
       } catch (e) { s.last_error = now_() + ' ' + String(e.message || e).slice(0, 150); s._dirty = true; }
@@ -74,7 +74,7 @@ function assignmentPushes_(changes) {
       msgs.push({ to: p, tag: 'asg-' + p + '-' + g.add[0].shift_date, url: './?date=' + g.add[0].shift_date,
         // v4.3.1: tiêu đề ngắn để thông báo thu gọn vẫn đọc được; câu đầy đủ là dòng đầu nội dung
         title: 'Phân công ' + brs,
-        body: 'Bạn được phân công kiểm tra ' + brs + '\n' + lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '') + '\nApp sẽ nhắc lại lúc 7:00 sáng, khi vào ca và 60 phút trước khi hết ca.' });
+        body: 'Bạn được phân công kiểm tra ' + brs + '\n' + lines.slice(0, 6).join('\n') + (lines.length > 6 ? '\n…' : '') + '\nApp sẽ nhắc lại lúc 7:00 sáng, khi mở từng phần checklist, 60 và 20 phút trước khi hết ca.' });
     }
     if (g.del.length) msgs.push({ to: p, tag: 'asg-del-' + p + '-' + g.del[0].shift_date, title: 'Đã hủy phân công', body: g.del.slice(0, 6).map(asgLine_).join('\n'), url: './' });
   });
@@ -144,4 +144,4 @@ function pushSchedule() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_60_thong_bao_() { return '4.7.0'; }
+function ver_60_thong_bao_() { return '4.9.0'; }

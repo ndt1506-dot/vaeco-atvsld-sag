@@ -56,6 +56,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `core/dieu_huong.js` | `VIEWS`, `go(view)` theo vai trò, hiệu ứng thanh điều hướng |
 | `core/dong_bo.js` | Mạng / đồng bộ phiếu chờ gửi |
 | `core/tai_khoan.js` | Màn Tài khoản, CSV, thẻ trạng thái phiếu |
+| `lib/nhac_ca.js` | Nhắc theo ca khi app đang mở: tiếng riêng, rung, thẻ báo (v4.14); âm thanh ở `js/am-thanh/` |
 | `lib/photo.js`, `lib/push.js`, `lib/intro.js` | Nén/xem ảnh · đăng ký Web Push · màn giới thiệu (nạp sớm trong `<head>`) |
 | `lib/giong_noi.js` | Nút micro nói thay gõ ở ô mô tả finding, ô khắc phục, ghi chú "Không áp dụng" (v4.8, v4.8.1) |
 | `lib/nghe_offline.js`, `lib/nghe_worker.js`, `lib/nghe_may.js`, `lib/nghe_chon.js`, `lib/ngu_canh.bin`, `lib/cau_finding.txt` | Bộ nghe tiếng Việt chạy trên máy, có mạng hay không đều dùng, tự tải khi vào app (v4.11, v4.12): giao diện + ghi âm · tải, lưu, nạp mô hình · tiếng → các câu có thể đúng · chọn chữ hợp nghĩa · tần suất chữ tiếng Việt thường · **kiến thức về câu finding (thêm chữ ở đây)** |
@@ -155,7 +156,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 | `dailyRefresh` | 12:00 và 23:30: đọc lại bảng chấm công, cập nhật quân số, phát hiện ô cần thay |
 | `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
 | `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
-| `shiftReminder` | mỗi 15 phút: nhắc 30 phút trước giờ vào ca (ca bắt đầu sau 7:30), chống trùng bằng `V3_SHIFT_SENT` |
+| `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, giờ mở từng phần checklist, 60 và 20 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
 
 ## 8. Phát hành (đọc kỹ – mỗi lần Netlify triển khai tốn credit)
 
@@ -244,7 +245,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Mỗi dòng trong `content` là một việc chấm riêng: `item_id` = `<mã nhóm>_<dòng>` (`SAG02_1`), kết quả `<phieu_id>_SAG02_1_D`. Thứ tự dòng là khóa → **không chèn/xóa dòng giữa chừng** khi đã có phiếu, chỉ thêm xuống cuối. Thống kê gộp về nhóm bằng `groupId_`.
 - Giờ mở: đầu ca từ 0h ngày làm; giữa ca = vào ca + 60 phút; cuối ca = vào ca + 300 phút; tất cả mở đến hết ngày. Ca qua nửa đêm: đến 60 phút sau khi tan ca (`NIGHT_GRACE` hai bên phải giống nhau). Mã ca không có giờ: tính từ việc chấm đầu tiên. Mã có hai khoảng giờ: chỉ tính khoảng đầu.
 - App chỉ cho chạm = đạt, vuốt phải (hoặc nút cờ) = không đạt → bắt mô tả/ảnh. Chấm xong việc cuối tự mở bảng ký; phải ký mới nộp. Chữ ký chỉ lưu trên máy người ký.
-- Thông báo (`shiftReminder`, trigger 15 phút có sẵn): sắp vào ca, đã vào ca, còn khoảng 1 giờ hết ca. Ca không có giờ thì không nhắc.
+- Thông báo: xem mục "Nhắc theo ca" (4.14.0 / 4.9.0).
 - Đổi danh mục trên sổ thật: chạy tay `apDungChecklistMoi()` (`51_hang_muc.gs`) **sau** khi đã triển khai máy chủ 4.7.0. App 4.9.0 gặp máy chủ cũ thì dùng `CHECKLIST` có sẵn trong app.
 - Phát hành: máy chủ 4.7.0 → `apDungChecklistMoi()` → gộp web, làm liền nhau.
 - Test: `node tests/checklist_theo_ca.test.js` (danh mục hai bên, giờ mở mọi mã ca, nhắc đúng một lần).
@@ -297,3 +298,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Netlify đi thẳng từ 4.7.0 lên 4.13.0: checklist theo đầu / giữa / cuối ca (4.9) và nút Nói (4.8–4.13), cho mọi đội.
 - Chủ app chọn giữ máy chủ 4.6.0. Đã chạy thử đúng cặp này trên máy chủ giả: chấm trọn phiếu SAG và ATVSLĐ, finding có ảnh, ký, nộp, báo nhanh cả 18 nhóm, Thông tin chung, Tra cứu, Thống kê, Quản trị.
 - Khác khi máy chủ còn 4.6.0: chưa có thông báo lúc vào ca và trước khi hết ca; ca đêm phải chấm xong trước 0 giờ (giữa ca, cuối ca mở chậm nhất 23:00 – `phaseWindow`).
+
+## Nhắc theo ca có âm thanh (web 4.14.0 / máy chủ 4.9.0, 12/2026)
+- Mốc: `D` vào ca, `G` +60 phút, `C` +300 phút (mở đầu ca / giữa ca / cuối ca); `K` còn 60 phút, `R` còn 20 phút hết ca. Phiếu đã nộp thì không nhắc. Hai nơi tính mốc phải khớp: `NHAC.marks` (`js/lib/nhac_ca.js`) và `shiftRemindKinds_` (`90_cai_dat.gs`); test so mọi mã ca.
+- App đang mở: tự tính giờ trên máy (chạy cả khi mất mạng, cả với máy chủ 4.6.0), tiếng gõ gỗ `go.mp3`, riêng `R` dùng `gap.mp3` và thẻ đỏ giữ đến khi bấm. Trình duyệt chỉ cho phát tiếng sau khi người dùng đã chạm vào trang; chưa chạm thì kêu ở lần chạm đầu. Đang ghi âm finding thì chỉ rung. iPhone không có rung từ trang web.
+- App đã đóng: cần máy chủ 4.9.0. Thông báo đẩy của web **không chọn được âm thanh, màu nền hay kiểu rung** (Android 8 trở lên bỏ qua `vibrate`/`silent`); máy kêu tiếng thông báo của máy. `R` có 🔴 ở tiêu đề và biểu tượng đỏ `icons/gap-192.png`. Muốn tiếng riêng khi app đóng thì phải làm app Android/iOS thật.
+- Chống trùng: khóa `<ngày>|<loại>` ở localStorage `nhac_da`; sw.js hỏi app (`askApp`), người dùng đang nhìn app thì không hiện thêm thông báo của máy (trừ Safari, bắt buộc phải hiện).
+- Web Squad 5 (`/atvsld/`): app đang mở vẫn kêu; thông báo đẩy đi đường của web đội, chỉ có chữ.
+- Cài máy chủ: dán đủ mọi file `apps-script/*.gs`, triển khai phiên bản mới, chạy `datLichNhacCa()` một lần (đổi lịch 15 → 5 phút).

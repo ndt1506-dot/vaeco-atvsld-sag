@@ -1,9 +1,9 @@
-/* lib/nghe_may.js – Bộ nghe tiếng Việt chạy ngay trên máy: tiếng nói → chữ (v4.11).
+/* lib/nghe_may.js – Bộ nghe tiếng Việt chạy ngay trên máy: tiếng nói → chữ (v4.11, v4.12).
  * Module ES, chỉ js/lib/nghe_worker.js nạp (và tests/nghe_may.test.js). Không đụng tới giao diện, mạng hay bộ nhớ đệm.
  *   1. fbank()   âm thanh 16 kHz → phổ 80 dải, tính giống hệt lúc huấn luyện mô hình (Kaldi fbank).
- *   2. BoNghe    mô hình Zipformer (3 file ONNX) → vài câu có thể đúng nhất, mỗi câu kèm điểm nghe.
- *   3. NguCanh   bảng tần suất chuỗi 2–3 chữ (ngu_canh.bin): giúp bước 2 giữ lại câu có nghĩa (thử cả các chữ đọc giống nhau),
- *                rồi viết ra câu hợp nhất: "rẻ lau" → "giẻ lau", "nốp xe" → "lốp xe". */
+ *   2. BoNghe    mô hình Zipformer (3 file ONNX) → 16 câu có thể đúng nhất, mỗi câu kèm điểm nghe.
+ *   3. NguCanh   tiếng Việt thường: tần suất chuỗi 2–3 chữ (ngu_canh.bin) và các chữ đọc y như nhau (giẻ/dẻ/rẻ).
+ *  Chọn câu hợp nghĩa trong các câu ở bước 2: nghe_chon.js. */
 
 const SR = 16000;
 
@@ -73,20 +73,36 @@ export function fbank(a) {
   return { data, T };
 }
 
-/** Câu dài quá max giây → cắt ở chỗ lặng nhất (bộ nhớ mô hình cần tăng theo bình phương độ dài). */
-export function catDoan(a, max = 20, min = 12) {
-  const F = SR / 10, out = [];
-  let s = 0;
-  while (a.length - s > max * SR) {
-    let at = s + max * SR, low = Infinity;
-    for (let i = s + min * SR; i + 3 * F <= s + max * SR; i += F) {
-      let e = 0;
-      for (let j = i; j < i + 3 * F; j++) e += a[j] * a[j];
-      if (e < low) { low = e; at = i + 1.5 * F; }
-    }
-    out.push(a.subarray(s, at)); s = at;
+const NGHI = 0.6;      // ngừng nói từ ngần này giây trở lên: hết một ý
+const DOAN_MIN = 0.8;  // đoạn ngắn hơn thì ghép với đoạn bên cạnh
+const DOAN_MAX = 20;   // đoạn dài hơn thì phải cắt (bộ nhớ mô hình cần tăng theo bình phương độ dài)
+/** Cắt ở những chỗ người nói ngừng: mỗi lỗi thành một đoạn, mô hình nghe từng đoạn kỹ hơn nghe cả câu dài.
+ *  Nói liền một mạch quá DOAN_MAX giây thì cắt ở chỗ nhỏ tiếng nhất. Không bỏ mẫu nào. */
+export function catDoan(a) {
+  const F = SR / 50, n = Math.floor(a.length / F), to = new Float32Array(n); // độ to từng khung 20 ms
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = i * F; j < (i + 1) * F; j++) s += a[j] * a[j]; to[i] = Math.sqrt(s / F); }
+  const xep = to.slice().sort(), nguong = Math.max(xep[Math.floor(n * 0.1)] * 2.5, xep[Math.floor(n * 0.95)] * 0.06); // tiếng nền; lời nói
+  const cat = [0];
+  for (let i = 0, lang = 0; i <= n; i++) {
+    if (i < n && to[i] < nguong) { lang++; continue; }
+    const giua = Math.round((i - lang / 2) * F);
+    if (i < n && lang * F >= NGHI * SR && giua - cat[cat.length - 1] >= DOAN_MIN * SR && a.length - giua >= DOAN_MIN * SR) cat.push(giua);
+    lang = 0;
   }
-  out.push(a.subarray(s));
+  const out = [];
+  cat.forEach((dau, k) => {
+    const cuoi = k + 1 < cat.length ? cat[k + 1] : a.length;
+    while (cuoi - dau > DOAN_MAX * SR) {
+      let at = 0, low = Infinity;
+      for (let i = Math.ceil((dau + 0.6 * DOAN_MAX * SR) / F); (i + 15) * F <= dau + DOAN_MAX * SR; i++) { // chỗ 0,3 giây nhỏ tiếng nhất
+        let s = 0;
+        for (let j = i; j < i + 15; j++) s += to[j];
+        if (s < low) { low = s; at = Math.round((i + 7.5) * F); }
+      }
+      out.push(a.subarray(dau, at)); dau = at;
+    }
+    out.push(a.subarray(dau, cuoi));
+  });
   return out;
 }
 
@@ -104,21 +120,21 @@ export function coLoi(cau) {
 const lse = (x, y) => Math.max(x, y) + Math.log1p(Math.exp(-Math.abs(x - y)));
 
 export class BoNghe {
-  /** ort: onnxruntime-web; enc, dec, join: InferenceSession; tokens: nội dung tokens.txt; ctx: NguCanh */
-  constructor(ort, { enc, dec, join }, tokens, ctx) {
-    Object.assign(this, { ort, enc, dec, join, ctx, decMemo: new Map() });
+  /** ort: onnxruntime-web; enc, dec, join: InferenceSession; tokens: nội dung tokens.txt */
+  constructor(ort, { enc, dec, join }, tokens) {
+    Object.assign(this, { ort, enc, dec, join, decMemo: new Map() });
     this.tok = []; // mẩu chữ; mẩu bắt đầu bằng ▁ là đầu một chữ mới
     tokens.trim().split('\n').forEach((l) => { const i = l.lastIndexOf(' '); this.tok[+l.slice(i + 1)] = l.slice(0, i).toLowerCase(); });
   }
-  /** Âm thanh 16 kHz → câu chữ thường, không dấu câu ('' nếu không nghe thấy lời) */
+  /** Âm thanh 16 kHz → các đoạn có lời nói, mỗi đoạn là các câu có thể đúng (rỗng nếu chỉ có tiếng ồn) */
   async nghe(audio) {
-    const out = [];
+    const doan = [];
     for (let a of catDoan(audio)) {
       if (a.length < SR / 2) { const x = new Float32Array(SR / 2); x.set(a); a = x; }
       const cau = await this.cauCoThe(a);
-      if (coLoi(cau)) out.push(this.ctx.chon(cau));
+      if (coLoi(cau)) doan.push(cau);
     }
-    return out.filter(Boolean).join(' ');
+    return doan;
   }
   async decOut(a, b) { // chỉ phụ thuộc 2 mẩu chữ cuối → nhớ lại
     const k = a * 65536 + b;
@@ -130,14 +146,15 @@ export class BoNghe {
     }
     return v;
   }
-  /** Tìm kiếm chùm: trả [[câu, điểm nghe], …]. Mỗi câu đang ghép giữ:
-   *  ys các mẩu chữ, k khóa để gộp câu trùng, s điểm nghe, st các cách viết của những chữ đã xong (NguCanh.them), w chữ đang ghép dở */
+  /** Tìm kiếm chùm: trả [[câu, điểm nghe], …], câu nghe rõ nhất đứng trước. Mỗi câu đang ghép giữ:
+   *  ys các mẩu chữ, k khóa để gộp câu trùng, s điểm nghe. Ở đây chỉ xét tiếng nghe được; nghĩa để nghe_chon.js lo:
+   *  trộn sớm thì chữ nghe lệch nhưng hiếm gặp bị loại mất trước khi được sửa. */
   async cauCoThe(audio) {
     const { Tensor } = this.ort, V = this.tok.length;
     const { data, T } = fbank(audio);
     const r = await this.enc.run({ x: new Tensor('float32', data, [1, T, MELS]), x_lens: new Tensor('int64', BigInt64Array.of(BigInt(T)), [1]) });
     const E = r.encoder_out.data, n = Number(r.encoder_out_lens.data[0]);
-    let hyps = [{ ys: [-1, BLANK], k: '', s: 0, st: DAU_CAU, w: '' }];
+    let hyps = [{ ys: [-1, BLANK], k: '', s: 0 }];
     for (let t = 0; t < n; t++) {
       const H = hyps.length, e = new Float32Array(H * DIM), d = new Float32Array(H * DIM), frame = E.subarray(t * DIM, (t + 1) * DIM);
       for (let h = 0; h < H; h++) { const y = hyps[h].ys; e.set(frame, h * DIM); d.set(await this.decOut(y[y.length - 2], y[y.length - 1]), h * DIM); }
@@ -149,29 +166,24 @@ export class BoNghe {
         for (let i = 0; i < V; i++) if (L[o + i] > max) max = L[o + i];
         for (let i = 0; i < V; i++) sum += Math.exp(L[o + i] - max);
         const z = max + Math.log(sum);
-        if (!x.xong) x.xong = x.w ? this.ctx.them(x.st, x.w) : x.st; // tính một lần, các khung sau dùng lại
         for (let i = 0; i < V; i++) {
           const p = L[o + i] - z;
           if (p < TOK_MIN && i !== BLANK) continue;
-          let g;
-          if (i === BLANK || i === UNK) g = { ...x, s: x.s + p };
-          else if (this.tok[i][0] === '▁') g = { ys: [...x.ys, i], k: `${x.k},${i}`, s: x.s + p, st: x.xong, w: this.tok[i].slice(1) };
-          else g = { ys: [...x.ys, i], k: `${x.k},${i}`, s: x.s + p, st: x.st, w: x.w + this.tok[i] };
+          const g = i === BLANK || i === UNK ? { ...x, s: x.s + p } : { ys: [...x.ys, i], k: `${x.k},${i}`, s: x.s + p };
           const co = next.get(g.k);
           if (co) co.s = lse(co.s, g.s); else next.set(g.k, g);
         }
       }
-      hyps = [...next.values()].sort((x, y) => y.s - y.st[0].c - x.s + x.st[0].c).slice(0, BEAM);
+      hyps = [...next.values()].sort((x, y) => y.s - x.s).slice(0, BEAM);
     }
     return hyps.map((x) => [x.ys.slice(2).map((i) => this.tok[i]).join('').replace(/▁/g, ' ').trim(), x.s]);
   }
 }
 
-/* ---------- 3. chọn câu theo ngữ cảnh ---------- */
+/* ---------- 3. tiếng Việt thường ---------- */
 const MAGIC = 0x334d4c56;            // "VLM3"
 const LUI_2 = 1.2, LUI_3 = 0.9;      // phạt khi không có chuỗi 2 / 3 chữ, phải dùng tần suất của chuỗi ngắn hơn
 const CHU_LA = 12;                   // giá của chữ không có trong bảng (tên riêng, tiếng nước ngoài)
-const W_NGU_CANH = 0.3, W_CHU = 1.1; // trọng số ngữ cảnh so với điểm nghe; bù cho câu nhiều chữ
 /** Giá phải trả khi đổi sang chữ đọc giống. Càng nhỏ càng dễ đổi. Chỉnh trên giọng người thật nhiều vùng (CLAUDE.md). */
 const GIA = {
   dgr: 0.6,  // d / gi / r
@@ -184,12 +196,6 @@ const GIA = {
   dgrsx: 2.5, // d, gi, r / s, x (chữ đầu câu nói nhẹ)
 };
 const HOI_NGA = (() => { const m = {}; ['ảã', 'ẳẵ', 'ẩẫ', 'ẻẽ', 'ểễ', 'ỉĩ', 'ỏõ', 'ổỗ', 'ởỡ', 'ủũ', 'ửữ', 'ỷỹ'].forEach(([a, b]) => { m[a] = b; m[b] = a; }); return m; })();
-/** Đặt dấu kiểu cũ như trong app: hoá → hóa, thuỷ → thủy (giữ "quý") */
-const DAU_CU = (() => { const m = {}; ['oà òa', 'oá óa', 'oả ỏa', 'oã õa', 'oạ ọa', 'oè òe', 'oé óe', 'oẻ ỏe', 'oẽ õe', 'oẹ ọe', 'uỳ ùy', 'uý úy', 'uỷ ủy', 'uỹ ũy', 'uỵ ụy'].forEach((x) => { const [a, b] = x.split(' '); m[a] = b; }); return m; })();
-export function dauCu(w) {
-  const e = w.slice(-2);
-  return DAU_CU[e] && !(e[0] === 'u' && w[w.length - 3] === 'q') ? w.slice(0, -2) + DAU_CU[e] : w;
-}
 const AM_DAU = /^(ngh|ng|nh|kh|gh|gi|ph|th|tr|ch|qu|[bcdđghklmnprstvx])?(.*)$/;
 const gi = (van) => (/^[iìíỉĩị]/.test(van) ? 'g' : 'gi') + van;
 /** Các chữ đọc giống w (theo giọng vùng miền, nói ngọng): [[chữ, giá], …] */
@@ -217,8 +223,6 @@ function docGiong(w) {
   if (/c$/.test(van)) add(w.slice(0, -1) + 't', 'cuoi');
   return out;
 }
-
-const DAU_CAU = [{ u: 0, v: 0, c: 0, chu: null }]; // chưa có chữ nào
 
 export class NguCanh {
   /** buf: ArrayBuffer của ngu_canh.bin đã giải nén (tạo bằng tools/tao_ngu_canh.py) */
@@ -260,30 +264,5 @@ export class NguCanh {
       this.memo.set(w, c);
     }
     return c;
-  }
-  /** Thêm một chữ vào câu. st: các cách viết tốt nhất tới lúc này, giá thấp đứng trước: [{ u, v: số hiệu hai chữ cuối, c: giá, chu: các chữ }] */
-  them(st, w) {
-    const next = new Map();
-    for (const s of st) {
-      for (const [x, id, k] of this.cachViet(dauCu(w))) {
-        const c = s.c + k + W_NGU_CANH * this.gia(s.u, s.v, id) - W_CHU, key = s.v * 65536 + id, g = next.get(key);
-        if (!g || c < g.c) next.set(key, { u: s.v, v: id, c, chu: { x, truoc: s.chu } });
-      }
-    }
-    return [...next.values()].sort((a, b) => a.c - b.c).slice(0, 12);
-  }
-  /** Từ các câu có thể [[câu, điểm nghe], …] → câu hợp nghĩa nhất, đã sửa chữ đọc giống nhau */
-  chon(cau) {
-    let best = { s: -Infinity, chu: null };
-    for (const [text, nghe] of cau) {
-      const st = text.split(' ').filter(Boolean).reduce((a, w) => this.them(a, w), DAU_CAU);
-      for (const s of st) {
-        const d = nghe - s.c - (s.chu ? W_NGU_CANH * this.gia(s.u, s.v, 0) : 0);
-        if (d > best.s) best = { s: d, chu: s.chu };
-      }
-    }
-    const out = [];
-    for (let x = best.chu; x; x = x.truoc) out.unshift(x.x);
-    return out.join(' ');
   }
 }

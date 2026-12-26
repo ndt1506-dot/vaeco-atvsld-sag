@@ -1,5 +1,6 @@
-/* lib/nghe_worker.js – Web Worker của bộ nghe tiếng Việt trên máy: tải về, lưu, nạp và chạy (v4.11, thay whisper_worker.js).
- * Nạp bằng new Worker('js/lib/nghe_worker.js', { type: 'module' }) từ js/lib/nghe_offline.js. Phần nghe nằm ở nghe_may.js.
+/* lib/nghe_worker.js – Web Worker của bộ nghe tiếng Việt trên máy: tải về, lưu, nạp và chạy (v4.11, v4.12).
+ * Nạp bằng new Worker('js/lib/nghe_worker.js', { type: 'module' }) từ js/lib/nghe_offline.js. Phần nghe nằm ở nghe_may.js,
+ * phần chọn chữ hợp nghĩa ở nghe_chon.js (kèm cau_finding.txt, sw.js lưu sẵn cùng app).
  * Mô hình: Zipformer tiếng Việt 68 triệu tham số, bản int8 (Apache-2.0, huggingface.co), ghim đúng commit.
  * Bộ chạy: onnxruntime-web bản CPU/wasm 1 luồng (MIT, cdn.jsdelivr.net), ghim đúng phiên bản.
  * File nào cũng so mã SHA-256 trước khi cất; tên trong kho là mã đó nên không lẫn file của hai nguồn.
@@ -7,8 +8,10 @@
  * File lớn tải từng khúc PART, lưu ngay từng khúc: tắt app hay mất mạng giữa chừng thì lần sau tải tiếp.
  * Tin nhắn vào:  { type: 'fetch' } chỉ tải về máy, không nạp vào bộ nhớ → { type: 'progress', loaded, total } … { type: 'fetched' } | { type: 'error', message }
  *                { type: 'load' }  nạp sẵn mô hình đã tải (lỗi thì để 'run' báo)
- *                { type: 'run', id, audio: Float32Array (16 kHz mono) } → { type: 'text', id, text, ms } | { type: 'error', id, message } */
+ *                { type: 'run', id, audio: Float32Array (16 kHz mono), giong } → { type: 'text', id, text, chac, ms } | { type: 'error', id, message }
+ *                giong, chac: độ chắc của giọng nói (doChac trong nghe_chon.js) */
 import { BoNghe, NguCanh } from './nghe_may.js';
+import { CauFinding, doChac } from './nghe_chon.js';
 
 const KHO = 'giong-noi-offline-v2';       // trùng NGHE_CACHE trong nghe_offline.js; đổi mô hình thì đổi tên này ở cả hai nơi
 const KHUC = KHO + '-khuc';               // các khúc đang tải dở, ghép xong thì xóa
@@ -123,8 +126,9 @@ function nap() {
       const mo = async (f) => ort.InferenceSession.create(new Uint8Array(await doc(f)), { executionProviders: ['wasm'] });
       const enc = await mo(bo.enc), dec = await mo(bo.dec), join = await mo(bo.join);
       const gz = new Blob([await doc(NGU_CANH)]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const ctx = new NguCanh(await new Response(gz).arrayBuffer());
-      return new BoNghe(ort, { enc, dec, join }, new TextDecoder().decode(await doc(bo.tokens)), ctx);
+      const nguCanh = new NguCanh(await new Response(gz).arrayBuffer());
+      const finding = await fetch(new URL('cau_finding.txt', import.meta.url)).then((r) => (r.ok ? r.text() : ''), () => ''); // thiếu file này vẫn nghe được, chỉ kém hơn
+      return { may: new BoNghe(ort, { enc, dec, join }, new TextDecoder().decode(await doc(bo.tokens))), chon: new CauFinding(finding, nguCanh) };
     })().catch((e) => { dangNap = null; throw e; });
   }
   return dangNap;
@@ -143,8 +147,8 @@ self.onmessage = ({ data }) => {
     hang = hang.then(async () => {
       const t0 = Date.now();
       try {
-        const text = await (await nap()).nghe(data.audio);
-        postMessage({ type: 'text', id: data.id, text, ms: Date.now() - t0 });
+        const { may, chon } = await nap(), doan = await may.nghe(data.audio);
+        postMessage({ type: 'text', id: data.id, text: chon.chon(doan, data.giong), chac: doChac(doan), ms: Date.now() - t0 });
       } catch (e) { postMessage({ type: 'error', id: data.id, message: why(e) }); }
     });
   }

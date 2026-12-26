@@ -24,7 +24,8 @@ const micApi = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const micW = (w) => new RegExp(`(^|[^\\p{L}\\p{N}])(?:${w})(?=$|[^\\p{L}\\p{N}])`, 'giu');
 const MIC_TU = [
   [micW('sag'), 'SAG'], [micW('atvsl[dđ]'), 'ATVSLĐ'], [micW('fod'), 'FOD'], [micW('gse'), 'GSE'],
-  [micW('apu'), 'APU'], [micW('ppe'), 'PPE'], [micW('vaeco'), 'VAECO'],
+  [micW('apu'), 'APU'], [micW('ppe'), 'PPE'], [micW('vaeco'), 'VAECO'], [micW('gpu'), 'GPU'], [micW('aog'), 'AOG'],
+  [micW('msds'), 'MSDS'], [micW('mek'), 'MEK'],
 ];
 /** Lệnh đọc dấu. Chỉ nhận cụm có chữ "dấu" (để "chấm công", "phẩy" trong số đo không bị đổi). */
 const MIC_DAU = [
@@ -36,13 +37,15 @@ const micWrap = (textarea) => `<div class="mic-wrap">${textarea}<button class="m
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span class="mic-l">Nói</span></button><span class="mic-hint no-print" role="status"></span></div>`;
 
 function micHint(wrap, text) { const h = wrap && wrap.querySelector('.mic-hint'); if (h) h.textContent = text || ''; }
+/** on: false = tắt; 'cho' = micro đang mở, nói lúc này là mất chữ đầu câu; true = đang nghe */
 function micUi(wrap, on) {
   if (!wrap) return;
-  wrap.classList.toggle('on', on);
+  wrap.classList.toggle('on', on === true);
+  wrap.classList.toggle('wait', on === 'cho');
   const b = wrap.querySelector('[data-mic]');
-  b.setAttribute('aria-pressed', String(on));
+  b.setAttribute('aria-pressed', String(!!on));
   b.setAttribute('aria-label', on ? 'Dừng nói' : 'Nói để nhập chữ');
-  b.querySelector('.mic-l').textContent = on ? 'Dừng' : 'Nói';
+  b.querySelector('.mic-l').textContent = on === 'cho' ? 'Chờ' : on ? 'Dừng' : 'Nói';
 }
 const micBuzz = () => { try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) { /* máy không rung được */ } };
 
@@ -130,14 +133,14 @@ function micListen(ta, wrap, first) {
   };
   let heard = false, bad = false;
   rec.onstart = () => { if (live() && first) MIC.timer = setTimeout(() => { if (live()) fail('timeout'); }, MIC_START_MS); };
-  rec.onaudiostart = () => { if (live() && !MIC.stopping) { clearTimeout(MIC.timer); micHint(wrap, 'Đang nghe… nói xong bấm Dừng' + (typeof NGHE !== 'undefined' ? NGHE.dangTai() : '')); } };
+  rec.onaudiostart = () => { if (live() && !MIC.stopping) { clearTimeout(MIC.timer); micUi(wrap, true); micHint(wrap, 'Đang nghe… nói xong bấm Dừng' + (typeof NGHE !== 'undefined' ? NGHE.dangTai() : '')); } };
   rec.onresult = (e) => {
     if (!live()) return;
     if (!ta.isConnected) { micEnd(true); return; }
     const said = micJoin(e.results);
     if (!said) return;
     heard = true; MIC.got = true;
-    if (!MIC.stopping) clearTimeout(MIC.timer);
+    if (!MIC.stopping) { clearTimeout(MIC.timer); micUi(wrap, true); } // có máy không báo onaudiostart
     const r = micText(MIC.before, said, MIC.after, ta.maxLength);
     ta.value = r.text;
     MIC.cur = r.pos;
@@ -177,7 +180,7 @@ function micStart(ta, wrap) {
   if (!micApi()) { micKeyboard(ta, wrap, 'Trình duyệt này không có nhận dạng giọng nói.'); return; }
   Object.assign(MIC, { ta, wrap, before: v.slice(0, a), after: v.slice(b), cur: a, got: false, stopping: false, t0: Date.now() });
   ta.blur(); // hạ bàn phím, tránh tranh micro
-  micUi(wrap, true); micHint(wrap, 'Đang mở micro…');
+  micUi(wrap, 'cho'); micHint(wrap, 'Đang mở micro, chờ một chút…');
   micBuzz();
   try { micListen(ta, wrap, true); } catch (e) { micEnd(true); micKeyboard(ta, wrap, micWhy('start')); }
 }

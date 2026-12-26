@@ -1,4 +1,5 @@
-# Câu kiểu finding để tạo js/lib/ngu_canh.bin (tools/tao_ngu_canh.py đọc file này). Mỗi mục là các cụm cách nhau bằng dấu |.
+# CHỈ dùng khi tạo lại js/lib/ngu_canh.bin (tools/tao_ngu_canh.py đọc file này). Muốn nút Nói biết thêm chữ thì sửa js/lib/cau_finding.txt.
+# Mỗi mục là các cụm cách nhau bằng dấu |.
 # Script ghép [vật] với [tình trạng], [chỗ], [mở đầu] thành câu, ví dụ "thang nâng" + "bị kẹt" + "gần tủ điện".
 # Đây không phải danh sách bắt buộc: chữ không có ở đây vẫn nghe được bình thường, chỉ là chữ có ở đây thì được ưu tiên hơn khi nghe không rõ.
 

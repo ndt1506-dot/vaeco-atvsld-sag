@@ -49,8 +49,15 @@ function dayRule_(shiftDate, whenIso, workCode) {
   if (ymd_() < shiftDate) return 'Chưa đến ngày ' + fmtVn_(shiftDate) + ' – chỉ điền checklist trong đúng ngày được phân công';
   const w = whenIso ? new Date(whenIso) : new Date();
   const t = isNaN(w.getTime()) ? Date.now() : w.getTime();
+  if (moTamPhieu_(shiftDate, t)) return '';
   if (t < dayStart_(shiftDate) || t >= fillClose_(shiftDate, workCode)) return 'Đã qua ngày ' + fmtVn_(shiftDate) + ' – chỉ điền checklist trong đúng ngày được phân công';
   return '';
+}
+/** Mở tạm phiếu cũ: trong khung giờ này, phiếu có ngày từ tu đến den (đã qua) điền và nộp được. Hết giờ tự khóa lại.
+ *  26/12/2026: mở phiếu tháng 12 từ 9:30 đến 17:30 giờ VN. Giữ cùng giá trị với MO_TAM_PHIEU trong js/core/hang_muc.js. */
+function moTamPhieu_(shiftDate, t) {
+  const M = { tu: '2026-12-01', den: '2026-12-31', mo: '2026-12-26T09:30:00+07:00', dong: '2026-12-26T17:30:00+07:00' };
+  return shiftDate >= M.tu && shiftDate <= M.den && t >= new Date(M.mo).getTime() && t < new Date(M.dong).getTime();
 }
 /** Mốc 0:00 (giờ VN) của một ngày, tính bằng ms. */
 function dayStart_(date) { return new Date(date + 'T00:00:00+07:00').getTime(); }

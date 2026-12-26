@@ -155,6 +155,8 @@ function bannersHtml(ph, lock) {
     h += `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${lock ? '' : ' Cần sửa: nhờ P1/P2 mở lại phiếu.'} Phần khắc phục của từng finding vẫn cập nhật được sau khi nộp.</span></div>`;
   } else if (lock) {
     h += `<div class="sub-banner ${lock === 'future' ? 'info' : 'bad'}"><b>${lock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã hết giờ điền phiếu ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>${lock === 'future' ? 'Đây là bản xem trước, đến ngày mới chấm được.' : 'Phiếu chỉ điền được trong ngày được phân công (ca đêm: đến 1 giờ sau khi hết ca).'}</span></div>`;
+  } else if (moTamPhieu(date) && Date.now() >= phaseWindow(ph.asg).close) {
+    h += `<div class="sub-banner info"><b>Mở tạm để nộp phiếu cũ đến ${fmtHM(new Date(MO_TAM_PHIEU.dong).toISOString())} hôm nay</b><span>Chấm xong và nộp trước giờ này, sau đó phiếu tự khóa lại.</span></div>`;
   }
   if (ph.sync === 'error') h += `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>`;
   return h;

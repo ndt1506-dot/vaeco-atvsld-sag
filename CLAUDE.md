@@ -164,7 +164,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 **Frontend**
 1. Sửa trên nhánh `preview` (hoặc nhánh riêng). Nếu muốn chủ app xem trước: bật GitHub Pages từ nhánh `preview`.
 2. Khi được duyệt: gộp vào `main` (PR rồi Merge – **một** lần triển khai). Netlify tự đưa lên trong ~1 phút; mỗi lần ~15 credit (gói miễn phí ~300 credit/tháng). Gom nhiều sửa vào một lần gộp.
-3. **Chưa chắc** có bỏ qua build: `netlify.toml` trong repo **không** có lệnh `ignore` (kiểm tra 16/12/2026). Nếu Netlify cũng không cài ở giao diện thì mọi lần gộp `main`, kể cả chỉ đổi `*.md`/`apps-script/`, đều build và tốn credit. Gom thay đổi máy chủ vào cùng lần gộp với frontend.
+3. Muốn gộp vào `main` mà **chưa** phát hành lên Netlify: ghi `[skip netlify]` ở tiêu đề lần gộp (đã dùng cho PR 14–18; sau PR 15 đã mở trang thật, vẫn là bản cũ). GitHub Pages và web Đội 5 vẫn nhận bản mới. Lần gộp nào không ghi như vậy thì Netlify đưa lên **mọi thứ** đang có ở `main` và tốn credit, kể cả khi chỉ đổi `*.md`/`apps-script/` (`netlify.toml` không có lệnh `ignore`). Gom thay đổi máy chủ vào cùng lần gộp với frontend.
 4. Có Git trên máy: `git push` bình thường. Chỉ có trình duyệt: trang "Upload files" của GitHub chỉ đưa được file của **một thư mục** mỗi lần → nhiều commit → nhiều lần build; nên đưa lên `preview` rồi gộp PR.
 
 **Máy chủ (Apps Script)** – chủ app phải làm hoặc cho phép:
@@ -292,3 +292,8 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Khóa không bao giờ xuống máy người dùng hay vào repo. Khóa miễn phí: 30 lượt/phút, 300 lượt/ngày cho cả trung tâm, Google được dùng đoạn ghi âm để cải thiện sản phẩm. Khóa có thanh toán: khoảng 0,0032 USD/phút nói, Google không dùng đoạn ghi âm.
 - Luồng (`NGHE.doiChu`): ghi âm → gửi WAV 16 kHz qua lệnh `nghe`, cùng lúc máy tự nghe → `CauFinding.sua` soát câu của Google: chỉ đổi chữ khi đổi rồi mới hợp nghĩa và máy cũng nghe ra chữ đó. Google không trả lời trong 10 giây hoặc lỗi thì lấy chữ của máy, một phút sau mới gọi lại.
 - Màn Tài khoản: ô "Có mạng thì nghe bằng AI của Google" (chỉ hiện khi máy chủ có khóa, tích sẵn; `ai: false` trong `vaeco_nghe_offline` là người dùng đã tắt).
+
+## Đưa lên Netlify ngày 26/12/2026 (web 4.13.0, máy chủ thật vẫn 4.6.0)
+- Netlify đi thẳng từ 4.7.0 lên 4.13.0: checklist theo đầu / giữa / cuối ca (4.9) và nút Nói (4.8–4.13), cho mọi đội.
+- Chủ app chọn giữ máy chủ 4.6.0. Đã chạy thử đúng cặp này trên máy chủ giả: chấm trọn phiếu SAG và ATVSLĐ, finding có ảnh, ký, nộp, báo nhanh cả 18 nhóm, Thông tin chung, Tra cứu, Thống kê, Quản trị.
+- Khác khi máy chủ còn 4.6.0: chưa có thông báo lúc vào ca và trước khi hết ca; ca đêm phải chấm xong trước 0 giờ (giữa ca, cuối ca mở chậm nhất 23:00 – `phaseWindow`).

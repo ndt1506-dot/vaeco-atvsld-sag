@@ -1385,3 +1385,21 @@ textarea, select, input { font-family: inherit; }
 .ng-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
 .ng-opt input { margin-top: 3px; flex: none; }
 #ngheCard > .ng-opt { margin: 8px 0 12px; }
+
+/* v4.14 – thẻ nhắc theo ca (nhac_ca.js): xanh khi mở phần mới / còn 60 phút, đỏ khi còn 20 phút */
+.nhac-ca { position: fixed; z-index: 85; top: calc(10px + var(--safe-t)); left: 50%; width: min(440px, calc(100vw - 20px)); transform: translateX(-50%); display: grid; grid-template-columns: 44px 1fr 40px; gap: 4px 12px; align-items: center; padding: 14px; border-radius: 18px; background: var(--brand-3); color: #fff; box-shadow: 0 14px 36px rgba(12, 58, 76, .38); animation: nc-in .32s cubic-bezier(.2, .9, .3, 1.15); }
+.nhac-ca[hidden] { display: none; }
+.nc-ic { width: 44px; height: 44px; border-radius: 13px; background: var(--pass); display: grid; place-items: center; }
+.nc-ic svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nc-tx b { display: block; font-size: 17px; line-height: 1.3; }
+.nc-tx span { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; }
+.nc-x { align-self: start; width: 40px; height: 40px; border-radius: 12px; color: #fff; font-size: 17px; }
+.nc-go { grid-column: 1 / -1; min-height: 46px; margin-top: 8px; border-radius: 12px; background: #fff; color: var(--brand-3); font-weight: 700; font-size: 15px; }
+.nhac-ca.red { background: var(--fail); box-shadow: 0 14px 36px rgba(208, 52, 44, .42); }
+.nhac-ca.red .nc-ic { background: #fff; animation: nc-beat 1.1s ease-in-out infinite; }
+.nhac-ca.red .nc-ic svg { stroke: var(--fail); }
+.nhac-ca.red .nc-go { color: var(--fail); }
+@keyframes nc-in { from { transform: translate(-50%, -130%); } }
+@keyframes nc-beat { 50% { transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .nhac-ca, .nhac-ca.red .nc-ic { animation: none; } }
+@media print { .nhac-ca { display: none; } }

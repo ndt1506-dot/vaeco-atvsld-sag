@@ -30,6 +30,7 @@ async function boot() {
   const ses = await DB.kvGet('session');
   if (ses) { S.token = ses.token; S.user = fixRole(ses.user); }
   bindGlobal();
+  NHAC.start(); // nhắc theo ca: âm thanh, rung
   if (WEB_DOI.on) WEB_DOI.start(); // chạy trong web đội: đăng nhập bằng phiên của web đội
   else if (S.token && S.user) enterApp(true);
   else showLogin('');

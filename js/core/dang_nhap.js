@@ -82,7 +82,9 @@ function onAuthLost(msg) {
 }
 async function doLogin(e) {
   e.preventDefault();
-  const id = vaeId($('#loginId').value);
+  // Mã số bình thường → vaeId (thêm VAE + 5 số); mã có chữ (vd tài khoản ẩn) → ghép thẳng sau VAE, không phân biệt hoa/thường.
+  const raw = String($('#loginId').value || '').replace(/\s+/g, '').replace(/^VAE/i, '');
+  const id = /^\d+$/.test(raw) ? vaeId(raw) : ('VAE' + raw).toUpperCase();
   const pw = $('#loginPw').value;
   if (!window.APP_CONFIG.API_URL) {
     const u = $('#loginApi').value.trim();
@@ -90,7 +92,7 @@ async function doLogin(e) {
     S.meta.api_url = u;
     await DB.kvSet('meta', S.meta);
   }
-  if (!/^VAE\d+$/.test(id) || !pw) { showLoginMsg('Nhập số mã nhân viên và mật khẩu'); return; }
+  if (!/^VAE[A-Z0-9]+$/.test(id) || !pw) { showLoginMsg('Nhập số mã nhân viên và mật khẩu'); return; }
   const btn = $('#loginBtn');
   btn.disabled = true; btn.textContent = 'Đang đăng nhập…';
   try {

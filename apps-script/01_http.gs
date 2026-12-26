@@ -48,7 +48,7 @@ function routes_() {
   ROUTES_ = {
     me: { fn: (b, me) => ({ ok: true, user: publicUser_(me) }) },
     changePassword: { fn: changePassword_ },
-    master: { fn: master_ },
+    master: { fn: (b, me) => Object.assign(master_(b, me), { nghe: typeof ngheKey_ === 'function' && !!ngheKey_() }) }, // nghe: có khóa AI của Google cho nút Nói
     board: { fn: board_ },
     setNA: { fn: setNA_, roles: ['P1', 'P2', 'P3'] },
     grid: { fn: grid_, roles: ['P1', 'P2', 'P3'] },
@@ -61,6 +61,7 @@ function routes_() {
     reopenPhieu: { fn: reopenPhieu_, roles: ['P1', 'P2'] },
     uploadPhoto: { fn: uploadPhoto_ },
     getPhoto: { fn: getPhoto_ },
+    nghe: { fn: (b) => nghe_(b) }, // 35_giong_noi.gs; gọi qua hàm để chưa dán file đó thì các lệnh khác vẫn chạy
     updateFinding: { fn: updateFinding_ },
     lookup: { fn: lookup_ },
     stats: { fn: stats_ },
@@ -98,6 +99,7 @@ function filesInfo_() {
   chk('32_phieu', () => ver_32_phieu_());
   chk('33_phat_hien', () => ver_33_phat_hien_());
   chk('34_anh', () => ver_34_anh_());
+  chk('35_giong_noi', () => ver_35_giong_noi_());
   chk('40_tra_cuu_bao_cao', () => ver_40_tra_cuu_bao_cao_());
   chk('50_tai_khoan', () => ver_50_tai_khoan_());
   chk('51_hang_muc', () => ver_51_hang_muc_());
@@ -109,4 +111,4 @@ function filesInfo_() {
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.6.0'; }
+function ver_01_http_() { return '4.8.0'; }

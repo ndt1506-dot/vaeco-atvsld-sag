@@ -5,18 +5,24 @@
  *  Bấm Nói → ghi âm; bấm Dừng → bỏ bớt im lặng hai đầu → mô hình đổi thành chữ → chèn vào chỗ con trỏ.
  *  Ghi âm (v4.12): MediaRecorder ghi ở luồng riêng của trình duyệt nên máy bận cũng không mất tiếng; tắt các bộ lọc tiếng của
  *  máy (chống vọng, chống ồn, tự chỉnh to nhỏ) vì chúng làm méo tiếng; nút chỉ hiện "Dừng" khi micro đã thật sự mở.
- *  Khi nào dùng (NGHE.shouldUse): đã tải xong thì luôn dùng, cả khi có mạng; trừ khi người dùng chọn "Có mạng thì dùng Google".
+ *  AI của Google (v4.13, NGHE.dungGoogle): máy chủ có khóa (apps-script/35_giong_noi.gs) và đang có mạng → gửi đoạn ghi âm cho Google
+ *  qua máy chủ, máy vẫn nghe song song để soát lại câu của Google và để thay khi Google chậm hay lỗi.
+ *  Khi nào dùng (NGHE.shouldUse): đã tải xong thì luôn dùng, cả khi có mạng; trừ khi người dùng chọn "Có mạng thì dùng Google"
+ *  (nhận dạng của trình duyệt, chỉ cho chọn khi máy chủ chưa có khóa).
  *  Chưa tải xong thì dùng nhận dạng của trình duyệt (giong_noi.js); nhận dạng đó lỗi thì chuyển sang đây (NGHE.canFallback). */
 'use strict';
 
-const NGHE_KEY = 'vaeco_nghe_offline';        // { ready: tên kho đã tải đủ, ver: bản app lúc tải, off: người dùng đã xóa khỏi máy, google: có mạng thì dùng Google, thuCu: máy không đọc được file MediaRecorder,
-                                              //   giong: máy nghe giọng người dùng này chắc tới đâu, trung bình các lần nói }
+const NGHE_KEY = 'vaeco_nghe_offline';        // { ready: tên kho đã tải đủ, ver: bản app lúc tải, off: người dùng đã xóa khỏi máy,
+                                              //   google: có mạng thì dùng nhận dạng Google của trình duyệt, ai: false = không gửi cho AI của Google,
+                                              //   thuCu: máy không đọc được file MediaRecorder, giong: máy nghe giọng người dùng này chắc tới đâu, trung bình các lần nói }
 const NGHE_CACHE = 'giong-noi-offline-v2';    // trùng KHO trong nghe_worker.js
 const NGHE_CU = ['transformers-cache', 'giong-noi-offline-v1', 'giong-noi-offline-khuc']; // mô hình Whisper 260 MB của bản 4.9–4.10
 const NGHE_MB = 90;
 const NGHE_MAX_MS = 2 * 60 * 1000; // ghi tối đa 2 phút mỗi lần
 const NGHE_DUOI_MS = 250;          // bấm Dừng rồi vẫn thu thêm một nhịp: hay bấm khi chưa dứt tiếng cuối
 const NGHE_NGHI_MS = 60 * 1000;    // không dùng thì trả lại bộ nhớ
+const NGHE_GG_MS = 10 * 1000;      // chờ AI của Google tới lúc này thì lấy chữ máy tự nghe; máy chưa có bộ nghe thì chờ gấp ba
+const NGHE_GG_NGHI_MS = 60 * 1000; // Google vừa lỗi thì một phút sau mới gọi lại
 const NGHE_MIC = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 const NGHE_KIEU = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']; // kiểu file ghi âm: Android/Chrome, iPhone, còn lại
 /** Mô-đun wasm nhỏ nhất có lệnh SIMD – máy không chạy được thì bộ nghe cũng không chạy được. */
@@ -29,16 +35,15 @@ const NGHE = {
   rec: null,   // phiên ghi âm: { ta, wrap, before, after, stream, chunks, timer, dangThu, mr | ctx + proc + sr }
   busy: null,  // ô đang chờ đổi chữ
   idle: 0,     // hẹn giờ trả bộ nhớ
+  ggLoi: 0,    // lúc AI của Google lỗi gần nhất
 
   cfg() { try { return JSON.parse(localStorage.getItem(NGHE_KEY)) || {}; } catch (e) { return {}; } },
   save(c) { localStorage.setItem(NGHE_KEY, JSON.stringify({ ...this.cfg(), ...c })); },
-  supported() {
-    return !!(window.Worker && window.WebAssembly && WebAssembly.validate(NGHE_SIMD) && window.caches && window.DecompressionStream
-      && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
-      && (window.AudioContext || window.webkitAudioContext) && window.OfflineAudioContext);
-  },
+  ghiDuoc() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext) && window.OfflineAudioContext); },
+  supported() { return !!(this.ghiDuoc() && window.Worker && window.WebAssembly && WebAssembly.validate(NGHE_SIMD) && window.caches && window.DecompressionStream); },
   ready() { return this.cfg().ready === NGHE_CACHE && this.supported(); },
-  shouldUse() { return this.ready() && !(this.cfg().google && navigator.onLine && micApi()); },
+  dungGoogle() { return !!S.master.nghe && navigator.onLine && this.cfg().ai !== false && this.ghiDuoc() && Date.now() - this.ggLoi > NGHE_GG_NGHI_MS; },
+  shouldUse() { return this.dungGoogle() || (this.ready() && !(this.cfg().google && !S.master.nghe && navigator.onLine && micApi())); },
   canFallback() { return this.ready(); },
   /** Câu nhắc thêm khi nghe bằng Google lúc bộ nghe còn đang tải, để không nhầm hai bên */
   dangTai() { return this.dl && !this.ready() ? `. Bộ nghe trên máy đang tải ${nghePct()}%, lượt này dùng Google.` : ''; },
@@ -121,9 +126,9 @@ const NGHE = {
     try { await ngheThu(r); } catch (e) { this.fail(r, 'Máy không mở được bộ ghi âm.'); return; }
     if (this.rec !== r) return;
     r.dangThu = true;
-    micUi(wrap, true); micHint(wrap, 'Đang nghe… nói xong bấm Dừng');
+    micUi(wrap, true); micHint(wrap, `Đang nghe${this.dungGoogle() ? ' bằng AI của Google' : ''}… nói xong bấm Dừng`);
     r.timer = setTimeout(() => { if (this.rec === r) this.stop(); }, NGHE_MAX_MS);
-    this.worker().postMessage({ type: 'load' }); // nạp mô hình song song khi đang nói
+    if (this.ready()) this.worker().postMessage({ type: 'load' }); // nạp mô hình song song khi đang nói
   },
   /** Tắt micro và mọi thứ của phiên ghi âm */
   close(r) {
@@ -171,17 +176,11 @@ const NGHE = {
     try {
       const audio = ngheCat(raw);
       if (!audio) { this.done(job); micHint(r.wrap, 'Chưa nghe được. Bấm Nói để thử lại.'); return; }
-      const id = ++this.runId;
-      const out = await new Promise((ok, no) => {
-        this.runs[id] = { ok, no };
-        this.worker().postMessage({ type: 'run', id, audio, giong: this.cfg().giong }, [audio.buffer]);
-      });
+      const text = await this.doiChu(audio);
       if (job.cancelled) return;
       this.done(job);
-      const text = String(out.text || '').trim();
+      if (text === null) { micHint(r.wrap, 'AI của Google chưa trả lời được. Bấm Nói để thử lại.'); return; }
       if (!text) { micHint(r.wrap, 'Chưa nghe rõ. Bấm Nói để thử lại.'); return; }
-      const { giong } = this.cfg();
-      this.save({ giong: giong == null ? out.chac : 0.8 * giong + 0.2 * out.chac }); // quen dần giọng người dùng máy này
       if (!r.ta.isConnected) return;
       const t = micText(r.before, text, r.after, r.ta.maxLength);
       r.ta.value = t.text;
@@ -192,9 +191,36 @@ const NGHE = {
     } catch (e) {
       if (job.cancelled) return;
       this.done(job);
-      this.save({ ready: false }); // lần sau dùng nhận dạng của trình duyệt; vào lại app thì kiểm tra và tải bù file thiếu
       micKeyboard(r.ta, r.wrap, navigator.onLine ? 'Bộ nghe trên máy bị lỗi.' : 'Bộ nghe trên máy chưa tải đủ, cần mạng để tải lại.');
     }
+  },
+  /** Giao một việc cho worker, chờ kết quả */
+  hoi(msg, chuyen = []) {
+    const id = ++this.runId;
+    return new Promise((ok, no) => { this.runs[id] = { ok, no }; this.worker().postMessage({ ...msg, id }, chuyen); });
+  },
+  /** Mô hình trên máy nghe → { text, chac }. Lỗi thì lần sau dùng nhận dạng của trình duyệt; vào lại app thì kiểm tra và tải bù file thiếu. */
+  async ngheMay(audio) {
+    const { giong } = this.cfg();
+    let out;
+    try { out = await this.hoi({ type: 'run', audio, giong }, [audio.buffer]); } catch (e) { this.save({ ready: false }); throw e; }
+    if (out.text) this.save({ giong: giong == null ? out.chac : 0.8 * giong + 0.2 * out.chac }); // quen dần giọng người dùng máy này
+    return out;
+  },
+  /** Đoạn ghi âm → chữ ('' = không nghe ra gì, null = chỉ trông vào Google mà Google không trả lời) */
+  async doiChu(audio) {
+    const google = this.dungGoogle() ? ngheGoogle(audio) : null; // đóng gói xong mới tới dòng dưới, vì mảng âm thanh chuyển hẳn sang worker
+    const may = this.ready() ? this.ngheMay(audio) : null;
+    if (!google) return may ? (await may).text : null; // vừa mất mạng mà máy chưa có bộ nghe → null
+    if (may) may.catch(() => {}); // máy lỗi mà Google trả lời được thì thôi
+    const cau = await Promise.race([google, ngheCho(may ? NGHE_GG_MS : 3 * NGHE_GG_MS)]);
+    if (cau === null) this.ggLoi = Date.now();
+    if (!cau) return may ? (await may).text : cau;
+    try { // soát lại bằng câu máy nghe được, máy chậm quá thì lấy nguyên câu của Google
+      const m = await Promise.race([may, ngheCho(2000)]);
+      if (m && m.text) return (await this.hoi({ type: 'sua', text: cau, may: m.text, giong: Math.min(this.cfg().giong, m.chac) })).text;
+    } catch (e) { /* máy lỗi */ }
+    return cau;
   },
   done(job) {
     job.wrap.classList.remove('busy');
@@ -287,6 +313,24 @@ function ngheCat(a) {
   return out;
 }
 
+const ngheCho = (ms) => new Promise((ok) => setTimeout(() => ok(null), ms));
+/** AI của Google nghe đoạn ghi âm, qua máy chủ → câu, hoặc null nếu không được */
+async function ngheGoogle(audio) {
+  try { return String((await api('nghe', { audio: ngheWav(audio) })).text || '').trim(); }
+  catch (e) { if (e.code === 'NGHE_TAT') S.master.nghe = false; return null; }
+}
+/** Các mẫu âm thanh 16 kHz → file WAV 16 bit viết dạng base64 */
+function ngheWav(a) {
+  const n = a.length * 2, v = new DataView(new ArrayBuffer(44 + n)), chu = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  chu(0, 'RIFF'); v.setUint32(4, 36 + n, true); chu(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); chu(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < a.length; i++) v.setInt16(44 + 2 * i, Math.max(-1, Math.min(1, a[i])) * 32767, true);
+  const b = new Uint8Array(v.buffer);
+  let s = '';
+  for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+  return btoa(s);
+}
+
 /** Cập nhật thanh tải trên thẻ (nếu đang mở màn Tài khoản) mà không vẽ lại cả thẻ. */
 const nghePct = () => (NGHE.dl && NGHE.dl.total ? Math.min(100, Math.round(NGHE.dl.loaded * 100 / NGHE.dl.total)) : 0);
 const ngheSize = () => (NGHE.dl && NGHE.dl.total ? `${Math.round(NGHE.dl.loaded / 1048576)} / ${Math.round(NGHE.dl.total / 1048576)} MB` : 'Đang chuẩn bị…');
@@ -300,29 +344,31 @@ function ngheCardTick() {
 /** Thẻ "Nghe giọng nói trên máy" ở màn Tài khoản: tình trạng tải, xóa khỏi máy */
 function renderNgheCard(box) {
   if (!box) return;
-  const head = '<h3>Nghe giọng nói trên máy</h3>';
+  const head = '<h3>Nghe giọng nói trên máy</h3>', coKhoa = !!S.master.nghe && NGHE.ghiDuoc();
+  const chon = (key, on, text) => `<label class="ng-opt"><input type="checkbox" data-ng="${key}" ${on ? 'checked' : ''}> <span>${text}</span></label>`;
+  const ai = coKhoa ? chon('ai', NGHE.cfg().ai !== false, 'Có mạng thì nghe bằng AI của Google (gửi đoạn ghi âm cho Google)') : '';
+  box.onchange = (e) => { if (e.target.dataset.ng) NGHE.save({ [e.target.dataset.ng]: e.target.checked }); };
   const drop = async () => {
     if (!(await confirmBox('Xóa bộ nghe khỏi máy? Khi mất mạng sẽ không dùng được nút Nói.', 'Xóa', true))) return;
     await NGHE.remove(); toast('Đã xóa bộ nghe khỏi máy', 'ok'); renderNgheCard($('#ngheCard'));
   };
-  if (!NGHE.supported()) { box.innerHTML = head + '<p class="muted">Trình duyệt này không chạy được bộ nghe trên máy. Hãy dùng Chrome hoặc Safari bản mới.</p>'; return; }
+  if (!NGHE.supported()) { box.innerHTML = head + '<p class="muted">Trình duyệt này không chạy được bộ nghe trên máy. Hãy dùng Chrome hoặc Safari bản mới.</p>' + ai; return; }
   if (NGHE.dl) {
     box.innerHTML = head + `<p>Đang tải bộ nghe tiếng Việt về máy.</p>
       <div class="ng-bar"><i style="width:${nghePct()}%"></i></div>
-      <p class="small muted"><span class="ng-size">${ngheSize()}</span> · Vẫn dùng app bình thường. Tắt giữa chừng thì lần sau tải tiếp.</p>`;
+      <p class="small muted"><span class="ng-size">${ngheSize()}</span> · Vẫn dùng app bình thường. Tắt giữa chừng thì lần sau tải tiếp.</p>${ai}`;
     return;
   }
   if (NGHE.ready()) {
     box.innerHTML = head + `<p class="ok-text">✓ Đã có trong máy (khoảng ${NGHE_MB} MB).</p>
       <p class="small muted">Nút Nói dùng được cả khi mất mạng: nói xong bấm Dừng, chữ sẽ hiện ra.</p>
-      <label class="ng-opt"><input type="checkbox" id="ngGoogle" ${NGHE.cfg().google ? 'checked' : ''}> <span>Có mạng thì dùng Google (chữ hiện dần khi nói)</span></label>
+      ${ai || chon('google', NGHE.cfg().google, 'Có mạng thì dùng Google (chữ hiện dần khi nói)')}
       <button class="btn danger-outline small" id="ngOff" type="button">Xóa khỏi máy</button>`;
-    $('#ngGoogle', box).addEventListener('change', (e) => NGHE.save({ google: e.target.checked }));
     $('#ngOff', box).addEventListener('click', drop);
     return;
   }
   box.innerHTML = head + `<p>Chưa có bộ nghe tiếng Việt trong máy (khoảng ${NGHE_MB} MB).</p>
-    ${NGHE.err ? `<p class="small bad">Lần tải trước chưa xong: ${esc(NGHE.err)}</p>` : ''}
+    ${NGHE.err ? `<p class="small bad">Lần tải trước chưa xong: ${esc(NGHE.err)}</p>` : ''}${ai}
     <button class="btn primary" id="ngOn" type="button">Tải về máy</button>`;
   $('#ngOn', box).addEventListener('click', () => {
     if (!navigator.onLine) { toast('Cần có mạng để tải lần đầu', 'warn'); return; }

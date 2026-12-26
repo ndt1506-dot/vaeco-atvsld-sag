@@ -85,6 +85,12 @@ const eq = (name, a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b);
   };
   for (const [a, b] of Object.entries(GIONG)) eq(`"${a}"`, sua(a), b);
   for (const s of ['giá rẻ hơn', 'chị ấy ra chợ mua rau', 'quý khách vui lòng chờ', 'nắp hộp dụng cụ bị hỏng', 'chưa lắp nắp che an toàn', 'da tay bị khô', 'dầu loang trên nền nhà', 'hôm nay trời mưa to', 'đã báo cáo giám đốc']) eq(`giữ nguyên "${s}"`, sua(s), s);
+  /* ---------- soát câu của AI Google ---------- */
+  const MAY = 'giẻ lau bị bẩn, sàn bị bẩn, thang dock chưa kéo vào';
+  eq('chữ sai mà máy cũng nghe ra chữ đúng thì sửa', bo.sua('Rẻ lau bị bệnh, sàn bị bệnh, thang đốc chưa kéo vào.', MAY, -0.36), 'Giẻ lau bị bẩn, sàn bị bẩn, thang dock chưa kéo vào.');
+  eq('câu đúng thì giữ nguyên', bo.sua('Giẻ lau bị bẩn, sàn bị bẩn, thang dock chưa kéo vào.', MAY, -0.36), 'Giẻ lau bị bẩn, sàn bị bẩn, thang dock chưa kéo vào.');
+  eq('giữ số, chữ hoa, dấu câu', bo.sua('Cửa buồng cao gô (VN-A321) chưa đóng, thiếu 2 cọc tiêu!', 'cửa buồng cargo vn a ba hai một chưa đóng, thiếu hai cọc tiêu', -0.3), 'Cửa buồng cargo (VN-A321) chưa đóng, thiếu 2 cọc tiêu!');
+  eq('máy nghe ra chữ khác thì tin Google', bo.sua('Ống khí nén bị xì ở đầu nối.', 'ống khí nén bị dài ở đầu nối', -0.36), 'Ống khí nén bị xì ở đầu nối.');
   const RE_LAU = [['rồi lâu bị bệnh', -2.3], ['rất là lâu bị bệnh', -2.6], ['dễ lo bị bệnh', -3.1], ['dễ lâu bị bệnh', -4.6], ['rồi lâu bị bận', -10]]; // mô hình nghe không chắc: nhiều câu gần bằng điểm nhau
   eq('nghe không rõ thì sửa nhiều', sua(RE_LAU), 'giẻ lau bị bẩn');
   eq('nghe rất rõ thì ít sửa', sua([['sao nhà cửa lại bừa bộn như thế này', -0.4]]), 'sao nhà cửa lại bừa bộn như thế này');

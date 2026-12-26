@@ -23,6 +23,7 @@ async function pullMaster(manual) {
     const j = await api('master', {});
     ['teams', 'zones', 'items', 'users', 'settings', 'my', 'shifts'].forEach((k) => { S.master[k] = j[k] || (k === 'settings' || k === 'shifts' ? {} : []); });
     S.master.version = j.version || '';
+    S.master.nghe = !!j.nghe; // máy chủ có khóa AI của Google cho nút Nói (nghe_offline.js)
     S.master.zones.sort((a, b) => Math.min(...a.days) - Math.min(...b.days));
     S.master.teams.forEach((t) => { t.to_list = TO_LIST[t.to_rule] || []; });
     S.master.users.forEach(fixRole);

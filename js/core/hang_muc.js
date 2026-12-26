@@ -165,8 +165,11 @@ function phaseWindow(asg, startedAt) {
   }
   return w;
 }
+/** Mở tạm phiếu cũ (giữ cùng giá trị với moTamPhieu_ ở máy chủ, 02_tien_ich.gs): 26/12/2026 9:30–17:30 giờ VN, phiếu tháng 12. */
+const MO_TAM_PHIEU = { tu: '2026-12-01', den: '2026-12-31', mo: Date.parse('2026-12-26T09:30:00+07:00'), dong: Date.parse('2026-12-26T17:30:00+07:00') };
+const moTamPhieu = (date, now = Date.now()) => date >= MO_TAM_PHIEU.tu && date <= MO_TAM_PHIEU.den && now >= MO_TAM_PHIEU.mo && now < MO_TAM_PHIEU.dong;
 /** '' = đang trong khung điền · 'future' = chưa đến ngày · 'past' = đã khóa */
 function dayState(asg, now = Date.now()) {
   const w = phaseWindow(asg);
-  return now < w.open.D ? 'future' : now >= w.close ? 'past' : '';
+  return now < w.open.D ? 'future' : now >= w.close && !moTamPhieu(asg.shift_date, now) ? 'past' : '';
 }

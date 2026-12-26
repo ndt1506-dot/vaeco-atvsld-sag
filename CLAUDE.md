@@ -306,3 +306,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chống trùng: khóa `<ngày>|<loại>` ở localStorage `nhac_da`; sw.js hỏi app (`askApp`), người dùng đang nhìn app thì không hiện thêm thông báo của máy (trừ Safari, bắt buộc phải hiện).
 - Web Squad 5 (`/atvsld/`): app đang mở vẫn kêu; thông báo đẩy đi đường của web đội, chỉ có chữ.
 - Cài máy chủ: dán đủ mọi file `apps-script/*.gs`, triển khai phiên bản mới, chạy `datLichNhacCa()` một lần (đổi lịch 15 → 5 phút).
+
+## Tài khoản P0 ẩn và máy chủ 4.10.1 (12/2026)
+- P0 là tài khoản ảo: không nằm trong USERS nên không hiện ở danh sách nào, quyền như P1. Mã và mật khẩu băm ở Script Properties `V3_P0_ID` / `V3_P0_SALT` / `V3_P0_HASH`; không đưa vào repo. Đặt lại: thêm `V3_P0_SETUP` = `<mã>|<mật khẩu>` rồi chạy `datTaiKhoanP0`; gỡ: `xoaTaiKhoanP0`. Sai 5 lần thì khóa 15 phút (`loginP0_`).
+- Máy chủ 4.10.2: P0 đổi mật khẩu được trong màn Tài khoản (trước đó lỗi `pw_salt`); đổi xong thì máy khác đang đăng nhập P0 phải đăng nhập lại (`V3_P0_VER`). Trong app và sổ, P0 mang mã giả `P0_CODE` (VAE + số) để báo nhanh / ảnh finding nhận được và mã đăng nhập thật không lộ. Đăng nhập vẫn phải gõ mã thật. Thêm chức năng mới tìm người theo `findUser_(me.vaeco_id)` thì nhớ P0 không có dòng trong USERS.
+- `90_cai_dat.gs` bản 4.9.0 và 4.10.0 trong repo bị mất `mgrPinMap_`, `applyPhanCap_`, `apDungPhanCap`, `installTriggers`, và `datLichNhacCa` tự gọi chính nó. **Không dán hai bản đó**; 4.10.1 đã khôi phục.
+- Trước khi dán máy chủ: chạy `node tests/may_chu_du_ham.test.js` (hàm bị mất, khai báo trùng, lịch nhắc ca).
+- Máy chủ thật chạy 4.10.2 từ 26/12/2026 (phiên bản triển khai 30, cùng địa chỉ). `apDungChecklistMoi()` chưa chạy.
+- `datLichNhacCa` chỉ xóa được lịch do chính tài khoản đang chạy nó tạo. Hiện có hai lịch `shiftReminder`: 15 phút (tài khoản chủ hệ thống) và 5 phút (tài khoản triển khai); `V3_SHIFT_SENT` dùng chung nên không nhắc hai lần. Muốn gọn thì chủ hệ thống xóa lịch 15 phút ở trang Kích hoạt.

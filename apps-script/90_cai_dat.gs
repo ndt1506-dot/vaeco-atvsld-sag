@@ -247,7 +247,8 @@ function datLaiMatKhauDoi_(team) {
  *        giá trị theo dạng  <Mã VAECO>|<mật khẩu>   (ngăn cách bằng dấu |)
  *   2) Chạy hàm datTaiKhoanP0() một lần.
  * Hàm sẽ băm mật khẩu, lưu V3_P0_ID / V3_P0_SALT / V3_P0_HASH và XÓA V3_P0_SETUP
- * (mật khẩu thô không còn ở đâu cả). Đổi mật khẩu: đặt lại V3_P0_SETUP rồi chạy lại. */
+ * (mật khẩu thô không còn ở đâu cả). Đổi mật khẩu: vào app, màn Tài khoản;
+ * quên mật khẩu thì đặt lại V3_P0_SETUP rồi chạy lại. */
 function datTaiKhoanP0() {
   const pr = props_();
   const raw = String(pr.getProperty(P + 'P0_SETUP') || '').trim();
@@ -256,16 +257,14 @@ function datTaiKhoanP0() {
   const id = vaeId_(raw.slice(0, i));
   const pw = raw.slice(i + 1);
   if (!id || !pw) throw new Error(P + 'P0_SETUP phải có dạng "<Mã VAECO>|<mật khẩu>".');
-  const salt = hex_(randBytes_(16));
   pr.setProperty(P + 'P0_ID', id);
-  pr.setProperty(P + 'P0_SALT', salt);
-  pr.setProperty(P + 'P0_HASH', hashPw_(pw, salt));
+  setP0Password_(pw);
   pr.deleteProperty(P + 'P0_SETUP');
   const r = { tai_khoan_p0: id, da_dat: true };
   Logger.log(JSON.stringify(r));
   return r;
 }
-/** Gỡ hẳn tài khoản P0 ẩn (xóa cả ba thuộc tính). */
+/** Gỡ hẳn tài khoản P0 ẩn (giữ V3_P0_VER để phiên cũ không dùng lại được nếu sau này đặt lại P0). */
 function xoaTaiKhoanP0() {
   const pr = props_();
   [P + 'P0_ID', P + 'P0_SALT', P + 'P0_HASH', P + 'P0_SETUP'].forEach((k) => pr.deleteProperty(k));
@@ -274,4 +273,4 @@ function xoaTaiKhoanP0() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.10.1'; }
+function ver_90_cai_dat_() { return '4.10.2'; }

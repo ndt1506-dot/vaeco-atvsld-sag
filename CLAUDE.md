@@ -312,5 +312,5 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Máy chủ 4.10.2: P0 đổi mật khẩu được trong màn Tài khoản (trước đó lỗi `pw_salt`); đổi xong thì máy khác đang đăng nhập P0 phải đăng nhập lại (`V3_P0_VER`). Trong app và sổ, P0 mang mã giả `P0_CODE` (VAE + số) để báo nhanh / ảnh finding nhận được và mã đăng nhập thật không lộ. Đăng nhập vẫn phải gõ mã thật. Thêm chức năng mới tìm người theo `findUser_(me.vaeco_id)` thì nhớ P0 không có dòng trong USERS.
 - `90_cai_dat.gs` bản 4.9.0 và 4.10.0 trong repo bị mất `mgrPinMap_`, `applyPhanCap_`, `apDungPhanCap`, `installTriggers`, và `datLichNhacCa` tự gọi chính nó. **Không dán hai bản đó**; 4.10.1 đã khôi phục.
 - Trước khi dán máy chủ: chạy `node tests/may_chu_du_ham.test.js` (hàm bị mất, khai báo trùng, lịch nhắc ca).
-- Máy chủ thật chạy 4.10.1 từ 26/12/2026 (phiên bản triển khai 29, cùng địa chỉ). `apDungChecklistMoi()` chưa chạy.
+- Máy chủ thật chạy 4.10.2 từ 26/12/2026 (phiên bản triển khai 30, cùng địa chỉ). `apDungChecklistMoi()` chưa chạy.
 - `datLichNhacCa` chỉ xóa được lịch do chính tài khoản đang chạy nó tạo. Hiện có hai lịch `shiftReminder`: 15 phút (tài khoản chủ hệ thống) và 5 phút (tài khoản triển khai); `V3_SHIFT_SENT` dùng chung nên không nhắc hai lần. Muốn gọn thì chủ hệ thống xóa lịch 15 phút ở trang Kích hoạt.

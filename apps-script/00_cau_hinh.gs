@@ -20,7 +20,7 @@
  * Mọi file dùng chung tên hàm/hằng số. File này phải đứng đầu (hằng số dùng chung). Lệnh ping trả `files` = phiên bản từng file.
  */
 
-const VERSION = '4.10.2';
+const VERSION = '4.11.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -94,5 +94,9 @@ const MON = {
     'photo_count', 'photos_json', 'photo_more_links', 'fix_photos_json', 'fix_photo_links'],
 };
 
+/* Dọn sổ (91_don_dep.gs) */
+const DON_MAU = 'VI_DU'; // created_by / updated_by ghi trên dữ liệu mẫu
+const DON_BANG_BO = ['DAU_MOI_P2']; // bảng cũ trong sổ hệ thống, mã không còn dùng
+
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_00_cau_hinh_() { return '4.10.2'; }
+function ver_00_cau_hinh_() { return '4.11.0'; }

@@ -314,3 +314,10 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Trước khi dán máy chủ: chạy `node tests/may_chu_du_ham.test.js` (hàm bị mất, khai báo trùng, lịch nhắc ca).
 - Máy chủ thật chạy 4.10.2 từ 26/12/2026 (phiên bản triển khai 30, cùng địa chỉ). `apDungChecklistMoi()` chưa chạy.
 - `datLichNhacCa` chỉ xóa được lịch do chính tài khoản đang chạy nó tạo. Hiện có hai lịch `shiftReminder`: 15 phút (tài khoản chủ hệ thống) và 5 phút (tài khoản triển khai); `V3_SHIFT_SENT` dùng chung nên không nhắc hai lần. Muốn gọn thì chủ hệ thống xóa lịch 15 phút ở trang Kích hoạt.
+
+## Dọn sổ dữ liệu (máy chủ 4.11.0, 12/2026 – chưa đưa lên máy chủ thật)
+- `91_don_dep.gs`, chỉ chạy tay: `xemTruocDon()` (chỉ đọc) → `saoLuuSo()` → `donSo()` → `apDungChecklistMoi()` → `xayKhoPhanTichTatCa()`. `donSo()` từ chối nếu chưa sao lưu trong 24 giờ hoặc dữ liệu khác lần xem trước.
+- Xóa: dòng mẫu (`created_by = VI_DU`) và phiếu / kết quả / finding đi kèm, sổ tháng xa còn trống, bảng `DAU_MOI_P2`. Phiếu mẫu mà người thật đã điền, sửa hoặc phân công lại thì giữ.
+- `factsThang_` trước 4.11 bỏ sót cột ngày Sheets hiện là `7/12/26` (thiếu số 0) nên sổ phân tích mất chấm công các ngày đó; nay đọc được cả hai kiểu và `writeNhanVien_` ghi tiêu đề dạng chữ.
+- Màn Phân công chỉ mở sổ trước tối đa một tháng (`thangXaNhat_`); trước đó chọn nhầm 01/2030 là tạo sổ trống.
+- Test: `node tests/don_dep.test.js`.

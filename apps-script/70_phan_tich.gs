@@ -121,7 +121,7 @@ function factsThang_(ym) {
     const all = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
     const H = all[0].map((c) => String(c).trim());
     const cols = [];
-    H.forEach((c, i) => { const m = c.match(/^(\d{2})\/(\d{2})\/(\d{2})$/); if (m) cols.push([i, '20' + m[3] + '-' + m[2] + '-' + m[1]]); });
+    H.forEach((c, i) => { const m = c.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/); if (m) cols.push([i, '20' + m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0')]); }); // Sheets có thể tự đổi 07/12/26 thành 7/12/26
     all.slice(1).forEach((r) => {
       const id = normId_(r[0]);
       if (!id) return;
@@ -194,4 +194,4 @@ function caiKhoPhanTich() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_70_phan_tich_() { return '4.7.0'; }
+function ver_70_phan_tich_() { return '4.11.0'; }

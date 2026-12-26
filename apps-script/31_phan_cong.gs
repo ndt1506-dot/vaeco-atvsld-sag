@@ -2,13 +2,15 @@
 
 /* ============================ PHÂN CÔNG (lưới bảng chấm công) ============================ */
 
+/** Chỉ mở sổ trước tối đa một tháng: chọn nhầm tháng xa thì không tạo sổ trống trên Drive. */
+function thangXaNhat_() { return addMonths_(ymOf_(ymd_()), 1); }
 /** Lưới phân công cả tháng của 1 đội: người × ngày, mã chấm công, tổ trực, phân công hiện có. */
 function grid_(b, me) {
   const team = me.role === 'P1' ? (b.team || me.team) : (b.team && myTeams_(me).indexOf(b.team) >= 0 ? b.team : me.team);
   const t = teamInfo_(team);
   if (!t) throw new Error('Không có đội ' + team);
   const ym = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : ymOf_(b.date || ymd_());
-  if (!monthBook_(ym, false) && ym >= ymOf_(ymd_())) { monthBook_(ym, true); try { buildMonth_(ym); } catch (e) { /* chưa có bảng */ } }
+  if (!monthBook_(ym, false) && ym >= ymOf_(ymd_()) && ym <= thangXaNhat_()) { monthBook_(ym, true); try { buildMonth_(ym); } catch (e) { /* chưa có bảng */ } }
   const st = staff_(ym);
   const users = {};
   cfg_('USERS').rows.forEach((u) => { if (u.vaeco_id) users[normId_(u.vaeco_id)] = u; });
@@ -175,6 +177,7 @@ function saveAssign_(b, me) {
 function refreshRoster_(b, me) {
   const ym = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : ymOf_(ymd_());
   if (props_().getProperty(P + 'CLOSED_' + ym)) throw new Error('Sổ tháng ' + ymLabel_(ym) + ' đã đóng');
+  if (!monthBook_(ym, false) && ym > thangXaNhat_()) throw new Error('Chưa mở được sổ tháng ' + ymLabel_(ym) + ' – chỉ mở trước tối đa một tháng');
   monthBook_(ym, true);
   const r = buildMonth_(ym);
   audit_(me, 'refreshRoster', ym, r.people + ' người');
@@ -183,4 +186,4 @@ function refreshRoster_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_31_phan_cong_() { return '4.3.0'; }
+function ver_31_phan_cong_() { return '4.11.0'; }

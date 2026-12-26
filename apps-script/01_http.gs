@@ -108,7 +108,8 @@ function filesInfo_() {
   chk('62_web_doi', () => ver_62_web_doi_());
   chk('70_phan_tich', () => ver_70_phan_tich_());
   chk('90_cai_dat', () => ver_90_cai_dat_());
+  chk('91_don_dep', () => ver_91_don_dep_());
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.8.0'; }
+function ver_01_http_() { return '4.11.0'; }

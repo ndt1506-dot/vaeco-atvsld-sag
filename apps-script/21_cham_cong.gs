@@ -203,7 +203,7 @@ function writeNhanVien_(ym, rows) {
   const n = daysIn_(ym);
   const head = NV_FIXED.concat(Array.from({ length: n }, (_, i) => ('0' + (i + 1)).slice(-2) + '/' + ym.slice(5, 7) + '/' + ym.slice(2, 4)));
   sh.clearContents();
-  sh.getRange(1, 1, 1, head.length).setValues([head]); styleHead_(sh, head.length);
+  sh.getRange(1, 1, 1, head.length).setNumberFormat('@').setValues([head]); styleHead_(sh, head.length); // '@': giữ tiêu đề ngày là chữ
   sh.setFrozenColumns(3);
   if (rows.length) {
     sh.getRange(2, 1, rows.length, head.length).setNumberFormat('@').setValues(rows.map((p) => [p.id, p.name, p.team, p.to, p.phone,
@@ -417,4 +417,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.2.0'; }
+function ver_21_cham_cong_() { return '4.11.0'; }

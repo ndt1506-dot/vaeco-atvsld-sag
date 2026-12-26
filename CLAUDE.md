@@ -20,7 +20,7 @@ PWA (web cài được như app, chạy được khi mất mạng) cho Trung tâ
 | Web chính thức | https://vaeco-han-sag-atvsld.netlify.app (Netlify, tự triển khai khi nhánh `main` thay đổi) |
 | Repo | https://github.com/ndt1506-dot/vaeco-atvsld-sag (công khai). Nhánh `main` = bản chạy thật; `preview` = bản thử |
 | Bản thử (tùy chọn) | GitHub Pages https://ndt1506-dot.github.io/vaeco-atvsld-sag/ (bật/tắt ở Settings → Pages) |
-| Máy chủ | Google Apps Script Web App (từ v4.2: 17 file `apps-script/*.gs` trong cùng một dự án), chạy dưới tài khoản Google của chủ hệ thống |
+| Máy chủ | Google Apps Script Web App (từ v4.2: nhiều file `apps-script/*.gs` trong cùng một dự án), chạy dưới tài khoản Google của chủ hệ thống |
 | Dữ liệu | Google Sheets + Google Drive của chủ hệ thống (xem mục 4) |
 
 ## 2. Kiến trúc
@@ -87,6 +87,7 @@ Apps Script cho một dự án có nhiều file `.gs`; mọi file dùng chung t�
 | `32_phieu.gs` | `phieuDetail_`, `saveBatch_`, `reopenPhieu_` |
 | `33_phat_hien.gs` | `saveQuick_` (báo nhanh), `updateFinding_` (khắc phục) |
 | `34_anh.gs` | `uploadPhoto_`, `getPhoto_` |
+| `35_giong_noi.gs` | Nút Nói nghe bằng AI của Google: `nghe_`, `thuNgheGoogle` (v4.8) |
 | `40_tra_cuu_bao_cao.gs` | `lookup_`, `stats_`, `exportData_`, `monthlyReport_` |
 | `50_tai_khoan.gs` | `listUsers_`, `saveUser_`, `setRoles_`, `addUsers_`, `resetPassword_`… |
 | `51_hang_muc.gs` | `saveItem_`, hạng mục mẫu |
@@ -98,7 +99,7 @@ Apps Script cho một dự án có nhiều file `.gs`; mọi file dùng chung t�
 Quy tắc khi sửa máy chủ:
 - Mỗi file cuối có `ver_<tên file>_()`: sửa file nào thì tăng số của file đó (và `VERSION` ở `00_cau_hinh.gs`). `?action=ping` trả `files` = phiên bản từng file → biết ngay file nào chưa dán ('THIẾU' = chưa có file).
 - **Không** đặt câu lệnh chạy ngay ở cấp ngoài cùng mà gọi hàm của file khác (Apps Script nạp từng file theo thứ tự → lỗi "chưa khai báo"). Vì thế bảng lệnh là hàm `routes_()` chứ không phải hằng `ROUTES`. Hằng số dùng chung để ở `00_cau_hinh.gs`.
-- Không khai báo trùng tên ở hai file (cả dự án sẽ lỗi). Kiểm tra: mỗi file `node --check`, và nạp thử cả 17 file theo thứ tự xuôi/ngược (xem mục 9).
+- Không khai báo trùng tên ở hai file (cả dự án sẽ lỗi). Kiểm tra: mỗi file `node --check`, và nạp thử mọi file theo thứ tự xuôi/ngược (xem mục 9).
 - v4.2 đã bỏ code chết: dữ liệu ví dụ (`taoViDuTuan`, `xoaViDu`), đầu mối P2 cũ (`apDungDauMoiP2`, tab `DAU_MOI_P2` không còn dùng), `donDuLieuCu`, `adminResetPassword`, `chuyenP4AtvsldSangP3` (đã chạy xong 12/2026), `weeklyRefresh`, `newMonthCheck`, `SEED_ROLES` (tên + mã thật không để trong repo công khai).
 
 Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù hợp rồi thêm dòng vào `routes_()` (`01_http.gs`) với danh sách vai trò được gọi.
@@ -178,6 +179,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 - Nhanh: `for f in $(find js -name '*.js') sw.js; do node --check $f || echo LỖI $f; done`; máy chủ: `for f in apps-script/*.gs; do cp $f /tmp/c.js && node --check /tmp/c.js || echo LỖI $f; done`. Bộ giả lập `tests/mock6.js` (cũ) nạp 1 file `Code.gs`: từ v4.2 ghép lại bằng `cat apps-script/*.gs > /tmp/Code.gs` rồi trỏ mock vào file đó.
 - Đầy đủ: bộ giả lập trong gói bàn giao (`tests/`, **không ở repo** vì chứa dữ liệu nhân viên): `mock6.js` giả Google Sheets/Drive/Script và nạp Code.gs; `t11.js` kiểm tra luật phân cấp/ca (`node tests/t11.js` → 15 PASS); `server8.js` chạy web + API giả ở http://127.0.0.1:8095 để thử giao diện (đăng nhập bằng số mã, mật khẩu 123456). Một số test cũ (t1, t6, t9, t10) còn giả định luật v3 nên có FAIL là bình thường.
+- Nút Nói nghe bằng AI của Google (Google giả, không cần khóa): `node tests/nghe_google.test.js`.
 - Bộ nghe trên máy: `node tests/nghe_may.test.js` (phổ âm thanh, cắt đoạn, chọn chữ, cau_finding.txt viết đúng cách, tên kho và mã file khớp nhau). Chạy sau mỗi lần sửa `cau_finding.txt`.
 - Sau khi phát hành: mở trang thật, tải lại 1–2 lần, xem "Phiên bản …" ở góc trái dưới.
 
@@ -282,3 +284,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - **Thêm chữ chuyên môn: viết thêm vào `js/lib/cau_finding.txt`** (cách viết ghi ở đầu file), chạy test, tăng phiên bản app. Không phải chạy công cụ, máy đã cài không phải tải lại mô hình. `tools/` chỉ còn dùng khi muốn tạo lại `ngu_canh.bin`.
 - Số đo, tỷ lệ chữ sai của 4.11 → 4.12: file ghi âm thật của chủ app 32% → 1% (5 câu, file này cũng được dùng khi chỉnh; câu đúng là suy từ máy nghe, chưa có người chép lại); 76 câu finding tự viết, giọng máy khó nghe đọc 32% → 8%; 30 câu khác, viết sau khi đã chỉnh xong vốn từ 34% → 18%; người thật nói chuyện thường (3 bộ, 926 đoạn) vẫn khoảng 4–8% như cũ. Chưa đo trên điện thoại thật.
 - Đã thử và không dùng: Moonshine tiếng Việt (15% sai trên 74 câu người thật, bộ đang dùng 6%); nghe hai lần rồi gộp (đúng hơn chưa tới 1%, chậm gấp đôi); trộn ngữ cảnh ngay trong lúc nghe như 4.11 (loại mất chữ đúng nhưng hiếm).
+
+## Nút Nói nghe bằng AI của Google (web 4.13.0 / máy chủ 4.8.0, 12/2026)
+- Chủ app nhờ tham khảo AI nghe tiếng nói của Google. Dùng Gemini Transcribe 1 (`gemini-transcribe-1`, có tiếng Việt, nhận danh sách từ riêng `NGHE_TU`). Cần khóa API do chủ app tạo nên **chưa đo được độ đúng với tiếng Việt**; mới thử bằng Google giả. Tài liệu: ai.google.dev/gemini-api/docs/transcribe.
+- Chưa có khóa thì mọi thứ chạy như 4.12: lệnh `master` trả `nghe: false`, app tự nghe trên máy, không gửi gì đi.
+- Cách bật: tạo khóa ở aistudio.google.com/apikey → Apps Script, Cài đặt dự án → Thuộc tính tập lệnh, thêm `V3_GEMINI_KEY` → dán `01_http.gs`, `35_giong_noi.gs` → chạy `thuNgheGoogle` → triển khai phiên bản mới. Hai file này chạy được với máy chủ 4.6.0 đang dùng. **Đừng dán riêng `00_cau_hinh.gs`** của bản mới vào máy chủ cũ: app xem số phiên bản ở đó để biết máy chủ có nhận chấm ca đêm sau 0 giờ không.
+- Khóa không bao giờ xuống máy người dùng hay vào repo. Khóa miễn phí: 30 lượt/phút, 300 lượt/ngày cho cả trung tâm, Google được dùng đoạn ghi âm để cải thiện sản phẩm. Khóa có thanh toán: khoảng 0,0032 USD/phút nói, Google không dùng đoạn ghi âm.
+- Luồng (`NGHE.doiChu`): ghi âm → gửi WAV 16 kHz qua lệnh `nghe`, cùng lúc máy tự nghe → `CauFinding.sua` soát câu của Google: chỉ đổi chữ khi đổi rồi mới hợp nghĩa và máy cũng nghe ra chữ đó. Google không trả lời trong 10 giây hoặc lỗi thì lấy chữ của máy, một phút sau mới gọi lại.
+- Màn Tài khoản: ô "Có mạng thì nghe bằng AI của Google" (chỉ hiện khi máy chủ có khóa, tích sẵn; `ai: false` trong `vaeco_nghe_offline` là người dùng đã tắt).

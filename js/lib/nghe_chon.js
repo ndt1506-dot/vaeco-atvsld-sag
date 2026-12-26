@@ -348,4 +348,31 @@ export class CauFinding {
     for (let x = best; x; x = x.truoc) out.unshift(x.x);
     return out.join(' ').replace(/ ,/g, ',').replace(/,$/, '');
   }
+  /** Soát câu do máy khác nghe (AI của Google): chỉ thay chữ nào đổi rồi mới hợp nghĩa VÀ máy mình cũng nghe ra (may = câu máy mình chọn).
+   *  Còn lại giữ nguyên, cả số, chữ hoa và dấu câu. */
+  sua(text, may, giong) {
+    const goc = text.split(/\s+/).filter(Boolean), tieng = goc.map((w) => dauCu(w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')));
+    const tu = (s) => s.replace(/,/g, '').split(' '), co = new Set(tu(may)), out = [];
+    for (const [i, x] of canh(tieng, tu(this.chon([[[tieng.join(' '), 0]]], giong)))) {
+      if (i == null) { if (co.has(x)) out.push(x); continue; }
+      if (x == null) { if (co.has(tieng[i])) out.push(goc[i]); continue; }
+      if (x === tieng[i] || !co.has(x)) { out.push(goc[i]); continue; }
+      out.push(goc[i].replace(/[\p{L}\p{N}](?:.*[\p{L}\p{N}])?/u, (w) => (w[0] === w[0].toLowerCase() ? x : x[0].toUpperCase() + x.slice(1))));
+    }
+    return out.join(' ');
+  }
+}
+/** Khớp hai dãy chữ sao cho khác nhau ít nhất → [[vị trí trong a, chữ trong b], …], thiếu bên nào thì bên đó là null */
+function canh(a, b) {
+  const D = a.map(() => []);
+  const d = (i, j) => (i < 0 ? j + 1 : j < 0 ? i + 1 : D[i][j]);
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) D[i][j] = Math.min(d(i - 1, j - 1) + (a[i] !== b[j]), d(i - 1, j) + 1, d(i, j - 1) + 1);
+  const r = [];
+  let i = a.length - 1, j = b.length - 1;
+  while (i >= 0 || j >= 0) {
+    if (i >= 0 && j >= 0 && d(i, j) === d(i - 1, j - 1) + (a[i] !== b[j])) r.unshift([i--, b[j--]]);
+    else if (i >= 0 && d(i, j) === d(i - 1, j) + 1) r.unshift([i--, null]);
+    else r.unshift([null, b[j--]]);
+  }
+  return r;
 }

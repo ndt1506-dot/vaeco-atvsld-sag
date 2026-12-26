@@ -9,6 +9,7 @@
  * Tin nhắn vào:  { type: 'fetch' } chỉ tải về máy, không nạp vào bộ nhớ → { type: 'progress', loaded, total } … { type: 'fetched' } | { type: 'error', message }
  *                { type: 'load' }  nạp sẵn mô hình đã tải (lỗi thì để 'run' báo)
  *                { type: 'run', id, audio: Float32Array (16 kHz mono), giong } → { type: 'text', id, text, chac, ms } | { type: 'error', id, message }
+ *                { type: 'sua', id, text, may, giong } soát câu của AI Google bằng câu máy nghe được → { type: 'text', id, text } | { type: 'error', id, message }
  *                giong, chac: độ chắc của giọng nói (doChac trong nghe_chon.js) */
 import { BoNghe, NguCanh } from './nghe_may.js';
 import { CauFinding, doChac } from './nghe_chon.js';
@@ -151,5 +152,8 @@ self.onmessage = ({ data }) => {
         postMessage({ type: 'text', id: data.id, text: chon.chon(doan, data.giong), chac: doChac(doan), ms: Date.now() - t0 });
       } catch (e) { postMessage({ type: 'error', id: data.id, message: why(e) }); }
     });
+  } else if (data.type === 'sua') {
+    nap().then(({ chon }) => postMessage({ type: 'text', id: data.id, text: chon.sua(data.text, data.may, data.giong) }))
+      .catch((e) => postMessage({ type: 'error', id: data.id, message: why(e) }));
   }
 };

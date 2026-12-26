@@ -1,38 +1,42 @@
-/* lib/nghe_offline.js – Nói khi mất mạng: nghe bằng Whisper chạy ngay trên máy (v4.9; luôn bản chính xác, tự tải v4.10).
- *  Vào app khi có mạng → tự tải ngầm một lần: mô hình Whisper small (~245 MB, huggingface.co) + bộ chạy transformers.js
- *  + onnxruntime (~15 MB, cdn.jsdelivr.net), lưu ở Cache Storage. Tải dở thì lần sau tải tiếp (whisper_worker.js).
+/* lib/nghe_offline.js – Bộ nghe tiếng Việt chạy ngay trên máy (v4.9 Whisper; v4.11 đổi sang Zipformer, chính xác và nhanh hơn).
+ *  Vào app khi có mạng → tự tải ngầm một lần khoảng 90 MB: mô hình (huggingface.co), bộ chạy onnxruntime (cdn.jsdelivr.net) và
+ *  bảng ngữ cảnh (ngu_canh.bin, cùng app). Tải dở thì lần sau tải tiếp (nghe_worker.js). Lưu ở cache NGHE_CACHE.
  *  Không tự tải khi máy bật Tiết kiệm dữ liệu, hoặc người dùng đã bấm "Xóa khỏi máy" ở màn Tài khoản.
- *  Cách nghe giống app Handy (github.com/cjpais/handy, MIT – chỉ lấy ý): bấm Nói → ghi âm; bấm Dừng → cắt bỏ đoạn im lặng
- *  hai đầu → Whisper đổi thành chữ → chèn vào chỗ con trỏ. Không có chữ hiện dần như nhận dạng của trình duyệt.
- *  Khi nào dùng (NGHE.shouldUse): đã tải xong và (mất mạng, hoặc trình duyệt không có nhận dạng, hoặc chọn "luôn nghe trên máy").
- *  Nhận dạng của trình duyệt báo lỗi mạng/không cho phép → giong_noi.js tự chuyển sang đây (NGHE.canFallback).
- *  Lưu đệm: thư viện ở cache NGHE_CACHE (sw.js, không bị xóa khi đổi phiên bản app); mô hình ở cache "transformers-cache". */
+ *  Bấm Nói → ghi âm; bấm Dừng → bỏ bớt im lặng hai đầu → mô hình đổi thành chữ → chèn vào chỗ con trỏ.
+ *  Khi nào dùng (NGHE.shouldUse): đã tải xong thì luôn dùng, cả khi có mạng; trừ khi người dùng chọn "Có mạng thì dùng Google".
+ *  Chưa tải xong thì dùng nhận dạng của trình duyệt (giong_noi.js); nhận dạng đó lỗi thì chuyển sang đây (NGHE.canFallback). */
 'use strict';
 
-const NGHE_KEY = 'vaeco_nghe_offline';        // { ready: đã tải đủ, off: người dùng đã xóa khỏi máy, always: luôn nghe trên máy }
-const NGHE_CACHE = 'giong-noi-offline-v1';    // trùng với sw.js, whisper_worker.js
-const NGHE_FILE = 'https://huggingface.co/Xenova/whisper-small/resolve/main/onnx/decoder_model_merged_quantized.onnx'; // file tải sau cùng
-const NGHE_MB = 260;
+const NGHE_KEY = 'vaeco_nghe_offline';        // { ready: tên kho đã tải đủ, ver: bản app lúc tải, off: người dùng đã xóa khỏi máy, google: có mạng thì dùng Google }
+const NGHE_CACHE = 'giong-noi-offline-v2';    // trùng KHO trong nghe_worker.js
+const NGHE_CU = ['transformers-cache', 'giong-noi-offline-v1', 'giong-noi-offline-khuc']; // mô hình Whisper 260 MB của bản 4.9–4.10
+const NGHE_MB = 90;
 const NGHE_MAX_MS = 2 * 60 * 1000; // ghi tối đa 2 phút mỗi lần
-/** Câu Whisper hay "bịa" khi nghe tiếng ồn/im lặng (học từ video YouTube tiếng Việt) → bỏ cả câu chứa chúng. */
-const NGHE_BIA = /subscribe|ghiền mì gõ|đăng ký kênh|theo dõi kênh|video tiếp theo|like và share|bấm chuông|cảm ơn các bạn đã (theo dõi|xem|lắng nghe)/i;
+const NGHE_DUOI_MS = 250;          // bấm Dừng rồi vẫn thu thêm một nhịp: hay bấm khi chưa dứt tiếng cuối
+const NGHE_NGHI_MS = 60 * 1000;    // không dùng thì trả lại bộ nhớ
+/** Mô-đun wasm nhỏ nhất có lệnh SIMD – máy không chạy được thì bộ nghe cũng không chạy được. */
+const NGHE_SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
 
 const NGHE = {
   w: null, runs: {}, runId: 0,
   dl: null,    // { loaded, total } khi đang tải
   err: '',     // lý do lần tải gần nhất hỏng
   rec: null,   // phiên ghi âm: { ta, wrap, before, after, stream, ctx, proc, chunks, sr, timer, t0 }
-  busy: null,  // ô đang chờ Whisper đổi chữ
+  busy: null,  // ô đang chờ đổi chữ
+  idle: 0,     // hẹn giờ trả bộ nhớ
 
   cfg() { try { return JSON.parse(localStorage.getItem(NGHE_KEY)) || {}; } catch (e) { return {}; } },
   save(c) { localStorage.setItem(NGHE_KEY, JSON.stringify({ ...this.cfg(), ...c })); },
   supported() {
-    return !!(window.Worker && window.WebAssembly && window.caches && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+    return !!(window.Worker && window.WebAssembly && WebAssembly.validate(NGHE_SIMD) && window.caches && window.DecompressionStream
+      && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
       && (window.AudioContext || window.webkitAudioContext) && window.OfflineAudioContext);
   },
-  ready() { return this.cfg().ready === true && this.supported(); },
-  shouldUse() { return this.ready() && (!!this.cfg().always || !navigator.onLine || !micApi()); },
+  ready() { return this.cfg().ready === NGHE_CACHE && this.supported(); },
+  shouldUse() { return this.ready() && !(this.cfg().google && navigator.onLine && micApi()); },
   canFallback() { return this.ready(); },
+  /** Câu nhắc thêm khi nghe bằng Google lúc bộ nghe còn đang tải, để không nhầm hai bên */
+  dangTai() { return this.dl && !this.ready() ? `. Bộ nghe trên máy đang tải ${nghePct()}%, lượt này dùng Google.` : ''; },
   active(wrap) { return !!((this.rec && this.rec.wrap === wrap) || (this.busy && this.busy.wrap === wrap)); },
   /** Ô đang ghi âm hoặc đang đổi chữ? Đang ghi thì dừng để lấy chữ. Dùng trước khi lưu, tránh mất câu vừa nói. */
   pending(ta) {
@@ -42,10 +46,10 @@ const NGHE = {
 
   worker() {
     if (this.w) return this.w;
-    const w = this.w = new Worker('js/lib/whisper_worker.js', { type: 'module' });
+    const w = this.w = new Worker('js/lib/nghe_worker.js', { type: 'module' });
     w.onmessage = ({ data }) => {
       if (data.type === 'progress') { if (this.dl) { this.dl = { loaded: data.loaded, total: data.total }; ngheCardTick(); } return; }
-      if (data.type === 'fetched') { this.save({ ready: true }); this.dlEnd(''); return; }
+      if (data.type === 'fetched') { this.save({ ready: NGHE_CACHE, ver: APP_VERSION }); this.dlEnd(''); return; }
       const r = data.id != null && this.runs[data.id];
       if (r) { delete this.runs[data.id]; data.type === 'text' ? r.ok(data) : r.no(new Error(data.message)); return; }
       if (data.type === 'error') this.dlEnd(data.message);
@@ -59,16 +63,18 @@ const NGHE = {
     return w;
   },
   kill() { if (this.w) { this.w.terminate(); this.w = null; } },
+  /** Trả lại bộ nhớ (vài trăm MB) khi không dùng: giữ mãi thì máy yếu dễ đóng app lúc mở camera chụp finding. */
+  nghi() { if (!this.dl && !this.rec && !this.busy) this.kill(); },
 
-  /** Gọi khi vào app và khi có mạng lại: chưa có mô hình thì tải ngầm. */
+  /** Gọi khi vào app và khi có mạng lại: chưa có bộ nghe thì tải ngầm; app vừa lên bản mới thì xem có file nào đổi để tải thêm. */
   async auto() {
+    if (window.caches) NGHE_CU.forEach((k) => caches.delete(k));
     if (!this.supported() || !navigator.onLine || this.dl) return;
     const c = this.cfg();
     if (c.off || (navigator.connection && navigator.connection.saveData)) return;
-    if (c.ready) { // trình duyệt có thể đã dọn bộ nhớ đệm → tải lại
-      const hit = await (await caches.open('transformers-cache')).match(NGHE_FILE);
-      if (hit) return;
-      this.save({ ready: false });
+    if (c.ready === NGHE_CACHE) {
+      if (!(await caches.has(NGHE_CACHE))) this.save({ ready: false }); // trình duyệt đã dọn bộ nhớ đệm
+      else if (c.ver === APP_VERSION) return;
     }
     this.download();
   },
@@ -85,6 +91,7 @@ const NGHE = {
   },
   dlEnd(err) {
     this.dl = null; this.err = err;
+    this.nghi();
     renderNgheCard($('#ngheCard'));
   },
   /** Xóa mô hình + thư viện khỏi máy, không tự tải lại nữa. */
@@ -92,12 +99,13 @@ const NGHE = {
     this.cancel(); this.kill();
     this.dl = null; this.err = '';
     this.save({ ready: false, off: true });
-    for (const k of ['transformers-cache', NGHE_CACHE, 'giong-noi-offline-khuc']) await caches.delete(k);
+    for (const k of [NGHE_CACHE, NGHE_CACHE + '-khuc', ...NGHE_CU]) await caches.delete(k);
   },
 
   /** Bắt đầu ghi âm cho một ô. before/after = chữ trước/sau con trỏ. */
   async start(ta, wrap, before, after) {
     this.cancel();
+    clearTimeout(this.idle);
     const AC = window.AudioContext || window.webkitAudioContext;
     const r = this.rec = { ta, wrap, before, after, chunks: [], t0: Date.now() };
     micUi(wrap, true); micHint(wrap, 'Đang mở micro…');
@@ -109,17 +117,18 @@ const NGHE = {
     r.stream = stream;
     try { await r.ctx.resume(); } catch (e) { /* đã chạy */ }
     r.sr = r.ctx.sampleRate;
+    micBuzz(); // rung trước khi thu, để tiếng rung không lẫn vào lời nói
     const src = r.ctx.createMediaStreamSource(stream);
     r.proc = r.ctx.createScriptProcessor(4096, 1, 1);
-    r.proc.onaudioprocess = (e) => { if (this.rec === r) r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    r.proc.onaudioprocess = (e) => { if (!r.closed) r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
     src.connect(r.proc); r.proc.connect(r.ctx.destination);
     r.timer = setTimeout(() => { if (this.rec === r) this.stop(); }, NGHE_MAX_MS);
-    micBuzz();
-    micHint(wrap, 'Đang nghe trên máy (không cần mạng)… nói xong bấm Dừng');
+    micHint(wrap, 'Đang nghe… nói xong bấm Dừng');
     this.worker().postMessage({ type: 'load' }); // nạp mô hình song song khi đang nói
   },
   /** Dừng ghi âm. Ngừng micro ngay; trả lại các mẫu âm thanh đã ghi. */
   close(r) {
+    r.closed = true;
     clearTimeout(r.timer);
     try { r.proc && r.proc.disconnect(); } catch (e) { /* đã ngắt */ }
     try { r.stream && r.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* đã dừng */ }
@@ -150,11 +159,14 @@ const NGHE = {
     const r = this.rec;
     if (!r) return;
     this.rec = null;
-    const raw = this.close(r);
-    micUi(r.wrap, false); micBuzz();
     const job = this.busy = { ta: r.ta, wrap: r.wrap, cancelled: false };
+    micUi(r.wrap, false);
     r.wrap.classList.add('busy');
-    micHint(r.wrap, 'Đang đổi thành chữ trên máy, có thể mất gần một phút…');
+    micHint(r.wrap, 'Đang đổi thành chữ…');
+    await new Promise((ok) => setTimeout(ok, NGHE_DUOI_MS));
+    const raw = this.close(r);
+    micBuzz();
+    if (job.cancelled) return;
     try {
       const audio = ngheCat(await ngheTo16k(raw, r.sr || 16000));
       if (!audio) { this.done(job); micHint(r.wrap, 'Chưa nghe được. Bấm Nói để thử lại.'); return; }
@@ -165,7 +177,7 @@ const NGHE = {
       });
       if (job.cancelled) return;
       this.done(job);
-      const text = ngheLoc(out.text);
+      const text = String(out.text || '').trim();
       if (!text) { micHint(r.wrap, 'Chưa nghe rõ. Bấm Nói để thử lại.'); return; }
       if (!r.ta.isConnected) return;
       const t = micText(r.before, text, r.after, r.ta.maxLength);
@@ -177,13 +189,20 @@ const NGHE = {
     } catch (e) {
       if (job.cancelled) return;
       this.done(job);
+      this.save({ ready: false }); // lần sau dùng nhận dạng của trình duyệt; vào lại app thì kiểm tra và tải bù file thiếu
       micKeyboard(r.ta, r.wrap, navigator.onLine ? 'Bộ nghe trên máy bị lỗi.' : 'Bộ nghe trên máy chưa tải đủ, cần mạng để tải lại.');
     }
   },
-  done(job) { job.wrap.classList.remove('busy'); if (this.busy === job) this.busy = null; },
+  done(job) {
+    job.wrap.classList.remove('busy');
+    if (this.busy === job) this.busy = null;
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.nghi(), NGHE_NGHI_MS);
+  },
 };
+document.addEventListener('visibilitychange', () => { if (document.hidden) NGHE.nghi(); });
 
-/** Đổi tần số lấy mẫu về 16 kHz (Whisper cần 16 kHz). */
+/** Đổi tần số lấy mẫu về 16 kHz (mô hình cần 16 kHz). */
 async function ngheTo16k(data, sr) {
   if (!data.length || sr === 16000) return data;
   const len = Math.max(1, Math.ceil(data.length * 16000 / sr));
@@ -195,7 +214,7 @@ async function ngheTo16k(data, sr) {
   const out = await oc.startRendering();
   return new Float32Array(out.getChannelData(0));
 }
-/** Cắt im lặng hai đầu (khung 20 ms). Trả null nếu cả đoạn gần như im lặng – tránh Whisper "bịa" câu. */
+/** Bỏ bớt im lặng hai đầu cho nhanh (khung 20 ms), chừa nửa giây để không mất âm nhẹ. Trả null nếu không có tiếng gì. */
 function ngheCat(a) {
   const F = 320, n = Math.floor(a.length / F);
   if (n < 10) return null; // < 0,2 giây
@@ -206,18 +225,13 @@ function ngheCat(a) {
     for (let j = i * F; j < (i + 1) * F; j++) s += a[j] * a[j];
     rms[i] = Math.sqrt(s / F); if (rms[i] > peak) peak = rms[i];
   }
-  if (peak < 0.01) return null;
-  const thr = Math.max(0.006, peak * 0.08);
+  if (peak < 0.003) return null;
+  const thr = Math.min(0.01, Math.max(0.002, peak * 0.05)); // không vượt 0,01: một tiếng động to không làm mất lời nói nhỏ
   let first = 0, last = n - 1;
   while (first < n && rms[first] < thr) first++;
   while (last > first && rms[last] < thr) last--;
-  const pad = 4000; // 0,25 giây
+  const pad = 8000;
   return a.slice(Math.max(0, first * F - pad), Math.min(a.length, (last + 1) * F + pad));
-}
-/** Bỏ câu Whisper hay bịa, cụm lặp, dấu cách thừa. */
-function ngheLoc(text) {
-  return String(text || '').split(/(?<=[.!?])\s+/).filter((s) => s.trim() && !NGHE_BIA.test(s)).join(' ').replace(/\s+/g, ' ')
-    .replace(/(?<=^|\s)(\S.{0,40}?)(?:\s+\1){3,}(?=\s|$)/g, '$1').trim(); // cụm lặp từ 4 lần trở lên → giữ 1
 }
 
 /** Cập nhật thanh tải trên thẻ (nếu đang mở màn Tài khoản) mà không vẽ lại cả thẻ. */
@@ -230,10 +244,10 @@ function ngheCardTick() {
   $('#ngheCard .ng-size').textContent = ngheSize();
 }
 
-/** Thẻ "Nói khi mất mạng" ở màn Tài khoản: tình trạng tải, xóa khỏi máy */
+/** Thẻ "Nghe giọng nói trên máy" ở màn Tài khoản: tình trạng tải, xóa khỏi máy */
 function renderNgheCard(box) {
   if (!box) return;
-  const head = '<h3>Nói khi mất mạng</h3>';
+  const head = '<h3>Nghe giọng nói trên máy</h3>';
   const drop = async () => {
     if (!(await confirmBox('Xóa bộ nghe khỏi máy? Khi mất mạng sẽ không dùng được nút Nói.', 'Xóa', true))) return;
     await NGHE.remove(); toast('Đã xóa bộ nghe khỏi máy', 'ok'); renderNgheCard($('#ngheCard'));
@@ -247,10 +261,10 @@ function renderNgheCard(box) {
   }
   if (NGHE.ready()) {
     box.innerHTML = head + `<p class="ok-text">✓ Đã có trong máy (khoảng ${NGHE_MB} MB).</p>
-      <p class="small muted">Khi mất mạng, bấm Nói, nói xong bấm Dừng rồi đợi máy đổi thành chữ.</p>
-      <label class="ng-opt"><input type="checkbox" id="ngAlways" ${NGHE.cfg().always ? 'checked' : ''}> <span>Luôn nghe trên máy, kể cả khi có mạng (chậm hơn, chữ không hiện dần)</span></label>
+      <p class="small muted">Nút Nói dùng được cả khi mất mạng: nói xong bấm Dừng, chữ sẽ hiện ra.</p>
+      <label class="ng-opt"><input type="checkbox" id="ngGoogle" ${NGHE.cfg().google ? 'checked' : ''}> <span>Có mạng thì dùng Google (chữ hiện dần khi nói)</span></label>
       <button class="btn danger-outline small" id="ngOff" type="button">Xóa khỏi máy</button>`;
-    $('#ngAlways', box).addEventListener('change', (e) => NGHE.save({ always: e.target.checked }));
+    $('#ngGoogle', box).addEventListener('change', (e) => NGHE.save({ google: e.target.checked }));
     $('#ngOff', box).addEventListener('click', drop);
     return;
   }

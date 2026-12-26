@@ -1307,13 +1307,21 @@ textarea, select, input { font-family: inherit; }
 .ckx-next > div { flex: 1 1 180px; }
 .ckx-next b, .ckx-next span { display: block; }
 .ckx-next span { font-size: 14px; color: #3D5A46; }
-.ckx-extra { margin-top: 22px; border-top: 1px solid var(--line); }
-.ckx-extra summary { list-style: none; cursor: pointer; padding: 14px 30px 14px 2px; position: relative; color: var(--brand-3); }
+/* phát sinh / định kỳ: hai cấp thu gọn */
+.ckx-extra { margin-top: 22px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+.ckx-extra summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 40px 12px 14px; position: relative; border-radius: var(--radius); }
 .ckx-extra summary::-webkit-details-marker { display: none; }
-.ckx-extra summary::after { content: ""; position: absolute; right: 8px; top: 24px; width: 9px; height: 9px; border: solid var(--ink-2); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
-.ckx-extra[open] summary::after { transform: translateY(5px) rotate(225deg); }
-.ckx-extra summary b, .ckx-extra summary span { display: block; }
-.ckx-extra summary span { font-size: 13px; color: var(--ink-2); }
+.ckx-extra summary::after { content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -8px; border: solid var(--ink-2); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+.ckx-extra details[open] > summary::after, .ckx-extra[open] > summary::after { transform: translateY(5px) rotate(225deg); }
+.ckx-extra > .ckx-groups { gap: 0; padding: 0 8px 8px; }
+.ckx-xg { display: block; border-top: 1px solid var(--line); }
+.ckx-xg > summary { padding: 11px 34px 11px 6px; }
+.ckx-xg > summary::after { right: 12px; }
+.ckx-xg .ckx-no { background: var(--brand-soft); color: var(--brand); }
+.ckx-xg .ckx-gt h2 { font-size: 16px; }
+.ckx-xg .ckx-ls { margin: 0 0 12px; }
+.ckx-xm { margin: 0 6px 10px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.ckx-xs { flex: none; display: grid; justify-items: end; font-size: 13px; white-space: nowrap; }
 
 @media (min-width: 900px) {
   .ckx-list { max-width: 1040px; margin: 0 auto; }

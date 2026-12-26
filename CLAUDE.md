@@ -243,6 +243,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 ## Checklist theo đầu / giữa / cuối ca (web 4.9.0 / máy chủ 4.7.0, 12/2026)
 - Phần của ca (`sessions` trong HANG_MUC, `buoi` trong KET_QUA/PHAT_HIEN): `D` đầu ca, `G` giữa ca, `K` cuối ca, `P` phát sinh (ATVSLĐ, không bắt buộc). `S`/`C`/`X` là phiếu cũ: app vẫn mở được, vẽ theo buổi sáng / chiều.
 - Mỗi dòng trong `content` là một việc chấm riêng: `item_id` = `<mã nhóm>_<dòng>` (`SAG02_1`), kết quả `<phieu_id>_SAG02_1_D`. Thứ tự dòng là khóa → **không chèn/xóa dòng giữa chừng** khi đã có phiếu, chỉ thêm xuống cuối. Thống kê gộp về nhóm bằng `groupId_`.
+- Phát sinh / định kỳ (`P`, mục 7–9 ATVSLĐ, v4.14.2): thu gọn hai cấp, bình thường không chấm; không tính vào tiến độ, ký nộp hay nhắc ca. Có sự kiện thì mở một hoặc nhiều mục để chấm (`extraHtml` trong checklist.js).
 - Giờ mở: đầu ca từ 0h ngày làm; giữa ca = vào ca + 60 phút; cuối ca = vào ca + 300 phút; tất cả mở đến hết ngày. Ca qua nửa đêm: đến 60 phút sau khi tan ca (`NIGHT_GRACE` hai bên phải giống nhau). Mã ca không có giờ: tính từ việc chấm đầu tiên. Mã có hai khoảng giờ: chỉ tính khoảng đầu.
 - App chỉ cho chạm = đạt, vuốt phải (hoặc nút cờ) = không đạt → bắt mô tả/ảnh. Chấm xong việc cuối tự mở bảng ký; phải ký mới nộp. Chữ ký chỉ lưu trên máy người ký.
 - Thông báo: xem mục "Nhắc theo ca" (4.14.0 / 4.9.0).

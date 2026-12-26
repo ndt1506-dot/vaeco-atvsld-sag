@@ -70,6 +70,7 @@ async function loadPhieu(ph) {
     (await DB.byIndex('records', 'phieu', ph.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
   } while (seq !== DP.seq);
   const items = itemsOf(ph.asg.branch, ph.asg.team);
+  if (!DP.ph || DP.ph.phieu_id !== ph.phieu_id) DP.exOpen = new Set();
   Object.assign(DP, { ph, recs: R, items, model: buildModel(ph, items, R) });
 }
 const DAY_LOCK = () => dayState(DP.ph.asg);
@@ -129,7 +130,7 @@ async function renderChecklist(ps) {
   if (S.dep.focus) { const id = S.dep.focus; S.dep.focus = null; flashLine(id); }
   if (navigator.onLine && !DP.loaded[ph.phieu_id]) { DP.loaded[ph.phieu_id] = 1; refreshFromServer(ph); }
 }
-Object.assign(DP, { loaded: {}, seq: 0, saving: null, drag: false });
+Object.assign(DP, { exOpen: new Set(), loaded: {}, seq: 0, saving: null, drag: false });
 
 /** Vừa đồng bộ xong: nạp lại dữ liệu trên máy, chỉ vẽ lại khi có thứ nhìn thấy được thay đổi (không cắt ngang người đang chấm) */
 async function checklistSynced() {
@@ -189,12 +190,26 @@ function drawList() {
     ${canDo && !countOf(linesOf(p)).done ? '<p class="ckx-hint">Chạm vào thẻ nếu <b class="ok-text">đạt</b>, vuốt sang phải nếu <b class="bad">không đạt</b>.</p>' : ''}
     <div class="ckx-groups ${canDo ? '' : 'is-off'}">${p.groups.map((g) => groupHtml(g, canDo)).join('')}</div>
     <div id="ckxNext"></div>
-    ${ex ? `<details class="ckx-extra" id="ckxExtra" ${DP.extraOpen || countOf(linesOf(ex)).fin ? 'open' : ''}><summary><b>Nhiệm vụ phát sinh / định kỳ</b><span>Chỉ chấm khi có phát sinh hoặc đến kỳ</span></summary>
-      <div class="ckx-groups ${ro ? 'is-off' : ''}">${ex.groups.map((g) => groupHtml(g, !ro)).join('')}</div></details>` : ''}`;
-  const d = $('#ckxExtra'); if (d) d.addEventListener('toggle', () => { DP.extraOpen = d.open; });
+    ${ex ? extraHtml(ex, !ro) : ''}`;
+  $$('#ckxExtra, #ckxExtra details').forEach((d) => d.addEventListener('toggle', () => { DP.exOpen[d.open ? 'add' : 'delete'](d.dataset.x); }));
   drawNext();
   bindFixUI(box);
   hydrateThumbs(box);
+}
+/** Phát sinh / định kỳ: bình thường không phải chấm nên thu gọn hai cấp (cả khối → từng mục 7, 8, 9); có sự kiện thì mở mục đó ra chấm.
+ *  Không tính vào tiến độ, không chặn ký nộp. Đang mở mục nào nhớ ở DP.exOpen (theo từng phiếu). */
+function extraHtml(ex, canDo) {
+  const op = (k) => (DP.exOpen.has(k) ? 'open' : '');
+  return `<details class="ckx-extra" id="ckxExtra" data-x="*" ${op('*')}><summary><div class="ckx-gt"><h2>Phát sinh / định kỳ</h2><p>Bình thường không cần chấm. Có sự kiện thì mở mục tương ứng.</p></div><span class="ckx-xs">${exState(linesOf(ex))}</span></summary>
+    <div class="ckx-groups ${canDo ? '' : 'is-off'}">${ex.groups.map((g) => `<details class="ckx-g ckx-xg" data-g="${esc(g.it.item_id)}" data-x="${esc(g.it.item_id)}" ${op(g.it.item_id)}>
+      <summary><span class="ckx-no" aria-hidden="true">${esc(g.it.stt || '•')}</span><div class="ckx-gt"><h2>${esc(g.it.group)}</h2>${g.it.duration ? `<p>${esc(g.it.duration)}</p>` : ''}</div><span class="ckx-xs">${exState(g.lines)}</span></summary>
+      ${g.it.method ? `<p class="ckx-xm">${esc(plain(g.it.method))}</p>` : ''}
+      <div class="ckx-ls">${g.lines.map((l) => lineHtml(l, canDo)).join('')}</div></details>`).join('')}</div></details>`;
+}
+/** Nhãn tình trạng khi đang thu gọn; chưa chấm gì thì để trống */
+function exState(lines) {
+  const c = countOf(lines);
+  return (c.nil ? `<b class="ok-text">${c.nil} đạt</b>` : '') + (c.fin ? `<b class="bad">${c.fin} không đạt</b>` : '');
 }
 function groupHtml(g, canDo) {
   const c = countOf(g.lines);
@@ -277,7 +292,7 @@ function gotoLine(l, why) {
 function flashLine(id) {
   const el = $$('#ckxList .ckx-it').find((x) => x.dataset.l.split('|')[0] === id);
   if (!el) return;
-  if (el.closest('details')) el.closest('details').open = true;
+  for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1500);
 }
@@ -418,8 +433,13 @@ async function touchPhieu() {
     drawTop(); drawBar(); drawNext();
     $$('#ckxList .ckx-g').forEach((el) => { // số đã chấm ở đầu nhóm
       const g = DP.model.phases.flatMap((p) => p.groups).find((x) => x.it.item_id === el.dataset.g), n = g && countOf(g.lines), t = el.querySelector('.ckx-gc');
-      if (n) { t.textContent = `${n.done}/${n.total}`; t.classList.toggle('full', n.done === n.total); }
+      if (n && t) { t.textContent = `${n.done}/${n.total}`; t.classList.toggle('full', n.done === n.total); }
     });
+    const ex = DP.model.phases.find((p) => p.extra);
+    if (ex && $('#ckxExtra')) {
+      $('#ckxExtra > summary .ckx-xs').innerHTML = exState(linesOf(ex));
+      ex.groups.forEach((g) => { const el = $$('#ckxExtra .ckx-xg').find((x) => x.dataset.g === g.it.item_id); if (el) $('.ckx-xs', el).innerHTML = exState(g.lines); });
+    }
     const hint = $('.ckx-hint'); if (hint) hint.remove();
   }
   refreshCounts();

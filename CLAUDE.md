@@ -306,3 +306,8 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chống trùng: khóa `<ngày>|<loại>` ở localStorage `nhac_da`; sw.js hỏi app (`askApp`), người dùng đang nhìn app thì không hiện thêm thông báo của máy (trừ Safari, bắt buộc phải hiện).
 - Web Squad 5 (`/atvsld/`): app đang mở vẫn kêu; thông báo đẩy đi đường của web đội, chỉ có chữ.
 - Cài máy chủ: dán đủ mọi file `apps-script/*.gs`, triển khai phiên bản mới, chạy `datLichNhacCa()` một lần (đổi lịch 15 → 5 phút).
+
+## Tài khoản P0 ẩn và máy chủ 4.10.1 (12/2026)
+- P0 là tài khoản ảo: không nằm trong USERS nên không hiện ở danh sách nào, quyền như P1. Mã và mật khẩu băm ở Script Properties `V3_P0_ID` / `V3_P0_SALT` / `V3_P0_HASH`; không đưa vào repo. Đặt lại: thêm `V3_P0_SETUP` = `<mã>|<mật khẩu>` rồi chạy `datTaiKhoanP0`; gỡ: `xoaTaiKhoanP0`. Sai 5 lần thì khóa 15 phút (`loginP0_`).
+- `90_cai_dat.gs` bản 4.9.0 và 4.10.0 trong repo bị mất `mgrPinMap_`, `applyPhanCap_`, `apDungPhanCap`, `installTriggers`, và `datLichNhacCa` tự gọi chính nó. **Không dán hai bản đó**; 4.10.1 đã khôi phục.
+- Trước khi dán máy chủ: chạy `node tests/may_chu_du_ham.test.js` (hàm bị mất, khai báo trùng, lịch nhắc ca).

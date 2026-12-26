@@ -107,17 +107,28 @@ function auth_(body) {
   u.role = roleOf_(u.role);
   return u;
 }
+/** Đăng nhập P0 ẩn: theo Script Properties, không đụng sổ USERS. Sai MAX_FAILED lần thì khóa LOCK_MINUTES phút như mọi tài khoản. */
+function loginP0_(pw) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const cache = CacheService.getScriptCache(), key = 'p0_sai';
+    const sai = Number(cache.get(key)) || 0;
+    if (sai >= MAX_FAILED) return { ok: false, error: 'Tài khoản tạm khóa ' + LOCK_MINUTES + ' phút do nhập sai nhiều lần.' };
+    if (p0Hash_() && hashPw_(pw, p0Salt_()) === p0Hash_()) {
+      cache.remove(key);
+      const su = superUser_();
+      return { ok: true, token: makeToken_(su), user: publicUser_(su) };
+    }
+    cache.put(key, String(sai + 1), LOCK_MINUTES * 60);
+    return { ok: false, error: 'Sai VAECO ID hoặc mật khẩu' };
+  } finally { lock.releaseLock(); }
+}
 function login_(b) {
   const id = vaeId_(b.vaeco_id);
   const pw = String(b.password || '');
   if (!id || !pw) return { ok: false, error: 'Nhập VAECO ID và mật khẩu' };
-  if (isP0_(id)) { // P0 ẩn: kiểm tra theo Script Properties, không đụng sổ USERS, không khóa
-    if (p0Hash_() && hashPw_(pw, p0Salt_()) === p0Hash_()) {
-      const su = superUser_();
-      return { ok: true, token: makeToken_(su), user: publicUser_(su) };
-    }
-    return { ok: false, error: 'Sai VAECO ID hoặc mật khẩu' };
-  }
+  if (isP0_(id)) return loginP0_(pw);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -172,4 +183,4 @@ function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
 function assertTeam_(me, team) { if (me.role !== 'P1' && myTeams_(me).indexOf(team) < 0) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình')); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_10_xac_thuc_quyen_() { return '4.10.0'; }
+function ver_10_xac_thuc_quyen_() { return '4.10.1'; }

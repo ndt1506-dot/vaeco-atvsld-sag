@@ -107,6 +107,103 @@ function shiftRemindMsg_(k, to, list, nowMs) {
 }
 /** Chạy tay một lần khi lên v4.9: đổi lịch nhắc trong ca từ 15 phút sang 5 phút một lần (không đụng các lịch khác). */
 function datLichNhacCa() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'shiftReminder').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('shiftReminder').timeBased().everyMinutes(5).create();
+  Logger.log('Đã đặt lịch nhắc ca 5 phút một lần');
+}
+/* ---------- PHÂN CẤP (tab PHAN_CAP trong sổ hệ thống) ---------- */
+/** {VAE…: {team, role}} – P1/P2/P3 ghi trong PHAN_CAP: giữ đội ghi trong bảng khi quét chấm công. */
+function mgrPinMap_() {
+  if (MEMO.pin) return MEMO.pin;
+  const out = {};
+  let rows = [];
+  try { rows = cfg_('PHAN_CAP').rows; } catch (e) { rows = []; }
+  rows.forEach((r) => {
+    const id = normId_(r.vaeco_id);
+    const role = String(r.role || '').trim() ? roleOf_(r.role) : '';
+    if (!/^VAE\d+$/.test(id) || !role || rankOf_(role) > 3) return;
+    if (!out[id] || rankOf_(role) < rankOf_(out[id].role)) out[id] = { team: p2Team_(r.team), role: role };
+  });
+  return (MEMO.pin = out);
+}
+/** Nạp phân cấp từ tab PHAN_CAP vào tài khoản: cấp cao nhất của mỗi người; P1/P2/P3 theo đội ghi trong bảng (P2 ở nhiều đội → mgr_teams);
+ *  Line Đội 5 (LUF/VNA); người không có trong bảng → P4_SAG. Chạy một lần sau khi sửa bảng (hàm apDungPhanCap). */
+function applyPhanCap_() {
+  const pc = cfg_('PHAN_CAP').rows;
+  if (!pc.length) return { skipped: 'Tab PHAN_CAP trống' };
+  MEMO.pin = null;
+  const t = cfg_('USERS');
+  const map = {};
+  t.rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
+  let st = null;
+  const want = {}, miss = [];
+  pc.forEach((r) => {
+    let id = normId_(r.vaeco_id);
+    const team = p2Team_(r.team);
+    if (!/^VAE\d+$/.test(id) && r.full_name) {
+      st = st || staff_(ymOf_(ymd_()));
+      const nm = String(r.full_name).trim().toLowerCase();
+      const hit = Object.keys(st).filter((x) => String(st[x].name || '').trim().toLowerCase() === nm && staffIn_(st, x, team));
+      id = hit.length === 1 ? hit[0] : '';
+    }
+    if (!id) { miss.push(r.full_name + ' (' + team + ')'); return; }
+    const w = want[id] = want[id] || { role: '', teams: [], chuc_vu: '', line: '', name: r.full_name, atv: '' };
+    const role = String(r.role || '').trim() ? roleOf_(r.role) : '';
+    if (role) {
+      if (!w.role || rankOf_(role) < rankOf_(w.role)) { w.role = role; if (rankOf_(role) <= 3) w.teams = [team]; if (r.chuc_vu) w.chuc_vu = r.chuc_vu; }
+      else if (role === w.role && rankOf_(role) <= 3 && w.teams.indexOf(team) < 0) w.teams.push(team);
+    }
+    if (r.line) w.line = String(r.line).toUpperCase();
+    if (role === 'P3') w.atv = 'P3'; // dòng P3 (kể cả P4_ATVSLD cũ) → P1/P2 đồng thời thuộc P3
+  });
+  let changed = 0, added = 0;
+  const bump = (u) => { u.token_ver = (Number(u.token_ver) || 0) + 1; };
+  Object.keys(want).forEach((id) => {
+    const w = want[id];
+    let u = map[id];
+    if (!u) {
+      if (!w.role || rankOf_(w.role) > 3) return; // P4 chưa có tài khoản: đợi quét bảng chấm công
+      u = { vaeco_id: id, full_name: w.name, team: w.teams[0], role: w.role, active: true, manual: false, updated_by: 'PHAN_CAP', updated_at: now_(), _dirty: true };
+      t.rows.push(u); map[id] = u; added++;
+    }
+    const before = JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]);
+    if (w.role) {
+      if (roleOf_(u.role) !== w.role) bump(u);
+      u.role = w.role;
+      if (rankOf_(w.role) <= 3) { u.team = w.teams[0]; u.mgr_teams = w.teams.slice(1).join(', '); u.home_team = ''; u.home_role = ''; }
+      else u.mgr_teams = '';
+    }
+    if (w.chuc_vu) u.chuc_vu = w.chuc_vu;
+    if (w.line) u.line = w.line;
+    u.atv = w.role && rankOf_(w.role) <= 2 ? w.atv : '';
+    if (JSON.stringify([u.role, u.team, u.mgr_teams, u.line, u.chuc_vu, u.atv]) !== before) { u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++; }
+  });
+  // không có cấp trong bảng → P4_SAG (kể cả P2/P3 cũ)
+  t.rows.forEach((u) => {
+    const id = normId_(u.vaeco_id);
+    if (!id || (want[id] && want[id].role)) return;
+    if (roleOf_(u.role) !== 'P4_SAG' || String(u.role) !== 'P4_SAG') {
+      if (roleOf_(u.role) !== 'P4_SAG') bump(u);
+      u.role = 'P4_SAG'; u.mgr_teams = ''; u.atv = ''; u.home_role = ''; u.updated_by = 'PHAN_CAP'; u.updated_at = now_(); u._dirty = true; changed++;
+    }
+  });
+  save_(t);
+  const cache = CacheService.getScriptCache();
+  const keys = Object.keys(map).map((id) => 'u3:' + id);
+  for (let i = 0; i < keys.length; i += 100) cache.removeAll(keys.slice(i, i + 100));
+  const cnt = {};
+  t.rows.forEach((u) => { if (u.vaeco_id) cnt[roleOf_(u.role)] = (cnt[roleOf_(u.role)] || 0) + 1; });
+  audit_(SYS, 'applyPhanCap', '', 'Đổi ' + changed + ' · thêm ' + added + ' · ' + JSON.stringify(cnt));
+  return { changed: changed, added: added, roles: cnt, chua_tim_thay: miss };
+}
+/** Chạy tay trong trình soạn thảo sau khi sửa tab PHAN_CAP. */
+function apDungPhanCap() { const r = applyPhanCap_(); Logger.log(JSON.stringify(r)); return r; }
+function installTriggers() {
+  ScriptApp.getProjectTriggers().filter((t) => ['hourlyRefresh', 'weeklyRefresh', 'newMonthCheck', 'monthClose', 'pushMorning', 'pushSchedule', 'periodClose', 'yearClose'].indexOf(t.getHandlerFunction()) >= 0)
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'dailyRefresh').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(12).nearMinute(0).inTimezone(TZ).create(); // giữa ngày
+  ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(23).nearMinute(30).inTimezone(TZ).create(); // cuối ngày
   datLichNhacCa(); // nhắc mở từng phần, 60 và 20 phút trước khi hết ca
   ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create();
   if (!setting_('scan_teams')) setSetting_('scan_teams', SCAN_TEAMS_DEFAULT.join(', '), 'Các đội quét bảng chấm công (cách nhau dấu phẩy). BGĐ không quét.');
@@ -177,4 +274,4 @@ function xoaTaiKhoanP0() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.10.0'; }
+function ver_90_cai_dat_() { return '4.10.1'; }

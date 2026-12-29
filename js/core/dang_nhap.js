@@ -71,8 +71,8 @@ function showLogin(msg) {
   $('#apiField').classList.toggle('hidden', !!window.APP_CONFIG.API_URL);
   $('#loginApi').value = S.meta.api_url || '';
   $('#loginOrg').textContent = window.APP_CONFIG.ORG || '';
-  if (S.user && S.user.vaeco_id) $('#loginId').value = String(S.user.vaeco_id).replace(/^VAE/i, '');
-  setTimeout(() => ($('#loginId').value ? $('#loginPw') : $('#loginId')).focus(), 50);
+  $('#loginId').value = ''; // không điền sẵn mã của lần đăng nhập trước (v4.17.6, ý chủ app)
+  setTimeout(() => ($('#loginId').value ? $('#loginPw') : $('#loginId')).focus(), 50); // trình duyệt tự điền mã đã lưu thì chuyển sang ô mật khẩu
 }
 function onAuthLost(msg) {
   S.token = null;

@@ -22,9 +22,9 @@ RENDER.info = async function () {
         <button class="btn outline small" id="infoReload" type="button">Làm mới</button>
       </div>
     </div>
-    <div class="legend small mx-legend"><span class="lgd st-good">All good</span><span class="lgd st-finding">Finding</span><span class="lgd st-doing">Đang làm</span><span class="lgd st-todo">Chưa làm</span>
-      <span class="lgd na-un">Chưa phân</span><span class="lgd na-na">Không áp dụng</span>
-      <span class="tag sag">SAG</span><span class="tag atv">ATVSLĐ</span></div>
+    <div class="mx-legend">
+      <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', { pct: 40 })}Đang làm</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', { open: 2 })}Số finding đang mở</span>
+      <span><i class="lg-sw un"></i>Chưa phân</span><span><i class="lg-sw na"></i>Không áp dụng</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
@@ -87,12 +87,7 @@ function drawBoard(j) {
   if (rng) rng.textContent = j.days.length > 7 ? `Tháng ${j.monday.slice(5, 7)}/${j.monday.slice(0, 4)}` : `${fmtDate(j.monday)} – ${fmtDate(last)}`;
   const cls = (d) => `${d.date === today ? 'today' : ''} ${d.date === yday ? 'yday' : ''} ${d.dow >= 6 ? 'wkend' : ''}`;
   const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span>${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}</th>`).join('');
-  const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row">${esc(t.name)}</th>${j.days.map((d) => {
-    const cards = j.cells[t.code + '|' + d.date] || [];
-    const duty = d.duty[t.code];
-    const empty = !cards.some((c) => !c.quick) ? naCell(j, t, d.date) : '';
-    return `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${empty}${personTiles(cards).map(personTile).join('')}</td>`;
-  }).join('')}</tr>`).join('');
+  const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row">${esc(t.name)}</th>${teamDays(j, t, cls)}</tr>`).join('');
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
   const w = $('.mx-wrap', box);
@@ -105,10 +100,11 @@ function drawBoard(j) {
   dragPan(w);
 }
 
-/* ================= v4.4.0 – MỖI NGƯỜI MỘT Ô (mẫu chủ app 12/2026) =================
- * Một người trong một ngày của một đội = một ô: tiêu đề vị trí (Zone 128 …), tên + mã ca,
- * rồi từng nhánh ATVSLĐ / SAG: trạng thái phiếu, "n Finding ___ m Khắc phục", "n Báo nhanh ___ m Khắc phục".
- * Bấm ô → bảng chi tiết: finding, ảnh, khắc phục của người đó trong ngày. */
+/* ================= v4.16.0 – LỊCH GỌN: GOM THEO NHÁNH, MỖI NGƯỜI MỘT DÒNG =================
+ * Ô đội × ngày: nhóm ATVSLĐ, SAG, Báo nhanh (người báo nhanh ở nhánh mình không được phân công); mỗi người một dòng:
+ * dấu trạng thái + tên. Chỉ finding đang mở mới có màu đỏ (số trong vòng đỏ). Tổ/zone, mã ca: rê chuột hoặc bấm vào tên.
+ * Các ngày "Không áp dụng" liền nhau có cùng lý do gộp thành một dải, vẫn bấm được từng ngày.
+ * Bấm tên → bảng chi tiết: finding, ảnh, khắc phục của người đó trong ngày. */
 const BR_ORDER = ['ATVSLD', 'SAG'];
 /** Gom thẻ phiếu + finding báo nhanh của 1 ô lịch (đội × ngày) theo người */
 function personTiles(cards) {
@@ -135,29 +131,52 @@ function personTiles(cards) {
 function branchSum(p, b) {
   const a = p.asg.find((x) => x.branch === b) || null;
   const q = p.quick.filter((x) => x.branch === b);
-  const fin = a ? a.finding : 0, finFix = a ? Math.max(0, a.finding - (a.open_findings || 0)) : 0;
+  // máy chủ đếm finding theo số mục không đạt, open_findings theo từng finding → một mục nhiều finding thì open_findings lớn hơn
+  const op = a ? a.open_findings || 0 : 0;
+  const fin = a ? Math.max(a.finding || 0, op) : 0, finFix = fin - op;
   const qFix = q.filter((x) => x.fix_status === 'CLOSED').length;
   const st = !a ? 'Không phân công – chỉ báo nhanh' : a.state === 'good' ? 'All good' : a.status === 'submitted' ? 'Đã nộp' : a.done > 0 ? `Đang làm ${a.done}/${a.total || '?'}` : 'Chưa làm';
   return { a, q, fin, finFix, qn: q.length, qFix, st, open: (fin - finFix) + (q.length - qFix) };
 }
-/** Màu viền ô: còn finding mở → đỏ; mọi phiếu đã nộp → xanh; đang làm → vàng; chưa làm → xám */
-function tileState(p) {
-  const s = BR_ORDER.map((b) => branchSum(p, b));
-  if (s.some((x) => x.open > 0)) return 'st-finding';
-  if (!p.asg.length) return 'st-good';
-  if (p.asg.every((a) => a.status === 'submitted')) return 'st-good';
-  return p.asg.some((a) => a.done > 0) ? 'st-doing' : 'st-todo';
+/** Dấu trạng thái: ✓ xong · vòng tròn đầy dần = đang làm · vòng rỗng = chưa làm · vòng đỏ có số = finding đang mở */
+const stIcon = (st, o = {}) => `<i class="st-ic ${st}"${st === 'st-doing' ? ` style="--p:${o.pct || 0}%"` : ''} aria-hidden="true">${st === 'st-good' ? '✓' : st === 'st-finding' ? o.open : ''}</i>`;
+const donePct = (a) => (a && a.status !== 'submitted' && a.done > 0 ? Math.min(100, Math.round((100 * a.done) / (a.total || a.done))) : 0);
+/** Đuôi nghề trong tên ở bảng chấm công ("Nguyễn Văn A - MECH") – lịch không cần, trừ khi cùng ô có hai người trùng tên */
+const bareName = (n) => String(n || '').replace(/\s*-\s*(MECH?|ME\s*\d+|B\d\S*|PPC)\s*$/i, '');
+/** Các ô của một đội: ngày thường mỗi ngày một ô, ngày "Không áp dụng" liền nhau cùng lý do thì một ô dài */
+function teamDays(j, t, cls) {
+  const cardsOf = (d) => j.cells[t.code + '|' + d.date] || [];
+  const naOf = (d) => (cardsOf(d).length ? null : (j.na || {})[t.code + '|' + d.date]);
+  let h = '';
+  for (let i = 0; i < j.days.length;) {
+    const d = j.days[i], na = naOf(d);
+    let n = 1;
+    if (na) {
+      const same = (x) => { const m = naOf(x); return m && m.reason === na.reason && (m.note || '') === (na.note || ''); };
+      while (i + n < j.days.length && same(j.days[i + n])) n++;
+      h += `<td class="na-td ${n === 1 ? cls(d) : ''}" colspan="${n}">${naBar(j, t, j.days.slice(i, i + n))}</td>`;
+    } else {
+      const cards = cardsOf(d), duty = (d.duty || {})[t.code];
+      h += `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.some((c) => !c.quick) ? '' : emptyDay(j, t, d)}${dayPeople(personTiles(cards))}</td>`;
+    }
+    i += n;
+  }
+  return h;
 }
-const pdRow = (n, lbl, fix) => `<div class="pt-row"><span>${n} ${lbl}</span><i aria-hidden="true"></i><span>${fix} Khắc phục</span></div>`;
-function personTile(p) {
-  const secs = BR_ORDER.filter((b) => p.asg.some((a) => a.branch === b) || p.quick.some((f) => f.branch === b)).map((b) => {
-    const x = branchSum(p, b);
-    return `<div class="pt-br"><div class="pt-bh"><b class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</b><span class="pt-st ${x.a && x.a.state === 'good' ? 'ok' : ''}">${esc(x.st)}</span></div>
-      ${x.fin ? pdRow(x.fin, 'Finding', x.finFix) : ''}${x.qn ? pdRow(x.qn, 'Báo nhanh', x.qFix) : ''}</div>`;
-  }).join('');
-  return `<button class="ptile ${tileState(p)}" data-pd="${esc(p.key)}" type="button" title="${esc(p.name + ' · ' + p.vt + (p.code ? ' · ca ' + p.code : ''))} – bấm để xem chi tiết">
-    <div class="pt-h">${esc(p.vt)}</div>
-    <div class="pt-nm"><b>${esc(p.name)}</b>${p.code ? `<span>${esc(p.code)}</span>` : ''}</div>${secs}</button>`;
+function dayPeople(ps) {
+  const bare = ps.map((p) => bareName(p.name));
+  const line = (p, list, open, a) => {
+    const pct = donePct(a);
+    const st = open > 0 ? 'st-finding' : !a || a.status === 'submitted' ? 'st-good' : a.done > 0 ? 'st-doing' : 'st-todo';
+    const nm = bareName(p.name);
+    const say = list + ': ' + (open > 0 ? `${open} finding đang mở${pct ? ', đang làm ' + pct + '%' : ''}` : st === 'st-good' ? 'xong' : st === 'st-doing' ? `đang làm ${pct}%` : 'chưa làm');
+    return `<button class="pln ${st}" data-pd="${esc(p.key)}" type="button" title="${esc([p.name, p.vt, p.code ? 'ca ' + p.code : '', say].filter(Boolean).join(' · '))}">${stIcon(st, { open, pct })}<span class="pln-n">${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</span><span class="sr-only">${esc(say)}</span>${pct ? `<em aria-hidden="true">${pct}%</em>` : ''}</button>`;
+  };
+  const grp = (title, l) => (l.length ? `<div class="pgr"><div class="pgr-h">${title}</div>${l.join('')}</div>` : '');
+  const isAsg = (p, b) => p.asg.some((a) => a.branch === b);
+  const quick = ps.map((p) => ({ p, q: p.quick.filter((f) => !isAsg(p, f.branch)) })).filter((x) => x.q.length);
+  return BR_ORDER.map((b) => grp(BR[b], ps.filter((p) => isAsg(p, b)).map((p) => { const x = branchSum(p, b); return line(p, BR[b], x.open, x.a); }))).join('')
+    + grp('Báo nhanh', quick.map(({ p, q }) => line(p, 'Báo nhanh', q.filter((f) => f.fix_status !== 'CLOSED').length, null)));
 }
 /** Bảng chi tiết 1 người trong 1 ngày: từng nhánh – phiếu (finding + ảnh tải từ máy chủ) và báo nhanh */
 async function openPersonDay(p) {
@@ -327,23 +346,25 @@ function refreshAfterChange() {
 
 /* ================= v4.5.0 – Ô TRỐNG: "CHƯA PHÂN" HAY "KHÔNG ÁP DỤNG" (ý anh Sơn, 12/2026) =================
  * Ô đội × ngày không có phân công nào có 2 trường hợp:
- *  - Chưa phân: viền vàng nét đứt (từ hôm nay + 2 ngày trở về trước); ngày xa hơn chỉ viền mờ.
- *  - Không áp dụng: đội xác nhận (không có tàu bay, đội nghỉ, khác + ghi chú) → ô xám sọc ghi lý do.
+ *  - Chưa phân: nền vàng (từ hôm nay + 2 ngày trở về trước); ngày xa hơn chỉ chữ xám.
+ *  - Không áp dụng: đội xác nhận (không có tàu bay, đội nghỉ, khác + ghi chú) → dải xám ghi lý do, các ngày liền nhau cùng lý do gộp làm một (v4.16).
  * P1 đánh dấu mọi đội; P2/P3 đội mình quản lý. Máy chủ chưa có lệnh setNA (j.na không có) → chỉ hiện "Chưa phân", không cho đánh dấu. */
 const NA_REASONS = ['Không có tàu bay', 'Đội nghỉ', 'Khác'];
 const canNA = (team) => !!S.user && (isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(team)));
-function naCell(j, t, date) {
-  const k = t.code + '|' + date;
-  const na = j.na && j.na[k];
-  const can = !!j.na && canNA(t.code);
-  const attr = can ? `data-na="${esc(k)}"` : 'disabled';
-  if (na) {
-    const who = [na.by_name, na.at ? fmtTime(na.at) : ''].filter(Boolean).join(' · ');
-    return `<button class="na-cell na" type="button" ${attr} title="${esc('Không áp dụng – ' + na.reason + (na.note ? ': ' + na.note : '') + (who ? ' (' + who + ')' : ''))}">
-      <span>Không áp dụng</span><b>${esc(na.reason)}</b>${na.note ? `<em>${esc(na.note)}</em>` : ''}</button>`;
-  }
-  const warn = date <= addDays(ymd(), 2);
-  return `<button class="na-cell un ${warn ? 'warn' : ''}" type="button" ${attr}><b>${warn ? '⚠ ' : ''}Chưa phân</b>${can ? '<small>Bấm nếu đội không áp dụng</small>' : ''}</button>`;
+const naAttr = (j, t, date) => (j.na && canNA(t.code) ? `data-na="${esc(t.code + '|' + date)}"` : 'disabled');
+/** Dải "Không áp dụng" của một hay nhiều ngày liền nhau; mỗi ngày một nút trong suốt để sửa đúng ngày đó */
+function naBar(j, t, days) {
+  const na = j.na[t.code + '|' + days[0].date];
+  const txt = na.reason === 'Khác' && na.note ? na.note : na.reason + (na.note ? ' · ' + na.note : '');
+  const tip = (d) => { const m = j.na[t.code + '|' + d.date]; const who = [m.by_name, m.at ? fmtTime(m.at) : ''].filter(Boolean).join(' · '); return `${fmtDate(d.date)} – Không áp dụng: ${txt}${who ? ' (' + who + ')' : ''}`; };
+  return `<div class="na-bar"><span>${esc(txt)}</span></div>
+    <div class="na-days">${days.map((d) => `<button type="button" ${naAttr(j, t, d.date)} title="${esc(tip(d))}" aria-label="${esc(tip(d))}"></button>`).join('')}</div>`;
+}
+function emptyDay(j, t, d) {
+  const na = j.na && j.na[t.code + '|' + d.date]; // ngày "Không áp dụng" nhưng có người báo nhanh: vẫn là một ô riêng
+  if (na) return `<div class="na-one">${naBar(j, t, [d])}</div>`;
+  const a = naAttr(j, t, d.date);
+  return `<button class="un-day ${d.date <= addDays(ymd(), 2) ? 'warn' : ''}" type="button" ${a} ${a === 'disabled' ? '' : 'title="Bấm nếu đội không áp dụng ngày này"'}>Chưa phân</button>`;
 }
 /** Các ngày trống liền sau (cùng đội, chưa phân, chưa đánh dấu) – để đánh dấu một lần cho cả đợt nghỉ */
 function naRest(team, date) {

@@ -350,3 +350,10 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Phân công ATVSLĐ đã giao từ trước cho người vừa về P4 vẫn giữ, người đó vẫn chấm được.
 - Test: `node tests/nhan_luc_atvsld.test.js`.
 - Máy chủ thật chạy 4.14.0 từ 29/12/2026 (phiên bản triển khai 36, cùng địa chỉ); `nhan_luc_id` đã đặt, đã đọc lần đầu: 57 người, thêm 22, bỏ 7.
+
+## Lịch Thông tin chung gọn lại (web 4.16.0, 12/2026)
+- Chủ app thấy lịch hơi loạn: người nào cũng có thanh màu đậm và ba dòng chữ. Nay mỗi ô gom theo nhánh (ATVSLĐ, SAG, Báo nhanh), mỗi người một dòng: dấu trạng thái + tên (`dayPeople`, `stIcon` trong js/views/info.js). Chỉ finding đang mở mới có màu đỏ. Tổ/zone và mã ca xem khi rê chuột hoặc bấm vào tên.
+- Người làm cả hai nhánh hiện ở cả hai nhóm. "Báo nhanh" chỉ liệt kê người báo ở nhánh mình không được phân công hôm đó.
+- Đuôi nghề trong tên ("- MECH", "- ME567") bị bỏ trên lịch, trừ khi trong ô có hai người trùng tên (`bareName`).
+- "Không áp dụng": các ngày liền nhau cùng lý do và ghi chú gộp thành một dải (`teamDays`, `naBar`), mỗi ngày vẫn có một nút trong suốt riêng để sửa đúng ngày đó.
+- Số finding đang mở lấy theo `open_findings` của máy chủ. Trước đây bị chặn trên bởi số mục không đạt nên thiếu khi một mục có nhiều finding.

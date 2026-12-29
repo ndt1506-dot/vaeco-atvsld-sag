@@ -372,3 +372,10 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Dải xám không tự đổi ô "Chưa phân" thành "Không áp dụng"; hai thứ này vẫn độc lập.
 - Test: `node tests/phan_lich.test.js`. Phát hành: dán `00`, `30`, `36` → triển khai phiên bản mới → gộp web.
 - Máy chủ thật chạy 4.15.0 từ 30/12/2026 (phiên bản triển khai 37, cùng địa chỉ). Cùng ngày chủ app bảo đưa tất cả lên Netlify: Netlify đi thẳng từ 4.14.2 lên 4.17.0 (nạp phân lịch tháng, lịch Thông tin chung mới, dải tàu).
+- 4.17.1, 4.17.2 (web) và máy chủ 4.15.1 (phiên bản triển khai 38) phát hành cùng ngày 30/12/2026; `tau_gop` đã đặt `Đội 1>Đội 4`.
+
+## Màu xanh cho phần đã khắc phục, viền đỏ khi quá ngày chưa nộp (web 4.17.3 / máy chủ 4.15.2, 12/2026)
+- Chủ app yêu cầu, chỉ ở thẻ người trên Thông tin chung. Chữ "n vấn đề", "n báo nhanh": còn mở thì đỏ (`openSrc`), đã khắc phục thì xanh (`fixSrc`); cùng nhánh có cả hai thì đỏ trước, xanh sau. Số trong vòng đỏ vẫn chỉ đếm phần còn mở.
+- `board_` trả thêm `fixed_findings` cho mỗi phiếu: đếm thẳng ở PHAT_HIEN, vì cột `finding` đếm theo mục (một mục nhiều finding thì thiếu). Máy chủ cũ không có thì app suy từ cột `finding`.
+- Thẻ viền đỏ (`isLate`, lớp `.tre`): quá hạn điền mà có phiếu chưa nộp, gồm chưa làm, làm dở, làm xong chưa ký nộp. Hạn lấy ở `dayState`: hết ngày, ca đêm thì 60 phút sau khi tan ca. Báo nhanh không tính.
+- Test: `node tests/the_nguoi.test.js`. Phát hành: dán `00`, `30` → triển khai phiên bản mới → gộp web.

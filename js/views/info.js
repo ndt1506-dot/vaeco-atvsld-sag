@@ -146,7 +146,7 @@ function tauRow(j, t) {
   const tau = j.tau, n = j.days.length;
   if (!tau || !tau.months.length) return '';
   const mine = tau.rows.filter((r) => r.team === t.code);
-  if (!mine.length && !/^Đội \d/.test(t.code)) return '';
+  if (!mine.length && (!/^Đội \d/.test(t.code) || (tau.gop || {})[t.code])) return ''; // đội đang gộp sang đội khác (SETTINGS tau_gop): tàu đã hiện ở đội kia
   const at = Object.fromEntries(j.days.map((d, i) => [d.date, i]));
   // một tàu có nhiều gói công việc liền ngày hoặc trùng ngày → một dải
   const segs = [];
@@ -208,7 +208,7 @@ function openTau(s) {
   if (!s) return;
   openSheet({ title: `Tàu ${s.reg}`, meta: `${teamName(s.team)} · ${fmtDate(s.start)} – ${fmtDate(s.end)}`,
     body: s.wps.map((r) => `<section class="pd-sec"><b>${esc(r.desc || r.wp)}</b>
-      <p class="small muted">${[r.desc ? r.wp : '', r.start ? `${fmtDate(r.start)} – ${fmtDate(r.end || r.start)}` : '', r.ca ? 'Ca ' + r.ca.toLowerCase() : '', r.opr ? 'Hãng ' + r.opr : ''].filter(Boolean).map(esc).join('<br>')}</p></section>`).join('') });
+      <p class="small muted">${[r.desc ? r.wp : '', r.start ? `${fmtDate(r.start)} – ${fmtDate(r.end || r.start)}` : '', r.ca ? 'Ca ' + r.ca.toLowerCase() : '', r.opr ? 'Hãng ' + r.opr : '', r.src ? 'Phân lịch ghi ' + r.src : ''].filter(Boolean).map(esc).join('<br>')}</p></section>`).join('') });
 }
 
 /* ================= v4.16.0 – LỊCH THEO MẪU CHỦ APP (29/12/2026) =================

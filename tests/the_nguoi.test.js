@@ -68,7 +68,8 @@ eq('báo nhanh: một mở, một đã khắc phục', [chu(the(3)), vong(the(3)
 eq('lời khi rê chuột', /ATVSLĐ \(báo nhanh\): 1 báo nhanh đang mở · SAG \(báo nhanh\): 1 báo nhanh đã khắc phục/.test(the(3)), true);
 eq('một nhánh ghi % thì nhánh kia cũng ghi; nhánh chỉ có báo nhanh thì không có phiếu để tính %', [phai(the(9)), phai(the(10)), phai(the(11)), phai(the(12))],
   [['atv 0%', 'sag 100%'], ['atv 100%', 'sag không có phiếu'], ['atv 44%', 'sag 0%'], ['atv 100%', 'sag 100%']]);
-eq('hai nhánh cùng chưa làm, cùng xong, hoặc chỉ có báo nhanh: không ghi %', [phai(the(13)), phai(the(14)), phai(the(3))], [['atv', 'sag'], ['atv', 'sag'], ['atv', 'sag']]);
+eq('đã nộp thì ghi 100%, cả SAG và ATVSLĐ, kể cả thẻ một nhánh', [phai(the(14)), phai(the(1)), phai(the(2))], [['atv 100%', 'sag 100%'], ['sag 100%'], ['atv 100%', 'sag không có phiếu']]);
+eq('cả thẻ chưa làm, hoặc chỉ có báo nhanh: không ghi %', [phai(the(13)), phai(the(4)), phai(the(3))], [['atv', 'sag'], ['sag'], ['atv', 'sag']]);
 eq('quá ngày: chưa làm, làm dở, làm xong chưa nộp đều viền đỏ', [tre(the(4)), tre(the(5)), tre(the(6))], [true, true, true]);
 eq('hai phiếu, một chưa nộp → viền đỏ', tre(the(9)), true);
 eq('đã nộp, hôm nay: không viền đỏ', [tre(the(2)), tre(the(8, '10'))], [false, false]);

@@ -313,8 +313,8 @@ function dayPeople(ps) {
     const st = tileState(p), nm = bareName(p.name);
     const say = [];
     const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
-    // ghi % khi hai nhánh khác trạng thái, có phiếu làm dở, hoặc một phiếu có nhiều nguồn finding; đã ghi thì nhánh nào có phiếu cũng ghi (v4.17.4, ý chủ app)
-    const coPct = brs.some((o) => o.x.a) && (new Set(brs.map((o) => o.s)).size > 1 || brs.some(({ x, run }) => { const n = openSrc(x).length + fixSrc(x).length; return x.a && (run || n > 1 || (n && x.a.status !== 'submitted')); }));
+    // nhánh nào có phiếu cũng ghi %: đang làm n%, đã nộp 100%, chưa làm 0% (v4.17.5, ý chủ app); cả thẻ chưa bắt đầu thì không ghi
+    const coPct = brs.some((o) => o.x.a) && brs.some((o) => o.s !== 'st-todo');
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
       say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : ''].filter(Boolean).join(', '));

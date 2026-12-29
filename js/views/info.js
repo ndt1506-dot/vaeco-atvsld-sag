@@ -313,13 +313,14 @@ function dayPeople(ps) {
     const st = tileState(p), nm = bareName(p.name);
     const say = [];
     const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
-    const mixed = new Set(brs.map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh
+    // ghi % khi hai nhánh khác trạng thái, có phiếu làm dở, hoặc một phiếu có nhiều nguồn finding; đã ghi thì nhánh nào có phiếu cũng ghi (v4.17.4, ý chủ app)
+    const coPct = brs.some((o) => o.x.a) && (new Set(brs.map((o) => o.s)).size > 1 || brs.some(({ x, run }) => { const n = openSrc(x).length + fixSrc(x).length; return x.a && (run || n > 1 || (n && x.a.status !== 'submitted')); }));
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
       say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : ''].filter(Boolean).join(', '));
       const mo = openSrc(x), xong = fixSrc(x), src = mo.concat(xong), nhom = (c, l) => (l.length ? `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>` : '');
-      const duoi = src.length > 1 || (!!x.a && x.a.status !== 'submitted'); // có hai nguồn, hoặc phải ghi cả %: xuống dòng riêng, căn trái
-      const right = pct || (src.length ? (x.a && duoi ? pctOf(x.a) + '%' : '') : !mixed ? '' : s === 'st-good' ? 'Xong' : 'Chưa làm');
+      const duoi = coPct || src.length > 1; // đã ghi % hoặc có hai nguồn: nguồn finding xuống dòng riêng, căn trái
+      const right = !coPct ? '' : x.a ? pctOf(x.a) + '%' : '<i>không có phiếu</i>'; // chỉ báo nhanh, không được phân công nhánh này thì không có % để ghi
       return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${src.length ? `<em class="src${duoi ? ' duoi' : ''}">${nhom('mo', mo)}${nhom('xong', xong)}</em>` : ''}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu

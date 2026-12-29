@@ -379,3 +379,5 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - `board_` trả thêm `fixed_findings` cho mỗi phiếu: đếm thẳng ở PHAT_HIEN, vì cột `finding` đếm theo mục (một mục nhiều finding thì thiếu). Máy chủ cũ không có thì app suy từ cột `finding`.
 - Thẻ viền đỏ (`isLate`, lớp `.tre`): quá hạn điền mà có phiếu chưa nộp, gồm chưa làm, làm dở, làm xong chưa ký nộp. Hạn lấy ở `dayState`: hết ngày, ca đêm thì 60 phút sau khi tan ca. Báo nhanh không tính.
 - Test: `node tests/the_nguoi.test.js`. Phát hành: dán `00`, `30` → triển khai phiên bản mới → gộp web.
+- Máy chủ thật chạy 4.15.2 từ 30/12/2026 (phiên bản triển khai 39, cùng địa chỉ); web 4.17.3 lên Netlify cùng ngày.
+- 4.17.4 (chủ app: "SAG cũng hiện % tiến độ"): trong một thẻ, nhánh này ghi % thì nhánh kia cũng ghi (`coPct`), chưa làm là 0%, đã nộp là 100%, thay cho chữ "Xong" / "Chưa làm"; nguồn finding xuống dòng dưới. Nhánh không được phân công, chỉ có báo nhanh, thì không có tiến độ để tính nên ghi "không có phiếu". Hai nhánh cùng chưa làm hoặc cùng xong thì không ghi, vòng tròn đã nói rồi.

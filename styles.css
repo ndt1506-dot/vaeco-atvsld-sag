@@ -1120,6 +1120,7 @@ textarea, select, input { font-family: inherit; }
 .psn-b .sag { color: #1E7A2C; font-weight: 700; }
 .psn-b .atv { color: #66717A; font-weight: 700; }
 .psn-b em { margin-left: auto; font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.psn-b em i { font-style: normal; color: #5B678A; }
 .psn-b em.src { font-weight: 600; } /* v4.16.2: finding từ phiếu (vấn đề) hay báo nhanh; v4.17.3: đang mở chữ đỏ, đã khắc phục chữ xanh */
 .psn-b em.src .mo { color: #A3201B; }
 .psn-b em.src .xong { color: #176A26; }

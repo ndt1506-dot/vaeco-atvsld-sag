@@ -338,3 +338,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chặn quyền: route có `p0: true` thì `doPost` chỉ cho token P0 (P1 cũng bị chặn); `publicUser_` chỉ trả `p0` cho P0; `NAV` có `p0: true` thì chỉ P0 thấy.
 - Cài: dán `00`, `01`, `10`, `36` (file mới) → triển khai phiên bản mới → gộp web. Web cũ chạy bình thường với máy chủ mới.
 - Test: `node tests/phan_lich.test.js`. Không đưa file phân lịch thật vào repo.
+- Đã gộp vào `main` ngày 29/12/2026 với `[skip netlify]`: Netlify vẫn 4.14.2, máy chủ thật vẫn 4.12.1. Mục chỉ hiện khi máy chủ thật lên 4.13.0. Lần gộp sau không ghi `[skip netlify]` thì Netlify phát hành luôn phần này.

@@ -1012,7 +1012,7 @@ textarea, select, input { font-family: inherit; }
 .nm-box.r-P3 { border: 2px solid #000; }
 .nm-box.r-P4_ATVSLD { border: 1.5px solid #7A858C; }
 @media (max-width: 700px) {
-  .ag-right { flex-wrap: nowrap; gap: 6px; justify-content: space-between; }
+  .ag-right { flex-wrap: nowrap; gap: 10px; justify-content: flex-start; }
   .ag-right .brushes { flex-wrap: nowrap; gap: 6px; }
   .ag-right .brush { min-width: 0; padding: 0 12px; min-height: 40px; font-size: 14px; }
   .ag-right .ib { width: 40px; height: 40px; border-radius: 12px; }

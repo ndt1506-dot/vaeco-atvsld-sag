@@ -548,9 +548,9 @@ select.input.err { border-color: var(--fail); box-shadow: 0 0 0 3px rgba(200, 55
 .mx thead th.today { background: var(--gold-soft); }
 .mx-corner, .mx-team-h { position: sticky; left: 0; z-index: 1; background: #fff; width: 112px; }
 .mx-corner { z-index: 3 !important; }
-.mx-team-h { padding: 18px 10px 18px 12px; font-size: 13.5px; line-height: 1.25; color: #fff; text-align: left; font-weight: 700; background: #E9F1FE; }
-.mx td { padding: 5px; height: 54px; background: #F8FAFF; border-color: #D8E2F4; }
-.mx td.today { background: #FFEBB8; border-right-color: #F3D388; }
+.mx-team-h { padding: 18px 10px 18px 12px; font-size: 13.5px; line-height: 1.25; color: #fff; text-align: left; font-weight: 700; background: #fff; }
+.mx td { padding: 5px; height: 54px; background: #fff; border-color: #DCE4F2; }
+.mx td.today { box-shadow: inset 2px 0 0 var(--gold), inset -2px 0 0 var(--gold); } /* nền trắng như các ngày khác (ý chủ app), chỉ kẻ hai vạch vàng nối từ hàng ngày xuống */
 .mx thead th.today { box-shadow: inset 0 -4px 0 var(--gold), inset 2px 0 0 var(--gold), inset -2px 0 0 var(--gold); }
 .mx thead th.today b, .mx thead th.today span { color: #7A5300; }
 .mx-today { display: inline-block; margin-top: 2px; font-style: normal; font-size: 10.5px; font-weight: 800; color: #fff; background: var(--gold); border-radius: 999px; padding: 0 7px; }
@@ -1106,7 +1106,7 @@ textarea, select, input { font-family: inherit; }
 .st-ic.lg-un { background: #F9C64B; color: #8A4B00; }
 .st-ic.lg-un .lv { width: 12px; height: 8px; }
 .st-ic.lg-na { background: #B9C6DE; }
-.psn { display: block; width: 100%; margin-bottom: 5px; padding: 6px 7px; border: 1px solid #CBD8EE; border-radius: 10px; background: linear-gradient(180deg, #fff, #F8FAFF); box-shadow: 0 1px 2px rgba(20, 50, 110, .08); text-align: left; color: #0F2152; line-height: 1.3; }
+.psn { display: block; width: 100%; margin-bottom: 5px; padding: 6px 7px; border: 1px solid #CBD8EE; border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgba(20, 50, 110, .08); text-align: left; color: #0F2152; line-height: 1.3; }
 .psn:last-child { margin-bottom: 0; }
 .psn:hover { border-color: #6E93D6; box-shadow: 0 3px 10px rgba(20, 50, 110, .16); }
 .psn-n { display: flex; align-items: flex-start; gap: 5px; }
@@ -1115,8 +1115,7 @@ textarea, select, input { font-family: inherit; }
 .psn-b .sag { color: #1E7A2C; font-weight: 700; }
 .psn-b .atv { color: #66717A; font-weight: 700; }
 .psn-b em { margin-left: auto; font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mx td.today .psn { background: linear-gradient(180deg, #FFFAEB, #FFF4D8); border-color: #F0CC7C; }
-.psn.st-finding, .mx td.today .psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }
+.psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }
 /* cột đội: khối xanh đậm; máy bay mờ chỉ hiện khi hàng đủ cao */
 .tm-bg { position: absolute; inset: 4px 5px 4px 4px; z-index: -1; border-radius: 10px; overflow: hidden; color: #fff; container-type: size;
   background: radial-gradient(120% 90% at 0 0, #17569F, transparent 70%), linear-gradient(160deg, #0D3F86, #06225A); box-shadow: 0 1px 3px rgba(6, 34, 90, .35); }
@@ -1147,7 +1146,6 @@ textarea, select, input { font-family: inherit; }
 .fil.rest .fil-h .lv, .fil.other .fil-h .lv { color: #1463E0; }
 .fil.rest .fil-w, .fil.other .fil-w { color: #BBD7FD; }
 .fil.rest .fil-p, .fil.other .fil-p { color: #6FA2EC; }
-.mx td.today .fil.un { background: linear-gradient(180deg, #FFD78F, #FFE8BF 70%); }
 @container (min-height: 96px) { .tm-bg .lv, .fil-w, .fil-p { display: block; } .fil-h { height: auto; } }
 @media (max-width: 700px) { .tm { flex-direction: column; align-items: flex-start; gap: 1px; } .fil.dai .fil-h span { left: 88px; } }
 .mx td.na-td > .fil, .un-day.full { position: absolute; left: 5px; top: 5px; width: calc(100% - 10px); height: calc(100% - 10px); margin: 0; container-type: size; }

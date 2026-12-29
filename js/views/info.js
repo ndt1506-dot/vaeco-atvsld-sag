@@ -141,13 +141,13 @@ function tauRow(j, t) {
   const row = Math.max(1, lanes.length), co = j.days.map((d, i) => lanes.some((l) => l[i]));
   let h = '';
   segs.sort((x, y) => x.a - y.a || y.k - x.k).forEach((s) => {
-    const main = s.wps.slice().sort((x, y) => y.days.length - x.days.length)[0]; // gói dài nhất đứng tên cho dải
+    const main = s.wps.slice().sort((x, y) => y.days.length - x.days.length)[0]; // trên dải chỉ ghi tên tàu (ý chủ app); rê chuột thì thấy thêm gói dài nhất
     s.start = s.wps.map((r) => r.start).filter(Boolean).sort()[0] || j.days[s.a].date;
     s.end = s.wps.map((r) => r.end).filter(Boolean).sort().pop() || j.days[s.b].date;
     const dem = s.wps.every((r) => /^dem/.test(fold(r.ca)));
     const tip = [`Tàu ${s.reg}`, main.desc || main.wp, `${fmtDate(s.start)} – ${fmtDate(s.end)}`, dem ? 'ca đêm' : ''].filter(Boolean).join(' · ');
     const cls = ['tau-b', s.a === 0 && s.start < j.days[0].date ? 'truoc' : '', s.b === n - 1 && s.end > j.days[n - 1].date && !dem ? 'sau' : ''].filter(Boolean).join(' ');
-    h += `<button class="${cls}" style="grid-column:${s.a + 1}/${s.b + 2};grid-row:${row - s.k}" data-tau="${INFO.tau.push(s) - 1}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}"><span><b>${esc(s.reg)}</b> ${esc(main.desc || main.wp)}${dem ? ' · đêm' : ''}${s.b - s.a > 1 ? ` · ${fmtDM(s.start)} – ${fmtDM(s.end)}` : ''}</span></button>`;
+    h += `<button class="${cls}" style="grid-column:${s.a + 1}/${s.b + 2};grid-row:${row - s.k}" data-tau="${INFO.tau.push(s) - 1}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}"><span><b>${esc(s.reg)}</b></span></button>`;
   });
   for (let i = 0; i < n;) {
     if (co[i] || !tau.months.includes(j.days[i].date.slice(0, 7))) { i++; continue; }

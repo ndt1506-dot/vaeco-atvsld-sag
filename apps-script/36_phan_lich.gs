@@ -1,4 +1,5 @@
-/* 36_phan_lich.gs – Phân lịch đội hằng tháng (tàu / gói công việc của từng đội theo ngày). Chỉ P0 nạp và xem (v4.13).
+/* 36_phan_lich.gs – Phân lịch đội hằng tháng (tàu / gói công việc của từng đội theo ngày). Chỉ P0 nạp và xem file (v4.13).
+ * Từ v4.15, Thông tin chung hiện đội nào có tàu gì ngày nào (tauBetween_): ai xem được lịch của đội nào thì thấy tàu của đội đó.
  * App đọc file Excel ngay trên máy rồi gửi các dòng lên; ở đây kiểm tra lại và ghi vào sổ hệ thống:
  *   PHAN_LICH      – mỗi dòng một gói công việc của một tháng. days = "01X 02X 10X*": ngày + ký hiệu ghi trong file.
  *   PHAN_LICH_NAP  – mỗi tháng một dòng: nạp file nào, lúc nào.
@@ -15,6 +16,34 @@ function phanLich_(b, me) {
   const has = (m) => naps.some((n) => n.month === m);
   const month = has(b.month) ? b.month : has(ymOf_()) ? ymOf_() : naps.length ? naps[0].month : '';
   return { ok: true, month: month, months: naps, rows: month ? cfg_('PHAN_LICH').rows.filter((r) => r.month === month).map(phanLichOut_) : [] };
+}
+/** Gói công việc đã phân đội của một tháng, null = tháng chưa nạp. Nhớ tạm 10 phút vì ai mở Thông tin chung cũng cần. */
+function plThang_(month) {
+  const cache = CacheService.getScriptCache(), key = 'pl1:' + month;
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit).rows;
+  const nap = cfg_('PHAN_LICH_NAP').rows.some((r) => r.month === month);
+  const rows = !nap ? null : cfg_('PHAN_LICH').rows.filter((r) => r.month === month && r.squad).map((r) => {
+    const o = phanLichOut_(r);
+    return { team: o.squad, reg: o.reg, wp: o.wp, desc: o.desc, start: o.start, end: o.end, ca: o.ca, opr: o.opr,
+      days: o.days.filter((d) => !/^[-–]$/.test(d[1])).map((d) => month + '-' + d[0]) }; // "–" = tạm hoãn, file không tính
+  }).filter((o) => o.days.length);
+  try { cache.put(key, JSON.stringify({ rows: rows }), 600); } catch (e) { /* tháng quá lớn thì đọc thẳng từ sổ */ }
+  return rows;
+}
+/** Lịch tàu cho Thông tin chung: {months: các tháng đã nạp, rows: gói công việc của những đội được xem}. Tháng không có trong months = chưa nạp file, không phải là không có tàu. */
+function tauBetween_(from, to, teams) {
+  const out = { months: [], rows: [] };
+  monthsBetween_(from, to).forEach((m) => {
+    const rows = plThang_(m);
+    if (!rows) return;
+    out.months.push(m);
+    rows.forEach((r) => {
+      const days = r.days.filter((d) => d >= from && d <= to);
+      if (days.length && inTeams_(teams, r.team)) out.rows.push(Object.assign({}, r, { days: days }));
+    });
+  });
+  return out;
 }
 /** {month, file_name, title, note, rows:[{reg, wp, desc, start, end, ca, opr, squad, points, days:[[dd, ký hiệu]…]}…]} */
 function savePhanLich_(b, me) {
@@ -51,10 +80,11 @@ function savePhanLich_(b, me) {
     if (!r) { r = { month: month }; n.rows.push(r); }
     Object.assign(r, { file_name: str(b.file_name, 200), title: str(b.title, 200), note: str(b.note, 500), count: fresh.length, by: me.vaeco_id, at: now_(), _dirty: true });
     save_(n);
+    CacheService.getScriptCache().remove('pl1:' + month);
     audit_(me, 'savePhanLich', month, { file: r.file_name, rows: fresh.length, replaced: old });
   } finally { lock.releaseLock(); }
   return phanLich_({ month: month }, me);
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_36_phan_lich_() { return '4.13.0'; }
+function ver_36_phan_lich_() { return '4.15.0'; }

@@ -1136,6 +1136,8 @@ textarea, select, input { font-family: inherit; }
 .tau-b { border: 1px solid #DDA514; background: linear-gradient(180deg, #FFDB62, #F7C433); color: #4A3300; }
 .tau-b b { font-weight: 800; }
 .tau-b:hover { background: linear-gradient(180deg, #FFE584, #FBCF4B); }
+.tau-b.luf { border-color: #0B0D10; background: linear-gradient(180deg, #343A41, #15181C); color: #fff; } /* tàu Lufthansa */
+.tau-b.luf:hover { background: linear-gradient(180deg, #4A525B, #23282E); }
 .tau-b.truoc { margin-left: 0; border-left: 0; border-radius: 0 7px 7px 0; } /* bắt đầu từ tháng trước */
 .tau-b.sau { margin-right: 0; border-right: 0; border-radius: 7px 0 0 7px; } /* còn kéo sang tháng sau */
 .tau-no { border: 1px solid #D5DCE3; background: #E7EBEF; color: #66717A; }

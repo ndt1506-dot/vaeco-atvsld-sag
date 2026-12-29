@@ -25,7 +25,7 @@ RENDER.info = async function () {
     <div class="mx-legend">${LICH_SVG}
       <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span>
       <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span><span><i class="st-ic lg-na">${svgIc('cheo')}</i>Không áp dụng</span>
-      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu đang check</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span></div>
+      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu đang check</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
@@ -95,6 +95,7 @@ function drawBoard(j) {
     return `<tbody class="mx-doi">${tau ? `<tr>${th}${tau}</tr><tr>` : `<tr>${th}`}${teamDays(j, t, cls)}</tr></tbody>`;
   }).join(`<tbody class="mx-gap" aria-hidden="true"><tr><td colspan="${j.days.length + 1}"></td></tr></tbody>`);
   $$('.lg-tau').forEach((x) => x.classList.toggle('hidden', !j.tau || !j.tau.months.length));
+  $$('.lg-luf').forEach((x) => x.classList.toggle('hidden', !INFO.tau.some((s) => s.luf)));
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead>${rows}</table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
   const w = $('.mx-wrap', box);
@@ -109,8 +110,10 @@ function drawBoard(j) {
 }
 
 /* ================= v4.17.0 – DẢI TÀU (từ file phân lịch tháng P0 nạp, máy chủ 4.15) =================
- * Trên hàng người của mỗi đội có một hàng dải: mỗi tàu một dải vàng dài đúng số ngày check, trùng ngày thì xếp nhiều dòng; ngày đội không có tàu là dải xám.
+ * Trên hàng người của mỗi đội có một hàng dải: mỗi tàu một dải dài đúng số ngày check (vàng, tàu LUF màu đen), trùng ngày thì xếp nhiều dòng; ngày đội không có tàu là dải xám.
  * Tháng chưa nạp file, hoặc đơn vị không nằm trong phân lịch (SCCT, PVBD, PKT) thì không vẽ dải. */
+/** Tàu của Lufthansa (line LUF ở Đội 5): cột hãng trong file ghi DLH / VA-DLH, số đăng ký D-… */
+const tauLuf = (r) => /DLH|LUF/i.test(r.opr || '') || /^D-/i.test(r.reg || '');
 function tauRow(j, t) {
   const tau = j.tau, n = j.days.length;
   if (!tau || !tau.months.length) return '';
@@ -125,17 +128,18 @@ function tauRow(j, t) {
     let s = null;
     for (let i = 0; i < n; i++) {
       if (!on[i]) { s = null; continue; }
-      if (!s) { s = { reg, team: t.code, a: i, b: i, wps: [] }; segs.push(s); }
+      if (!s) { s = { reg, team: t.code, a: i, b: i, wps: [], luf: on[i].some(tauLuf) }; segs.push(s); }
       s.b = i;
       on[i].forEach((r) => { if (!s.wps.includes(r)) s.wps.push(r); });
     }
   });
-  segs.sort((x, y) => (y.b - y.a) - (x.b - x.a) || x.a - y.a); // dải dài nằm dòng sát hàng người, dải trùng ngày xếp lên trên
+  // mỗi line một dòng riêng: VNA (vàng) sát hàng người, LUF (đen) ở trên; trong một line thì dải dài nằm dưới, dải trùng ngày xếp lên trên
+  segs.sort((x, y) => x.luf - y.luf || (y.b - y.a) - (x.b - x.a) || x.a - y.a);
   const lanes = [];
   segs.forEach((s) => {
-    const free = (l) => { for (let i = s.a; i <= s.b; i++) if (l[i]) return false; return true; };
+    const free = (l) => { if (l.luf !== s.luf) return false; for (let i = s.a; i <= s.b; i++) if (l[i]) return false; return true; };
     s.k = lanes.findIndex(free);
-    if (s.k < 0) s.k = lanes.push([]) - 1;
+    if (s.k < 0) s.k = lanes.push(Object.assign([], { luf: s.luf })) - 1;
     for (let i = s.a; i <= s.b; i++) lanes[s.k][i] = true;
   });
   const row = Math.max(1, lanes.length), co = j.days.map((d, i) => lanes.some((l) => l[i]));
@@ -146,7 +150,7 @@ function tauRow(j, t) {
     s.end = s.wps.map((r) => r.end).filter(Boolean).sort().pop() || j.days[s.b].date;
     const dem = s.wps.every((r) => /^dem/.test(fold(r.ca)));
     const tip = [`Tàu ${s.reg}`, main.desc || main.wp, `${fmtDate(s.start)} – ${fmtDate(s.end)}`, dem ? 'ca đêm' : ''].filter(Boolean).join(' · ');
-    const cls = ['tau-b', s.a === 0 && s.start < j.days[0].date ? 'truoc' : '', s.b === n - 1 && s.end > j.days[n - 1].date && !dem ? 'sau' : ''].filter(Boolean).join(' ');
+    const cls = ['tau-b', s.luf ? 'luf' : '', s.a === 0 && s.start < j.days[0].date ? 'truoc' : '', s.b === n - 1 && s.end > j.days[n - 1].date && !dem ? 'sau' : ''].filter(Boolean).join(' ');
     h += `<button class="${cls}" style="grid-column:${s.a + 1}/${s.b + 2};grid-row:${row - s.k}" data-tau="${INFO.tau.push(s) - 1}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}"><span><b>${esc(s.reg)}</b></span></button>`;
   });
   for (let i = 0; i < n;) {

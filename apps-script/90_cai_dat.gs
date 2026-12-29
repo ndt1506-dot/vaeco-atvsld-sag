@@ -256,15 +256,19 @@ function datLaiMatKhauDoi_(team) {
  * quên mật khẩu thì đặt lại V3_P0_SETUP rồi chạy lại. */
 function datTaiKhoanP0() {
   const pr = props_();
-  const raw = String(pr.getProperty(P + 'P0_SETUP') || '').trim();
+  // Tên gõ lệch (chữ thường, dấu cách, chữ O thay số 0) vẫn nhận; báo lỗi chỉ nói về dòng này, không in nội dung hay tên thuộc tính khác
+  const chuan = (k) => String(k).replace(/\s+/g, '').toUpperCase().replace(/O/g, '0');
+  const keys = pr.getKeys(), key = keys.find((k) => chuan(k) === chuan(P + 'P0_SETUP'));
+  if (!key) throw new Error('Chưa có thuộc tính tập lệnh ' + P + 'P0_SETUP (dự án đang có ' + keys.length + ' thuộc tính). Thêm ' + P + 'P0_SETUP = "<Mã VAECO>|<mật khẩu>" rồi bấm Lưu trước khi chạy.');
+  const raw = String(pr.getProperty(key) || '').trim();
   const i = raw.indexOf('|');
-  if (i < 0) throw new Error('Thêm thuộc tính tập lệnh ' + P + 'P0_SETUP = "<Mã VAECO>|<mật khẩu>" trước khi chạy.');
+  if (i < 0) throw new Error('Có dòng ' + P + 'P0_SETUP nhưng giá trị ' + (raw ? 'thiếu dấu |' : 'đang trống') + ' – phải có dạng "<Mã VAECO>|<mật khẩu>".');
   const id = vaeId_(raw.slice(0, i));
   const pw = raw.slice(i + 1);
   if (!id || !pw) throw new Error(P + 'P0_SETUP phải có dạng "<Mã VAECO>|<mật khẩu>".');
   pr.setProperty(P + 'P0_ID', id);
   setP0Password_(pw);
-  pr.deleteProperty(P + 'P0_SETUP');
+  pr.deleteProperty(key);
   const r = { tai_khoan_p0: id, da_dat: true };
   Logger.log(JSON.stringify(r));
   return r;
@@ -278,4 +282,4 @@ function xoaTaiKhoanP0() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.12.0'; }
+function ver_90_cai_dat_() { return '4.12.2'; }

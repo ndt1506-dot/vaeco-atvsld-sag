@@ -153,7 +153,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 | Hàm | Khi |
 |---|---|
-| `dailyRefresh` | 12:00 và 23:30: đọc lại bảng chấm công, cập nhật quân số, phát hiện ô cần thay |
+| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Ngày 1 thì `monthClose` quét |
 | `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
 | `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
 | `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, giờ mở từng phần checklist, 60 và 20 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
@@ -307,3 +307,24 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chống trùng: khóa `<ngày>|<loại>` ở localStorage `nhac_da`; sw.js hỏi app (`askApp`), người dùng đang nhìn app thì không hiện thêm thông báo của máy (trừ Safari, bắt buộc phải hiện).
 - Web Squad 5 (`/atvsld/`): app đang mở vẫn kêu; thông báo đẩy đi đường của web đội, chỉ có chữ.
 - Cài máy chủ: dán đủ mọi file `apps-script/*.gs`, triển khai phiên bản mới, chạy `datLichNhacCa()` một lần (đổi lịch 15 → 5 phút).
+
+## Tài khoản P0 ẩn và máy chủ 4.10.1 (12/2026)
+- P0 là tài khoản ảo: không nằm trong USERS nên không hiện ở danh sách nào, quyền như P1. Mã và mật khẩu băm ở Script Properties `V3_P0_ID` / `V3_P0_SALT` / `V3_P0_HASH`; không đưa vào repo. Đặt lại: thêm `V3_P0_SETUP` = `<mã>|<mật khẩu>` rồi chạy `datTaiKhoanP0`; gỡ: `xoaTaiKhoanP0`. Sai 5 lần thì khóa 15 phút (`loginP0_`).
+- Máy chủ 4.10.2: P0 đổi mật khẩu được trong màn Tài khoản (trước đó lỗi `pw_salt`); đổi xong thì máy khác đang đăng nhập P0 phải đăng nhập lại (`V3_P0_VER`). Trong app và sổ, P0 mang mã giả `P0_CODE` (VAE + số) để báo nhanh / ảnh finding nhận được và mã đăng nhập thật không lộ. Đăng nhập vẫn phải gõ mã thật. Thêm chức năng mới tìm người theo `findUser_(me.vaeco_id)` thì nhớ P0 không có dòng trong USERS.
+- `90_cai_dat.gs` bản 4.9.0 và 4.10.0 trong repo bị mất `mgrPinMap_`, `applyPhanCap_`, `apDungPhanCap`, `installTriggers`, và `datLichNhacCa` tự gọi chính nó. **Không dán hai bản đó**; 4.10.1 đã khôi phục.
+- Trước khi dán máy chủ: chạy `node tests/may_chu_du_ham.test.js` (hàm bị mất, khai báo trùng, lịch nhắc ca).
+- Máy chủ thật chạy 4.10.2 từ 26/12/2026 (phiên bản triển khai 30, cùng địa chỉ). `apDungChecklistMoi()` chưa chạy.
+- `datLichNhacCa` chỉ xóa được lịch do chính tài khoản đang chạy nó tạo. Hiện có hai lịch `shiftReminder`: 15 phút (tài khoản chủ hệ thống) và 5 phút (tài khoản triển khai); `V3_SHIFT_SENT` dùng chung nên không nhắc hai lần. Muốn gọn thì chủ hệ thống xóa lịch 15 phút ở trang Kích hoạt.
+
+## Đội theo file danh sách lao động, quét 0h (máy chủ 4.12.0, 12/2026)
+- Chủ app yêu cầu: ai thuộc đội nào lấy ở file danh sách lao động của trung tâm; lịch đi làm vẫn lấy ở bảng chấm công (LINKBCC); quét một lần mỗi ngày lúc 0h; riêng file danh sách lao động đọc mỗi tuần một lần (4.12.1). Lý do: Đội 1 đã giải thể từ 15/11/2026 nhưng bảng chấm công Đội 1 vẫn còn mã đi làm, nên cách suy đội cũ giữ người ở Đội 1.
+- ID file ở SETTINGS `nhan_su_id` (không đưa vào repo). Để trống → suy từ bảng chấm công như trước. Code: `roster_`, `rosterFrom_`, `mergeCodes_` trong `21_cham_cong.gs`.
+- Đội tại một ngày: dòng cuối cùng đã bắt đầu của người đó ở tab "Luân chuyển nội bộ"; hết hạn thì về lần chuyển hẳn (To trống) trước đó, không có thì về Đơn vị gốc. Người không có ở tab đó: dùng Đơn vị hiện tại / From / To ở tab "DS HAN Base (Current)".
+- Mỗi người đúng một dòng NHAN_VIEN, ở đội theo file. Lịch lấy ở bảng của đội đó, ngày trống mới lấy ở bảng khác. Đơn vị ngoài trung tâm (TCNL, BKT…) → không vào danh sách phân công, tài khoản giữ nguyên. Có trong bảng chấm công mà không có trong file → cách cũ.
+- Mọi cấp (cả P1–P3) chuyển đội theo file và giữ nguyên cấp; `apDungPhanCap` cũng không kéo về đội ghi trong PHAN_CAP. Tài khoản `manual` không bị đổi. Đổi đội ghi ở AUDIT_LOG `chuyenDoi`.
+- File đọc ở lượt quét 0h thứ Hai (`roster_`, `monday_`), bản đọc cất ở Script Properties `V3_NHAN_SU_*` (chỉ mã, đơn vị, ngày). Trong tuần dùng bản đó, From / To vẫn có hiệu lực đúng ngày. Sửa file mà muốn áp dụng ngay: chạy `docLaiNhanSu()`.
+- File không đọc được → dùng bản tuần trước, đêm sau đọc lại; chưa có bản nào thì giữ đội đang ghi trong app. Ghi AUDIT_LOG `docNhanSuLoi`; đọc được ghi `docNhanSu`.
+- `V3_SCAN_DAY` = ngày đã quét: lượt `dailyRefresh` thứ hai trong ngày tự bỏ qua (tài khoản chủ hệ thống có thể còn lịch 12:00 và 23:30 mà tài khoản khác không xóa được; khi lượt 0h lỗi thì các lượt đó quét bù).
+- Cài: dán `00`, `21`, `90` → triển khai → thêm SETTINGS `nhan_su_id` → chạy `datLichQuet()` → chạy `dailyRefresh()`.
+- Test: `node tests/phan_doi_theo_file.test.js`.
+- Máy chủ thật chạy 4.12.1 từ 29/12/2026 (phiên bản triển khai 32, cùng địa chỉ); `nhan_su_id` và lịch quét 0h đã đặt.

@@ -9,7 +9,7 @@ function secret_() {
 }
 function sign_(payload) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, secret_())).replace(/=+$/, ''); }
 function makeToken_(u) {
-  const p = [u.vaeco_id, Number(u.token_ver) || 0, Date.now() + TOKEN_DAYS * 864e5].join('.');
+  const p = [u.token_id || u.vaeco_id, Number(u.token_ver) || 0, Date.now() + TOKEN_DAYS * 864e5].join('.');
   return 'v3.' + p + '.' + sign_(p);
 }
 function hashPw_(pw, salt) {
@@ -77,15 +77,24 @@ function findUser_(id) {
 /* P0 là tài khoản quản trị ẩn: không nằm trong sổ USERS nên không hiện ở bất kỳ danh sách nào
  * (quản trị, phân công, Thông tin chung…). Phiên làm việc chạy với toàn quyền như P1 (toàn trung tâm),
  * tức có đủ chức năng của mọi cấp P. Mã đăng nhập + mật khẩu KHÔNG để trong repo công khai: chúng nằm ở
- * Script Properties (V3_P0_ID / V3_P0_SALT / V3_P0_HASH), đặt bằng datTaiKhoanP0() trong 90_cai_dat.gs. */
+ * Script Properties (V3_P0_ID / V3_P0_SALT / V3_P0_HASH), đặt bằng datTaiKhoanP0() trong 90_cai_dat.gs.
+ * v4.10.2: trong app, sổ và thông báo P0 mang mã giả P0_CODE – mã đăng nhập thật không lộ ra, và mã dạng VAE + số thì
+ * báo nhanh / ảnh finding (QUICK_RE) mới nhận. Token mang chữ 'P0' (không ai trong USERS có mã này), không mang mã giả. */
+const P0_CODE = 'VAE00000', P0_TOKEN = 'P0';
 function p0Id_() { const v = props_().getProperty(P + 'P0_ID'); return v ? vaeId_(v) : ''; }
 function p0Salt_() { return props_().getProperty(P + 'P0_SALT') || ''; }
 function p0Hash_() { return props_().getProperty(P + 'P0_HASH') || ''; }
+/** V3_P0_VER tăng mỗi lần đổi mật khẩu → máy khác đang đăng nhập P0 phải đăng nhập lại. */
+function p0Ver_() { return Number(props_().getProperty(P + 'P0_VER')) || 0; }
+function setP0Password_(pw) {
+  const pr = props_(), salt = hex_(randBytes_(16));
+  pr.setProperties({ [P + 'P0_SALT']: salt, [P + 'P0_HASH']: hashPw_(pw, salt), [P + 'P0_VER']: String(p0Ver_() + 1) });
+}
 function isP0_(id) { const p = p0Id_(); return !!p && vaeId_(id) === p; }
 /** Tài khoản P0 ở dạng người dùng: toàn quyền (role P1), không thuộc đội nào, không lưu ở sổ. */
 function superUser_() {
-  return { vaeco_id: p0Id_(), full_name: 'Quản trị hệ thống', team: '', to: '', phone: '',
-    role: 'P1', active: true, token_ver: 0, line: '', chuc_vu: '', mgr_teams: '', atv: '' };
+  return { vaeco_id: P0_CODE, token_id: P0_TOKEN, full_name: 'Quản trị hệ thống', team: '', to: '', phone: '',
+    role: 'P1', active: true, token_ver: p0Ver_(), line: '', chuc_vu: '', mgr_teams: '', atv: '' };
 }
 function auth_(body) {
   const m = String(body.token || '').split('.');
@@ -93,8 +102,8 @@ function auth_(body) {
   const payload = m.slice(1, 4).join('.');
   if (sign_(payload) !== m[4]) throw new Error('AUTH: Phiên đăng nhập không hợp lệ');
   if (Number(m[3]) < Date.now()) throw new Error('AUTH: Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
-  if (isP0_(m[1])) { // P0 ẩn: dựng từ Script Properties, không đọc sổ USERS
-    if (Number(m[2]) !== 0) throw new Error('AUTH: Phiên đăng nhập không hợp lệ');
+  if ((m[1] === P0_TOKEN && p0Id_()) || isP0_(m[1])) { // P0 ẩn: dựng từ Script Properties, không đọc sổ USERS (token cấp trước v4.10.2 mang mã đăng nhập)
+    if (Number(m[2]) !== p0Ver_()) throw new Error('AUTH: Mật khẩu đã thay đổi, vui lòng đăng nhập lại');
     const su = superUser_(); su.role = roleOf_(su.role); return su;
   }
   let u = null;
@@ -107,17 +116,28 @@ function auth_(body) {
   u.role = roleOf_(u.role);
   return u;
 }
+/** Đăng nhập P0 ẩn: theo Script Properties, không đụng sổ USERS. Sai MAX_FAILED lần thì khóa LOCK_MINUTES phút như mọi tài khoản. */
+function loginP0_(pw) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const cache = CacheService.getScriptCache(), key = 'p0_sai';
+    const sai = Number(cache.get(key)) || 0;
+    if (sai >= MAX_FAILED) return { ok: false, error: 'Tài khoản tạm khóa ' + LOCK_MINUTES + ' phút do nhập sai nhiều lần.' };
+    if (p0Hash_() && hashPw_(pw, p0Salt_()) === p0Hash_()) {
+      cache.remove(key);
+      const su = superUser_();
+      return { ok: true, token: makeToken_(su), user: publicUser_(su) };
+    }
+    cache.put(key, String(sai + 1), LOCK_MINUTES * 60);
+    return { ok: false, error: 'Sai VAECO ID hoặc mật khẩu' };
+  } finally { lock.releaseLock(); }
+}
 function login_(b) {
   const id = vaeId_(b.vaeco_id);
   const pw = String(b.password || '');
   if (!id || !pw) return { ok: false, error: 'Nhập VAECO ID và mật khẩu' };
-  if (isP0_(id)) { // P0 ẩn: kiểm tra theo Script Properties, không đụng sổ USERS, không khóa
-    if (p0Hash_() && hashPw_(pw, p0Salt_()) === p0Hash_()) {
-      const su = superUser_();
-      return { ok: true, token: makeToken_(su), user: publicUser_(su) };
-    }
-    return { ok: false, error: 'Sai VAECO ID hoặc mật khẩu' };
-  }
+  if (isP0_(id)) return loginP0_(pw);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -146,8 +166,18 @@ function changePassword_(b, me) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    if (me.token_id === P0_TOKEN) { // P0 không có dòng trong USERS: mật khẩu nằm ở Script Properties
+      if (hashPw_(String(b.old_password || ''), p0Salt_()) !== p0Hash_()) throw new Error('Mật khẩu hiện tại không đúng');
+      const p = String(b.new_password || '');
+      if (!p) throw new Error('Nhập mật khẩu mới');
+      setP0Password_(p);
+      audit_(me, 'changePassword', me.vaeco_id, '');
+      const su = superUser_();
+      return { ok: true, token: makeToken_(su), user: publicUser_(su) };
+    }
     const f = findUser_(me.vaeco_id);
     const u = f.u;
+    if (!u) throw new Error('Không tìm thấy tài khoản');
     if (hashPw_(String(b.old_password || ''), u.pw_salt) !== u.pw_hash) throw new Error('Mật khẩu hiện tại không đúng');
     const np = String(b.new_password || '');
     if (!np) throw new Error('Nhập mật khẩu mới'); // v4.5: đặt gì cũng được, chỉ không để trống
@@ -172,4 +202,4 @@ function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
 function assertTeam_(me, team) { if (me.role !== 'P1' && myTeams_(me).indexOf(team) < 0) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình')); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_10_xac_thuc_quyen_() { return '4.10.0'; }
+function ver_10_xac_thuc_quyen_() { return '4.10.2'; }

@@ -101,6 +101,131 @@ function parseTimesheet_(vals) {
 }
 function marks_(p) { return p.codes.filter((c) => c && c !== '0').length; }
 
+/* ---------- AI THUỘC ĐỘI NÀO (v4.12) ----------
+ *  Đội của mỗi người lấy ở file danh sách lao động (SETTINGS nhan_su_id), KHÔNG suy từ bảng chấm công nữa: người đã chuyển đội
+ *  vẫn còn tên và mã đi làm ở bảng của đội cũ. Bảng chấm công (LINKBCC) chỉ cho lịch đi làm.
+ *    - tab "DS HAN Base (Current)": Mã VAECO, Đơn vị gốc; From, To, Đơn vị hiện tại chỉ dùng cho người không có ở tab kia;
+ *    - tab "Luân chuyển nội bộ": Mã NV, From, To, Đơn vị đến (To trống = chuyển hẳn).
+ *  Không khai báo nhan_su_id → suy từ bảng chấm công như trước. */
+const NHAN_SU_TAB = 'DS HAN Base (Current)', LUAN_CHUYEN_TAB = 'Luân chuyển nội bộ';
+/** dd/mm/yyyy → yyyy-mm-dd; trống hoặc TBD → ''; không đọc được → null. */
+function dmy_(s) {
+  const v = String(s || '').trim();
+  if (!v || /^TBD$/i.test(v)) return '';
+  const m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  return m && Number(m[2]) <= 12 && Number(m[1]) <= 31 ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : null;
+}
+/** Hai tab của file → {VAE…: {team, base, temp, unit}} tại ngày date. team = '' khi đang ở đơn vị ngoài trung tâm.
+ *  Dòng luân chuyển đã bắt đầu, nằm dưới cùng, là dòng có hiệu lực (như công thức cột "Đơn vị hiện tại" của file).
+ *  Dòng đó hết hạn → về lần chuyển hẳn (To trống) gần nhất trước đó, không có thì về đơn vị gốc. */
+function rosterFrom_(ds, rot, date) {
+  const hr = ds.findIndex((r) => r.some((c) => /^M[ãa] VAECO$/i.test(String(c).trim())));
+  if (hr < 0) throw new Error('Tab ' + NHAN_SU_TAB + ' không có cột Mã VAECO');
+  const col = (h, re) => h.findIndex((c) => re.test(String(c).replace(/\s+/g, ' ').trim()));
+  const cId = col(ds[hr], /^M[ãa] VAECO$/i), cBase = col(ds[hr], /^Đơn vị gốc$/i), cNow = col(ds[hr], /^Đơn vị hiện tại$/i),
+    cFrom = col(ds[hr], /^From$/i), cTo = col(ds[hr], /^To$/i);
+  const h = rot[0] || [];
+  const rId = col(h, /^M[ãa] NV$/i), rFrom = col(h, /^From$/i), rTo = col(h, /^To$/i), rUnit = col(h, /Đơn vị đến/i);
+  if ([cBase, cNow, cFrom, cTo].some((c) => c < 0) || [rId, rFrom, rTo, rUnit].some((c) => c < 0)) throw new Error('File danh sách lao động đổi tên cột');
+  const cfg = teamsCfg_();
+  const code = (u) => { const k = teamKey_(u); const t = k && cfg.find((c) => teamKey_(c.code) === k || teamKey_(c.name) === k); return t ? t.code : ''; };
+  const moves = {};
+  rot.slice(1).forEach((r) => {
+    const id = normId_(r[rId]), from = dmy_(r[rFrom]), to = dmy_(r[rTo]), unit = String(r[rUnit] || '').trim();
+    if (!/^VAE\d+$/.test(id) || !unit || !from || to === null || from > date) return;
+    (moves[id] = moves[id] || []).push({ to: to, unit: unit });
+  });
+  const out = {};
+  ds.slice(hr + 1).forEach((r) => {
+    const id = normId_(r[cId]), base = String(r[cBase] || '').trim();
+    if (!/^VAE\d+$/.test(id) || !base) return;
+    const mv = moves[id] || [];
+    if (!mv.length) { // không có ở tab luân chuyển: đơn vị và thời hạn gõ thẳng ở tab danh sách (người của MCC, QA, Hanline sang học tập)
+      const from = dmy_(r[cFrom]), to = dmy_(r[cTo]), unit = String(r[cNow] || '').trim();
+      if (from && from <= date && to !== null && unit && unit.charAt(0) !== '#') mv.push({ to: to, unit: unit });
+    }
+    const last = mv[mv.length - 1];
+    const on = last && (!last.to || last.to >= date) ? last : mv.filter((m) => !m.to).pop();
+    const unit = on ? on.unit : base;
+    out[id] = { team: code(unit), base: code(base), temp: !!(on && on.to), unit: unit };
+  });
+  return out;
+}
+/** Chỉ giữ các cột cần dùng của hai tab, để cất lại dùng cả tuần (không cất tên, số điện thoại). */
+function rosterTrim_(ds, rot) {
+  const pick = (rows, res) => {
+    const idx = res.map((re) => (rows[0] || []).findIndex((c) => re.test(String(c).replace(/\s+/g, ' ').trim())));
+    if (idx.some((i) => i < 0)) throw new Error('File danh sách lao động đổi tên cột');
+    return rows.filter((r, i) => !i || /^VAE\d+$/.test(normId_(r[idx[0]]))).map((r) => idx.map((i) => String(r[i] == null ? '' : r[i]).replace(/\s+/g, ' ').trim()));
+  };
+  const hr = ds.findIndex((r) => r.some((c) => /^M[ãa] VAECO$/i.test(String(c).trim())));
+  if (hr < 0) throw new Error('Tab ' + NHAN_SU_TAB + ' không có cột Mã VAECO');
+  return { ds: pick(ds.slice(hr), [/^M[ãa] VAECO$/i, /^Đơn vị gốc$/i, /^Đơn vị hiện tại$/i, /^From$/i, /^To$/i]),
+    rot: pick(rot, [/^M[ãa] NV$/i, /^From$/i, /^To$/i, /Đơn vị đến/i]) };
+}
+/** Bản đọc gần nhất, cất ở Script Properties (mỗi ô tối đa 9 KB nên chia khúc). {id, day, ds, rot} hoặc null. */
+function rosterSaved_() {
+  const pr = props_(), n = Number(pr.getProperty(P + 'NHAN_SU_N') || 0);
+  if (!n) return null;
+  let s = '';
+  for (let i = 0; i < n; i++) s += pr.getProperty(P + 'NHAN_SU_' + i) || '';
+  try { return JSON.parse(s); } catch (e) { return null; }
+}
+function rosterSave_(o) {
+  const pr = props_(), s = JSON.stringify(o), SZ = 2800, n = Math.ceil(s.length / SZ), cu = Number(pr.getProperty(P + 'NHAN_SU_N') || 0);
+  pr.deleteProperty(P + 'NHAN_SU_N'); // đang ghi dở mà bị ngắt thì coi như chưa có, lần sau đọc lại file
+  for (let i = 0; i < n; i++) pr.setProperty(P + 'NHAN_SU_' + i, s.slice(i * SZ, (i + 1) * SZ));
+  for (let i = n; i < cu; i++) pr.deleteProperty(P + 'NHAN_SU_' + i);
+  pr.setProperty(P + 'NHAN_SU_N', String(n));
+}
+/** Thứ Hai của tuần chứa ngày d (yyyy-mm-dd). */
+function monday_(d) {
+  const t = new Date(d + 'T12:00:00+07:00');
+  return ymd_(new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 864e5));
+}
+/** Danh sách đội tại ngày date; null = chưa khai báo file.
+ *  File đọc mỗi tuần một lần (lượt quét 0h thứ Hai; lỗi thì đêm sau đọc lại), các ngày khác dùng bản đã cất: ngày From / To trong đó vẫn có hiệu lực đúng ngày.
+ *  Đọc lỗi → dùng bản tuần trước; chưa có bản nào → giữ nguyên đội đang ghi trong app, không xếp lại theo bảng chấm công. */
+function roster_(date) {
+  const id = String(setting_('nhan_su_id') || '').trim();
+  if (!id) return null;
+  let old = rosterSaved_();
+  if (old && old.id !== id) old = null;
+  if (old && monday_(old.day) === monday_(ymd_())) return rosterFrom_(old.ds, old.rot, date);
+  try {
+    const ss = SpreadsheetApp.openById(id);
+    const v = (name) => { const sh = ss.getSheetByName(name); if (!sh) throw new Error('Không có tab ' + name); return sh.getDataRange().getDisplayValues(); };
+    const t = rosterTrim_(v(NHAN_SU_TAB), v(LUAN_CHUYEN_TAB));
+    const out = rosterFrom_(t.ds, t.rot, date);
+    const n = Object.keys(out).filter((x) => out[x].team).length;
+    if (n < 100) throw new Error('chỉ đọc được ' + n + ' người');
+    rosterSave_({ id: id, day: ymd_(), ds: t.ds, rot: t.rot });
+    audit_(SYS, 'docNhanSu', ymd_(), n + ' người');
+    return out;
+  } catch (e) {
+    audit_(SYS, 'docNhanSuLoi', date, (old ? 'Dùng bản đọc ngày ' + old.day + '. ' : 'Giữ đội đang ghi trong app. ') + String(e.message || e).slice(0, 200));
+    if (old) return rosterFrom_(old.ds, old.rot, date);
+    const out = {};
+    cfg_('USERS').rows.forEach((u) => {
+      const uid = normId_(u.vaeco_id);
+      if (uid && truthy_(u.active) && teamInfo_(u.team)) out[uid] = { team: u.team, base: u.home_team || u.team, temp: !!u.home_team, unit: u.team };
+    });
+    return out;
+  }
+}
+/** Chạy tay khi vừa sửa file danh sách lao động và không muốn chờ đến thứ Hai: đọc lại file và xếp đội ngay. */
+function docLaiNhanSu() {
+  props_().deleteProperty(P + 'NHAN_SU_N');
+  return refreshMonth_('docLaiNhanSu');
+}
+/** Lịch đi làm của một người khi đội đã biết: lấy bảng của đội đó; ngày để trống mới lấy ở bảng khác (bảng đội gốc xét sau cùng). */
+function mergeCodes_(own, others) {
+  const list = (own ? [own] : []).concat(others);
+  const n = list.reduce((m, p) => Math.max(m, p.codes.length), 0);
+  const has = (c) => c && c !== '0';
+  return Array.from({ length: n }, (_, d) => { const p = list.find((x) => has(x.codes[d])); return p ? p.codes[d] : (own && own.codes[d]) || ''; });
+}
+
 /** Dựng / cập nhật NHAN_VIEN của tháng ym từ bảng chấm công của mọi đội. */
 function buildMonth_(ym) {
   const mm = Number(ym.slice(5, 7)), yy = Number(ym.slice(0, 4));
@@ -162,9 +287,22 @@ function buildMonth_(ym) {
   const ord = (t) => (order[t] === undefined ? 99 : order[t]);
   const today = ymd_(), tym = ymOf_(today);
   const lastDay = ym === tym ? Number(today.slice(8, 10)) : ym < tym ? 31 : 0;
-  const rows = [], homes = [];
+  const rows = [], homes = [], away = [];
+  const ros = roster_(ym === tym ? today : ym < tym ? ym + '-' + ('0' + daysIn_(ym)).slice(-2) : ym + '-01');
   Object.keys(all).forEach((id) => {
     const c = all[id];
+    const f = ros && ros[id];
+    if (f && !f.team) { away.push(id + ' ' + f.unit); return; } // đang ở đơn vị ngoài trung tâm → không vào danh sách phân công
+    if (f) { // v4.12: đội theo file danh sách lao động, mỗi người đúng một đội
+      const own = c.find((p) => p.team === f.team);
+      const rest = c.filter((p) => p !== own).sort((a, b) => (a.team === f.base ? 1 : 0) - (b.team === f.base ? 1 : 0) || marks_(b) - marks_(a) || ord(a.team) - ord(b.team));
+      const m = own || rest[0], base = f.temp && f.base ? f.base : f.team;
+      const name = m.name || (c.find((x) => x.name) || {}).name || '', phone = m.phone || (c.find((x) => x.phone) || {}).phone || '';
+      rows.push({ id: id, name: name, team: f.team, to: own ? own.to : '', phone: phone, total: m.total, lack: m.lack, others: rest.map((p) => p.team).join(', '),
+        role: base === f.team ? 'Chính' : 'Tạm thời', home: base, cur: f.team, codes: mergeCodes_(own, rest) });
+      homes.push({ id: id, name: name, team: f.team, to: own ? own.to : '', phone: phone, base: base, file: true });
+      return;
+    }
     const tcDay = (d) => c.some((x) => isAwayTC_(x.codes[d]));
     const info = c.map((p) => ({ p: p, w: p.codes.map((code, d) => (isWorking_(code) && !tcDay(d) ? d + 1 : 0)).filter((d) => d) }));
     const cmp = (a, b) => b.w.length - a.w.length || marks_(b.p) - marks_(a.p) || (Number(b.p.total) || 0) - (Number(a.p.total) || 0) || ord(a.p.team) - ord(b.p.team);
@@ -184,19 +322,23 @@ function buildMonth_(ym) {
     });
     homes.push({ id: id, name: name, team: cur.p.team, to: cur.p.to, phone: phone, base: base.p.team });
   });
+  // có trong file nhưng không có tên ở bảng chấm công nào: chỉ sửa đội của tài khoản đã có
+  if (ros) Object.keys(ros).forEach((id) => { if (!all[id] && ros[id].team) homes.push({ id: id, team: ros[id].team, base: ros[id].team, file: true, only: true }); });
   rows.sort((a, b) => ord(a.team) - ord(b.team) || String(a.to).localeCompare(String(b.to), 'vi', { numeric: true }) || a.name.localeCompare(b.name, 'vi'));
   writeNhanVien_(ym, rows);
   const nt = mtab_(ym, 'NGUON', true);
   nt.sh.getRange(2, 1, Math.max(nt.sh.getLastRow(), 2), nt.head.length).clearContent();
   nt.rows = src.map((s) => Object.assign({ _dirty: true }, s));
   save_(nt);
-  syncUsers_(ym, homes); // tài khoản theo đội hiện tại, nhớ đội gốc
+  const sync = syncUsers_(ym, homes); // tài khoản theo đội hiện tại, nhớ đội gốc
+  if (sync.list.length) audit_(SYS, 'chuyenDoi', ym, sync.list.join('; '));
   const p2 = null;
   const t = cfg_('THANG');
   const r = t.rows.find((x) => x.month === ym);
-  if (r) { r.people = homes.length; r.built_at = now_(); r._dirty = true; save_(t); }
+  const people = homes.filter((p) => !p.only).length;
+  if (r) { r.people = people; r.built_at = now_(); r._dirty = true; save_(t); }
   CacheService.getScriptCache().remove('nv5:' + ym);
-  return { month: ym, people: homes.length, temporary: rows.filter((x) => x.role === 'Tạm thời').length, sources: src, rule_changes: ruleChanges, p2: p2 };
+  return { month: ym, people: people, moved: sync.list, away: away, temporary: rows.filter((x) => x.role === 'Tạm thời').length, sources: src, rule_changes: ruleChanges, p2: p2 };
 }
 function writeNhanVien_(ym, rows) {
   const sh = monthSheet_(ym, 'NHAN_VIEN', true);
@@ -261,30 +403,35 @@ function syncUsers_(ym, rows) {
   const map = {};
   t.rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
   let added = 0, moved = 0;
+  const list = [];
   const cur = ym >= ymOf_(ymd_());
   const dm = mgrPinMap_(); // P1/P2/P3 theo bảng PHAN_CAP – giữ đội ghi trong bảng, không kéo theo bảng chấm công
   rows.forEach((p) => {
     let u = map[p.id];
+    if (p.only && (!u || truthy_(u.manual) || u.team === p.team)) return;
     if (!u) {
       u = { vaeco_id: p.id, full_name: p.name, team: p.team, to: p.to, phone: p.phone, role: 'P4_SAG', active: true, manual: false, month_seen: ym, updated_by: 'HE_THONG', updated_at: now_(), _dirty: true };
       t.rows.push(u); map[p.id] = u; added++; return;
     }
     if (!cur && String(u.month_seen || '') > ym) return; // không ghi đè bằng tháng cũ
     const temp = p.base && p.base !== p.team; // đang là quân số tạm thời ở đội khác
-    // v4.1: chức vụ và đơn vị kế thừa từ tháng trước – P1/P2/P3 giữ đội đang ghi, chỉ P4 đi theo bảng chấm công
-    const changedTeam = u.team !== p.team && !truthy_(u.manual) && !dm[p.id] && rankOf_(u.role) > 3;
+    // v4.1: P1/P2/P3 không bị bảng chấm công kéo đi đội khác. v4.12: đội lấy từ file danh sách lao động (p.file) thì mọi cấp đều theo file, giữ nguyên cấp.
+    const changedTeam = u.team !== p.team && !truthy_(u.manual) && (p.file || (!dm[p.id] && rankOf_(u.role) > 3));
     if (changedTeam) {
       moved++;
+      list.push(p.id + ' ' + u.team + ' → ' + p.team);
       const back = u.home_team && p.team === u.home_team; // về lại đội gốc
       if (back) {
         if ((u.home_role === 'P2' || u.home_role === 'P3') && rankOf_(u.role) > rankOf_(u.home_role)) { u.role = u.home_role; u.token_ver = (Number(u.token_ver) || 0) + 1; }
         u.note = ('Về lại ' + p.team + ' ' + ymLabel_(ym) + '. ' + (u.note || '')).slice(0, 300);
       }
       u.team = p.team;
+      if (u.mgr_teams) u.mgr_teams = String(u.mgr_teams).split(/[,;]/).map((x) => x.trim()).filter((x) => x && x !== p.team).join(', ');
     }
-    if (!truthy_(u.manual) && rankOf_(u.role) > 3) {
+    if (p.only) { u.updated_at = now_(); u._dirty = true; return; }
+    if (!truthy_(u.manual) && (p.file || rankOf_(u.role) > 3)) {
       if (temp) u.home_team = p.base;
-      else if (u.home_team && (p.team === u.home_team || !changedTeam)) { u.home_team = ''; u.home_role = ''; }
+      else if (u.home_team && (p.file || p.team === u.home_team || !changedTeam)) { u.home_team = ''; u.home_role = ''; }
     }
     if (!truthy_(u.manual) && String(p.to || '').trim()) { u.to = p.to; } // tháng mới chưa ghi tổ → giữ tổ/zone tháng trước
     if (p.name) u.full_name = p.name;
@@ -295,13 +442,13 @@ function syncUsers_(ym, rows) {
   const cache = CacheService.getScriptCache();
   const keys = Object.keys(map).map((id) => 'u3:' + id);
   for (let i = 0; i < keys.length; i += 100) cache.removeAll(keys.slice(i, i + 100));
-  return { added: added, moved: moved };
+  return { added: added, moved: moved, list: list };
 }
 
 /* ---------- Hẹn giờ tự động ----------
  *  0:15 ngày 1 hằng tháng  monthClose  : đóng sổ tháng cũ (lưu trữ), TẠO SỔ THÁNG MỚI trong thư mục Drive mới của tháng.
  *                                        Đội nào bảng chưa sang tháng → tạm lấy danh sách người + tổ tháng trước; cấp (P1/P2/P3) giữ từ tháng trước.
- *  12:00 và 23:30 hằng ngày dailyRefresh: quét lại bảng chấm công các đội → cập nhật sổ tháng app đang dùng;
+ *  0h hằng ngày (0:00–0:30)  dailyRefresh: đọc file danh sách lao động + bảng chấm công các đội, MỘT lần mỗi ngày → cập nhật sổ tháng app đang dùng;
  *                                        người đã phân công mà nay nghỉ → ô đỏ, báo P2 của đội chọn người thay.
  *  Quét 9 đơn vị: Đội 1–6, SCCT, PVBD, PKT (SETTINGS scan_teams).
  *  Cần ngay: Quản trị / Phân công → "Đọc lại bảng chấm công". */
@@ -315,7 +462,12 @@ function refreshMonth_(why) {
   } catch (e) { Logger.log('Đọc bảng chấm công lỗi: ' + e); return null; }
 }
 function dailyRefresh() {
+  // v4.12: một ngày quét một lần. Lượt chạy thêm trong ngày (lịch cũ 12:00, 23:30 của tài khoản khác) chỉ quét khi lượt 0h bị lỗi.
+  const today = ymd_();
+  if (props_().getProperty(P + 'SCAN_DAY') === today) return 'Hôm nay đã quét';
+  if (today.slice(8, 10) === '01' && Date.now() < dayStart_(today) + 36e5) return 'Ngày 1: monthClose (0:15) quét';
   const r = refreshMonth_('dailyRefresh');
+  if (r) props_().setProperty(P + 'SCAN_DAY', today);
   try { notifyNeedReplace_(); } catch (e) { Logger.log('Báo cần người thay lỗi: ' + e); }
   return r;
 }
@@ -380,7 +532,7 @@ function monthClose() {
     const prev = addMonths_(ymOf_(today), -1);
     closeMonth_(prev);
     monthBook_(ymOf_(today), true);
-    try { buildMonth_(ymOf_(today)); audit_(SYS, 'newMonth', ymOf_(today), 'Tạo sổ tháng mới'); } catch (e) { Logger.log('Tháng mới chưa đọc được: ' + e); }
+    try { buildMonth_(ymOf_(today)); props_().setProperty(P + 'SCAN_DAY', today); audit_(SYS, 'newMonth', ymOf_(today), 'Tạo sổ tháng mới'); } catch (e) { Logger.log('Tháng mới chưa đọc được: ' + e); }
   } finally { scheduleMonthClose(); }
 }
 function closeMonth_(ym) {
@@ -417,4 +569,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.2.0'; }
+function ver_21_cham_cong_() { return '4.12.1'; }

@@ -223,14 +223,14 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Dòng tên miền trên thông báo do Android/Chrome tự ghi – app không đổi được.
 - Logo nhỏ thanh trạng thái: icons/badge-96.png (trắng + nền trong suốt; Android chỉ dùng độ trong suốt).
 - Nhãn vị trí: zone 128/34/567/AVI luôn là "Zone …" (toLabel_ máy chủ, viTriLabel máy); chỉ số tổ 1–7 mới là "Tổ …".
-- Thông tin chung: mỗi người/ngày/đội một ô (personTiles/personTile/openPersonDay trong js/views/info.js); kéo lịch bằng chuột (dragPan).
+- Thông tin chung: mỗi người/ngày/đội một thẻ (personTiles/dayPeople/openPersonDay trong js/views/info.js, hình thức mới ở 4.16.0); kéo lịch bằng chuột (dragPan).
 - Nút "Checklist SAG & ATVSLĐ" trên thanh đầu: xem hạng mục mẫu (openChecklistTemplate, cuối checklist.js).
 - Việc sau: ô "vị trí kiểm tra" riêng trong Phân công (phân chéo tổ/đội) – chủ app chọn để bước sau.
 
 ## Ô trống "Chưa phân" / "Không áp dụng" (web 4.5.0 / máy chủ 4.4.0, 12/2026 – ý anh Sơn)
-- Lịch Thông tin chung: ô đội × ngày không có phân công → "Chưa phân" (viền vàng nét đứt nếu ngày ≤ hôm nay + 2; xa hơn viền mờ) hoặc "Không áp dụng" (xám sọc + lý do: Không có tàu bay / Đội nghỉ / Khác + ghi chú bắt buộc).
+- Lịch Thông tin chung: ô đội × ngày không có phân công → "Chưa phân" (ô cam nếu ngày ≤ hôm nay + 2; xa hơn chỉ chữ xám) hoặc "Không áp dụng" (ô xanh / xám + lý do: Không có tàu bay / Đội nghỉ / Khác + ghi chú bắt buộc).
 - Máy chủ: tab `KHONG_AP_DUNG` ở sổ hệ thống (tự tạo, CFG), lệnh `setNA` {team, dates[], reason, note | clear} – P1 mọi đội, P2/P3 đội mình (`assertTeam_`); `board_` trả thêm `na` {"đội|ngày": {...}}. Hàm ở `30_danh_muc.gs`.
-- App (js/views/info.js `naCell`, `openNA`, `saveNA`, `undoNA`): máy chủ cũ không trả `na` → chỉ hiện "Chưa phân", không bấm được. Có ô "áp dụng cho các ngày trống liền sau" và thanh Hoàn tác.
+- App (js/views/info.js `emptyDay`, `naBar`, `openNA`, `saveNA`, `undoNA`): máy chủ cũ không trả `na` → chỉ hiện "Chưa phân", không bấm được. Có ô "áp dụng cho các ngày trống liền sau" và thanh Hoàn tác.
 
 ## Chạy trong web nội bộ đội (web 4.7.0 / máy chủ 4.6.0, 12/2026)
 - Cùng một bộ mã nguồn phát ở hai nơi: Netlify (mọi đội, như cũ) và `/atvsld/` trong web Squad 5 (repo riêng `web-noi-bo`, tài liệu `docs/app-tich-hop.md` ở đó). `WEB_DOI.on` = đường dẫn bắt đầu bằng `/atvsld/`; ở Netlify luôn là false.
@@ -350,3 +350,13 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Phân công ATVSLĐ đã giao từ trước cho người vừa về P4 vẫn giữ, người đó vẫn chấm được.
 - Test: `node tests/nhan_luc_atvsld.test.js`.
 - Máy chủ thật chạy 4.14.0 từ 29/12/2026 (phiên bản triển khai 36, cùng địa chỉ); `nhan_luc_id` đã đặt, đã đọc lần đầu: 57 người, thêm 22, bỏ 7.
+
+## Lịch Thông tin chung theo mẫu chủ app (web 4.16.0, 12/2026)
+- Chủ app thấy lịch hơi loạn và gửi hình mẫu (29/12/2026): thẻ trắng từng người, cột đội xanh đậm có máy bay mờ, ô "Chưa phân" cam và "Không áp dụng" xanh / xám có hình. Yêu cầu kèm theo: **giữ font Roboto, giữ nguyên hàng ngày như bản cũ**, phiếu đang làm hiện % bằng vòng tròn đầy dần, không có dấu V nhỏ ở dòng nhánh, SAG chữ xanh lá, ATVSLĐ chữ xám; **nền ô và thẻ trắng hết, kể cả cột hôm nay** (chỉ ô "Chưa phân", "Không áp dụng" và thẻ còn finding có màu).
+- Code: js/views/info.js `dayPeople` (thẻ người), `stIcon`, `teamDays`, `naBar`, `emptyDay`, `fillBox`; hình vẽ tay nằm trong `LICH_SVG` (`<symbol>`, gọi bằng `svgIc('tên')`), không thêm file ảnh. CSS: khối "v4.16.0" trong styles.css.
+- Bên phải dòng nhánh: tổ/zone; đang làm thì %; hai nhánh khác trạng thái thì ghi "Xong" / "Chưa làm" / "n finding"; báo nhanh ngoài phân công thì ghi "Báo nhanh". Vòng tròn của người làm hai nhánh là trung bình % hai phiếu (`donePct`).
+- Đuôi nghề trong tên ("- MECH", "- ME567") bị bỏ trên lịch, trừ khi trong ô có hai người trùng tên (`bareName`).
+- "Không áp dụng": các ngày liền nhau cùng lý do và ghi chú gộp thành một dải, mỗi ngày vẫn có một nút trong suốt riêng để sửa đúng ngày đó.
+- Hình trong ô chỉ hiện khi hàng cao từ 96px (container query). Dải nhiều ngày để `overflow: visible`: dùng `hidden` thì chữ không bám theo khi kéo ngang, dùng `clip` thì Chrome điện thoại vẽ đen góc bảng.
+- Số finding đang mở lấy theo `open_findings` của máy chủ. Trước đây bị chặn trên bởi số mục không đạt nên thiếu khi một mục có nhiều finding.
+- Gộp vào `main` ngày 29/12/2026 với `[skip netlify]`: web Squad 5 nhận bản mới, Netlify vẫn 4.14.2.

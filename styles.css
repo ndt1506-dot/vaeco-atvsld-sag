@@ -1108,6 +1108,11 @@ textarea, select, input { font-family: inherit; }
 .st-ic.lg-na { background: #B9C6DE; }
 .psn { display: block; width: 100%; margin-bottom: 5px; padding: 6px 7px; border: 1px solid #CBD8EE; border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgba(20, 50, 110, .08); text-align: left; color: #0F2152; line-height: 1.3; }
 .psn:last-child { margin-bottom: 0; }
+/* Đội 5: góc trên bên phải của thẻ theo line, ôm đúng đường bo của viền thẻ */
+.psn.goc-luf, .psn.goc-vna { position: relative; }
+.psn.goc-luf::after, .psn.goc-vna::after { content: ""; position: absolute; top: -1px; right: -1px; width: 17px; height: 17px; border-top-right-radius: 10px; clip-path: polygon(0 0, 100% 0, 100% 100%); pointer-events: none; }
+.psn.goc-luf::after { background: #15181C; }
+.psn.goc-vna::after { background: #F2BE2B; }
 .psn:hover { border-color: #6E93D6; box-shadow: 0 3px 10px rgba(20, 50, 110, .16); }
 .psn-n { display: flex; align-items: flex-start; gap: 5px; }
 .psn-n b { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; line-height: 17px; overflow-wrap: anywhere; }

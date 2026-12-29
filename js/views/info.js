@@ -301,6 +301,8 @@ function teamDays(j, t, cls) {
   }
   return h;
 }
+/** Line của người Đội 5 (LUF / VNA, đặt trong Quản trị); đội khác không chia line */
+const lineOf = (p) => { const l = p.team === 'Đội 5' ? (userById(p.id) || {}).line : ''; return l === 'LUF' || l === 'VNA' ? l : ''; };
 function dayPeople(ps) {
   const bare = ps.map((p) => bareName(p.name));
   return ps.map((p) => {
@@ -315,8 +317,9 @@ function dayPeople(ps) {
       const right = pct || (src.length ? (x.a && duoi ? pctOf(x.a) + '%' : '') : !x.a ? `<b>${x.qn} báo nhanh</b>` : !mixed ? '' : s === 'st-good' ? 'Xong' : 'Chưa làm');
       return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${src.length ? `<em class="src${duoi ? ' duoi' : ''}">${src.map((t) => `<span>${t}</span>`).join(' + ')}</em>` : ''}</span>`;
     }).join('');
-    const tip = [p.name, p.vt, p.code ? 'ca ' + p.code : ''].concat(say).filter(Boolean).join(' · ');
-    return `<button class="psn ${st}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
+    const line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
+    const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : ''].concat(say).filter(Boolean).join(' · ');
+    return `<button class="psn ${st}${line ? ' goc-' + line.toLowerCase() : ''}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
       <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${rows}</button>`;
   }).join('');
 }
@@ -331,7 +334,7 @@ async function openPersonDay(p) {
       ${x.a && x.fin ? `<div class="pd-fin" data-load="${esc(x.a.asg_id)}"><p class="muted small">Đang tải finding…</p></div>` : x.a ? '<p class="muted small">Không có finding trong phiếu.</p>' : ''}
       ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f, true)).join('')}` : ''}</section>`;
   }).join('');
-  openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)} · ${p.vt}${shift}`, body, wide: true });
+  openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)}${lineOf(p) ? ' · Line ' + lineOf(p) : ''} · ${p.vt}${shift}`, body, wide: true });
   const n = sheetN;
   const sb = $('#sheetBody');
   const wire = (root) => {

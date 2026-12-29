@@ -111,6 +111,12 @@ function datLichNhacCa() {
   ScriptApp.newTrigger('shiftReminder').timeBased().everyMinutes(5).create();
   Logger.log('Đã đặt lịch nhắc ca 5 phút một lần');
 }
+/** Chạy tay một lần khi lên v4.12: quét file danh sách lao động + bảng chấm công một lần mỗi ngày, trong khoảng 0:00–0:30. */
+function datLichQuet() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'dailyRefresh').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(0).nearMinute(15).inTimezone(TZ).create();
+  Logger.log('Đã đặt lịch quét 0h hằng ngày');
+}
 /* ---------- PHÂN CẤP (tab PHAN_CAP trong sổ hệ thống) ---------- */
 /** {VAE…: {team, role}} – P1/P2/P3 ghi trong PHAN_CAP: giữ đội ghi trong bảng khi quét chấm công. */
 function mgrPinMap_() {
@@ -157,6 +163,7 @@ function applyPhanCap_() {
     if (role === 'P3') w.atv = 'P3'; // dòng P3 (kể cả P4_ATVSLD cũ) → P1/P2 đồng thời thuộc P3
   });
   let changed = 0, added = 0;
+  const ros = roster_(ymd_()) || {}; // v4.12: đội theo file danh sách lao động, bảng PHAN_CAP chỉ quyết cấp
   const bump = (u) => { u.token_ver = (Number(u.token_ver) || 0) + 1; };
   Object.keys(want).forEach((id) => {
     const w = want[id];
@@ -170,7 +177,7 @@ function applyPhanCap_() {
     if (w.role) {
       if (roleOf_(u.role) !== w.role) bump(u);
       u.role = w.role;
-      if (rankOf_(w.role) <= 3) { u.team = w.teams[0]; u.mgr_teams = w.teams.slice(1).join(', '); u.home_team = ''; u.home_role = ''; }
+      if (rankOf_(w.role) <= 3) { u.team = (ros[id] && ros[id].team) || w.teams[0]; u.mgr_teams = w.teams.slice(1).filter((x) => x !== u.team).join(', '); u.home_team = ''; u.home_role = ''; }
       else u.mgr_teams = '';
     }
     if (w.chuc_vu) u.chuc_vu = w.chuc_vu;
@@ -201,9 +208,7 @@ function apDungPhanCap() { const r = applyPhanCap_(); Logger.log(JSON.stringify(
 function installTriggers() {
   ScriptApp.getProjectTriggers().filter((t) => ['hourlyRefresh', 'weeklyRefresh', 'newMonthCheck', 'monthClose', 'pushMorning', 'pushSchedule', 'periodClose', 'yearClose'].indexOf(t.getHandlerFunction()) >= 0)
     .forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'dailyRefresh').forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(12).nearMinute(0).inTimezone(TZ).create(); // giữa ngày
-  ScriptApp.newTrigger('dailyRefresh').timeBased().everyDays(1).atHour(23).nearMinute(30).inTimezone(TZ).create(); // cuối ngày
+  datLichQuet(); // quét lịch đi làm một lần mỗi ngày lúc 0h
   datLichNhacCa(); // nhắc mở từng phần, 60 và 20 phút trước khi hết ca
   ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create();
   if (!setting_('scan_teams')) setSetting_('scan_teams', SCAN_TEAMS_DEFAULT.join(', '), 'Các đội quét bảng chấm công (cách nhau dấu phẩy). BGĐ không quét.');
@@ -273,4 +278,4 @@ function xoaTaiKhoanP0() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.10.2'; }
+function ver_90_cai_dat_() { return '4.12.0'; }

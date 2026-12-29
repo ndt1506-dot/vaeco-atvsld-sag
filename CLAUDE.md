@@ -153,7 +153,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 | Hàm | Khi |
 |---|---|
-| `dailyRefresh` | 12:00 và 23:30: đọc lại bảng chấm công, cập nhật quân số, phát hiện ô cần thay |
+| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc file danh sách lao động + bảng chấm công, cập nhật quân số, phát hiện ô cần thay. Ngày 1 thì `monthClose` quét |
 | `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
 | `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
 | `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, giờ mở từng phần checklist, 60 và 20 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
@@ -314,3 +314,14 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Trước khi dán máy chủ: chạy `node tests/may_chu_du_ham.test.js` (hàm bị mất, khai báo trùng, lịch nhắc ca).
 - Máy chủ thật chạy 4.10.2 từ 26/12/2026 (phiên bản triển khai 30, cùng địa chỉ). `apDungChecklistMoi()` chưa chạy.
 - `datLichNhacCa` chỉ xóa được lịch do chính tài khoản đang chạy nó tạo. Hiện có hai lịch `shiftReminder`: 15 phút (tài khoản chủ hệ thống) và 5 phút (tài khoản triển khai); `V3_SHIFT_SENT` dùng chung nên không nhắc hai lần. Muốn gọn thì chủ hệ thống xóa lịch 15 phút ở trang Kích hoạt.
+
+## Đội theo file danh sách lao động, quét 0h (máy chủ 4.12.0, 12/2026)
+- Chủ app yêu cầu: ai thuộc đội nào lấy ở file danh sách lao động của trung tâm; lịch đi làm vẫn lấy ở bảng chấm công (LINKBCC); quét một lần mỗi ngày lúc 0h. Lý do: Đội 1 đã giải thể từ 15/11/2026 nhưng bảng chấm công Đội 1 vẫn còn mã đi làm, nên cách suy đội cũ giữ người ở Đội 1.
+- ID file ở SETTINGS `nhan_su_id` (không đưa vào repo). Để trống → suy từ bảng chấm công như trước. Code: `roster_`, `rosterFrom_`, `mergeCodes_` trong `21_cham_cong.gs`.
+- Đội tại một ngày: dòng cuối cùng đã bắt đầu của người đó ở tab "Luân chuyển nội bộ"; hết hạn thì về lần chuyển hẳn (To trống) trước đó, không có thì về Đơn vị gốc. Người không có ở tab đó: dùng Đơn vị hiện tại / From / To ở tab "DS HAN Base (Current)".
+- Mỗi người đúng một dòng NHAN_VIEN, ở đội theo file. Lịch lấy ở bảng của đội đó, ngày trống mới lấy ở bảng khác. Đơn vị ngoài trung tâm (TCNL, BKT…) → không vào danh sách phân công, tài khoản giữ nguyên. Có trong bảng chấm công mà không có trong file → cách cũ.
+- Mọi cấp (cả P1–P3) chuyển đội theo file và giữ nguyên cấp; `apDungPhanCap` cũng không kéo về đội ghi trong PHAN_CAP. Tài khoản `manual` không bị đổi. Đổi đội ghi ở AUDIT_LOG `chuyenDoi`.
+- File không đọc được → giữ đội đang ghi trong app, ghi AUDIT_LOG `docNhanSuLoi`.
+- `V3_SCAN_DAY` = ngày đã quét: lượt `dailyRefresh` thứ hai trong ngày tự bỏ qua (tài khoản chủ hệ thống có thể còn lịch 12:00 và 23:30 mà tài khoản khác không xóa được; khi lượt 0h lỗi thì các lượt đó quét bù).
+- Cài: dán `00`, `21`, `90` → triển khai → thêm SETTINGS `nhan_su_id` → chạy `datLichQuet()` → chạy `dailyRefresh()`.
+- Test: `node tests/phan_doi_theo_file.test.js`.

@@ -912,7 +912,6 @@ textarea, select, input { font-family: inherit; }
 .rp-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line, #E1E5E8); background: #fff; text-align: left; cursor: pointer; min-height: 52px; }
 .rp-item:hover { border-color: var(--brand); background: var(--brand-soft); }
 .rp-item.busy { opacity: .6; }
-#asUndo:disabled { opacity: .45; }
 @media (max-width: 700px) { .brushes { flex-wrap: wrap; } }
 
 /* ================= v4 · Phân cấp 5 mức + Phân công kiểu mới ================= */
@@ -932,7 +931,7 @@ textarea, select, input { font-family: inherit; }
 .brush { border-radius: 12px; min-height: 42px; transition: transform .12s, box-shadow .15s, background .15s; }
 .brush:active { transform: scale(.96); }
 
-/* nút biểu tượng tròn: + (xanh lá) − (đỏ) ↶ (xám) ✓ (xanh dương) */
+/* nút biểu tượng tròn: + (xanh lá) − (đỏ) ✓ (xanh dương) */
 .ib { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; border: 0; cursor: pointer; padding: 0;
   transition: transform .12s ease, box-shadow .18s ease, background .18s ease, opacity .18s; }
 .ib svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -940,8 +939,6 @@ textarea, select, input { font-family: inherit; }
 .ib:disabled { opacity: .38; cursor: not-allowed; box-shadow: none; }
 .ib.add { background: linear-gradient(180deg, #4CC25A, #2F9B3B); color: #fff; box-shadow: 0 6px 14px -6px rgba(47, 155, 59, .7); }
 .ib.del { background: linear-gradient(180deg, #F0544B, #C62828); color: #fff; box-shadow: 0 6px 14px -6px rgba(198, 40, 40, .7); }
-.ib.undo { background: #EDF0F2; color: #5E6B74; }
-.ib.undo:hover:not(:disabled) { background: #E2E7EA; }
 .ib.save { background: linear-gradient(180deg, #2B8FD8, #1765B5); color: #fff; box-shadow: 0 6px 14px -6px rgba(23, 101, 181, .75); }
 .ib.add.on { color: #fff; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #3FAE49; }
 .ib.del.on { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #E0453D; }

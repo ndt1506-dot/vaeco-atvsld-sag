@@ -144,7 +144,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 - Lưới người × ngày của tháng, ô ghi mã chấm công. Rê chuột: giờ ca.
 - Bộ lọc: Tháng, Đội (P2/P3 chỉ đội mình), **Line** (chỉ Đội 5: LUF/VNA), Zone/Tổ, **Danh sách** (Tất cả / SAG / ATVSLĐ), Tìm.
-- Nút: Tất cả → `SAG` `ATVSLĐ`; danh sách SAG/ATVSLĐ → `+`. Luôn có `−` (xóa), `↶` (hoàn tác chưa lưu), `✓` (lưu, số thay đổi trên nút). Bấm lại ô vừa chọn = bỏ chọn.
+- Nút: Tất cả → `SAG` `ATVSLĐ`; danh sách SAG/ATVSLĐ → `+`. Luôn có `−` (xóa), `✓` (lưu, số thay đổi trên nút). Bấm lại ô vừa chọn = bỏ chọn.
 - **Nhóm** (`grpOf`): Quản lý đội (P1/P2 không `atv`) → Nhóm ATVSLĐ (P3, P4_ATVSLD, P2 có `atv`) → Nhóm SAG. Tên P3 viền đen, thành viên ATVSLĐ khác viền xám đậm.
 - **Thứ tự trong nhóm**: Line VNA → LUF → trống; rồi zone 128 → 34 → 567 → AVI (`toOrder`; FM-PPC đứng đầu ở nhóm quản lý, cuối ở nhóm khác); riêng nhóm quản lý: chức vụ Đội trưởng → Đội phó → Foreman → PPC → Zone manager (`cvRank`); cuối cùng tên A→Z.
 - Không còn trực zone theo thứ: ai **đi làm** (theo `SHIFT_CODES`) là giao được; nghỉ/học/đào tạo/dạy thì không.
@@ -384,9 +384,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - 4.17.5 (chủ app): SAG đổi từ xanh lá sang xanh dương `#2E3191` (mã màu lấy trong ảnh chủ app gửi) ở mọi màn: lịch, nhãn, nút và ô SAG ở Phân công; đổi một chỗ là `--sag` / `--sag-bg` trong styles.css. Xanh lá nay chỉ còn nghĩa "xong / đã khắc phục". Bỏ mục "Không áp dụng" khỏi hàng chú thích; ô "Không áp dụng" trên lịch vẫn như cũ. Giữa hai nhánh có đường mảnh; "n vấn đề", "n báo nhanh" luôn nằm bên phải, mỗi màu một dòng, đỏ trước xanh sau (trước đó căn trái).
 - 4.17.4, 4.17.5 phát hành lên Netlify cùng một lần ngày 30/12/2026, máy chủ giữ 4.15.2. Vòng tròn cạnh tên vẫn là một vòng chung cho cả thẻ (chủ app hỏi tách hai vòng rồi bỏ).
 - 4.17.6 (chủ app): màn đăng nhập không còn điền sẵn mã nhân viên của lần đăng nhập trước (`showLogin`), ô mã luôn trống. Mã do trình duyệt lưu cùng mật khẩu thì vẫn do trình duyệt tự điền.
+- 4.17.7 (chủ app): Phân công bỏ nút `↶` (hoàn tác hết thay đổi chưa lưu), chỉ còn `−` và `✓` cạnh các nút giao. Bỏ thay đổi chưa lưu: bấm lại đúng ô đó, hoặc đổi tháng / đội rồi chọn bỏ. Trên điện thoại `✓` nằm sát `−` (chủ app), cả hàng nút dồn trái, không giãn đều như trước.
 
 ## Checklist mẫu giống checklist thật (web 4.17.8, 12/2026)
 - Chủ app yêu cầu: bản mẫu có cấu trúc và thao tác y như checklist thật, chỉ không lưu. Bản mẫu dùng thẳng `renderChecklist` với phiếu giả `ph.mau = true` (mã `MAU_…`), nên sửa màn chấm thật là bản mẫu đổi theo.
 - Kết quả nằm trong `TPL` (bộ nhớ trang): không ghi IndexedDB, không gửi máy chủ, thoát là mất. Ghi dữ liệu trong màn chấm phải qua `ckPut`; chỗ nào gọi máy chủ thì kiểm tra `ph.mau`.
 - Khác phiếu thật: mở sẵn cả ba phần, không khóa theo giờ ca (`phaseWindow`); có khung báo, nhãn "BẢN MẪU" (cả khi in, cả trong báo cáo Zalo), nút "Làm lại"; P1 đổi được đội. Nút chụp ảnh ở thanh điều hướng bị chặn khi đang ở bản mẫu vì nó báo finding thật.
 - Vào / thoát chỉ qua `go('deploy', { mau: true })` và `go(màn khác)`: `tplStart` / `tplStop`. Bản mẫu là một bước riêng trong lịch sử (`history.state.mau`) nên nút Quay lại của máy thoát đúng về màn trước.
+- 4.17.7 và 4.17.8 phát hành lên Netlify cùng một lần ngày 30/12/2026, máy chủ giữ 4.15.2.

@@ -349,3 +349,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - `apDungPhanCap` xong thì áp lại danh sách đọc gần nhất (`V3_NHAN_LUC_IDS`), nên dòng P3 trong PHAN_CAP không còn quyết định ai làm ATVSLĐ.
 - Phân công ATVSLĐ đã giao từ trước cho người vừa về P4 vẫn giữ, người đó vẫn chấm được.
 - Test: `node tests/nhan_luc_atvsld.test.js`.
+- Máy chủ thật chạy 4.14.0 từ 29/12/2026 (phiên bản triển khai 36, cùng địa chỉ); `nhan_luc_id` đã đặt, đã đọc lần đầu: 57 người, thêm 22, bỏ 7.

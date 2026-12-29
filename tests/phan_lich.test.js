@@ -84,7 +84,19 @@ const loi = async (buf) => { try { await doi(buf); return ''; } catch (e) { retu
   eq('lãnh đạo thấy mọi đội', gon(tau('2027-02-01', '2027-02-28', P0)), [['Đội 1', 'T001', ['2027-02-01']], ['Đội 2', 'T002', ['2027-02-02', '2027-02-03']], ['Đội 2', 'T004', ['2027-02-27']]]);
   ['P2', 'P3', 'P4_SAG'].forEach((r) => eq(`${r} Đội 1 chỉ thấy tàu Đội 1`, gon(tau('2027-02-01', '2027-02-28', nguoi(r))), [['Đội 1', 'T001', ['2027-02-01']]]));
   eq('chỉ trả ngày trong khoảng đang xem', gon(tau('2027-02-03', '2027-02-09', P0)), [['Đội 2', 'T002', ['2027-02-03']]]);
-  eq('tháng chưa nạp thì không có trong months', [tau('2027-02-22', '2027-03-07', P0).months, tau('2027-04-01', '2027-04-30', P0)], [['2027-02'], { months: [], rows: [] }]);
+  eq('tháng chưa nạp thì không có trong months', [tau('2027-02-22', '2027-03-07', P0).months, tau('2027-04-01', '2027-04-30', P0)], [['2027-02'], { months: [], rows: [], gop: {} }]);
+
+  /* 2c. Đội tạm gộp (SETTINGS tau_gop, máy chủ 4.15.1): tàu ghi Đội 1 hiện ở Đội 2 */
+  const gop = (v) => s.run(`setSetting_('tau_gop', '${v}'); delete MEMO.settings`);
+  const nguon = (t) => t.rows.map((r) => [r.team, r.reg, r.src || '', r.days.length]);
+  gop('Đội 1>Đội 2');
+  eq('gộp: tàu chuyển sang đội kia, có ghi đội gốc', nguon(tau('2027-02-01', '2027-02-28', P0)), [['Đội 2', 'T001', 'Đội 1', 1], ['Đội 2', 'T002', '', 2], ['Đội 2', 'T004', '', 1]]);
+  eq('gộp: người Đội 1 không còn thấy tàu ở đội mình, app biết đội nào đang gộp', [tau('2027-02-01', '2027-02-28', nguoi('P3')).rows, tau('2027-02-01', '2027-02-28', nguoi('P3')).gop], [[], { 'Đội 1': 'Đội 2' }]);
+  gop('Đội 2>Đội 1 2027-02-03 2027-02-10');
+  eq('gộp có ngày: chỉ đổi trong khoảng đó', nguon(tau('2027-02-01', '2027-02-28', P0)), [['Đội 1', 'T001', '', 1], ['Đội 2', 'T002', '', 1], ['Đội 1', 'T002', 'Đội 2', 1], ['Đội 2', 'T004', '', 1]]);
+  eq('gộp ngoài khoảng đang xem thì không tính', tau('2027-02-20', '2027-02-28', P0).gop, {});
+  gop('');
+  eq('để trống thì như cũ', nguon(tau('2027-02-01', '2027-02-28', P0)).map((r) => r[0]), ['Đội 1', 'Đội 2', 'Đội 2']);
 
   /* 3. App: chỉ P0 thấy mục */
   const nav = doc('js/core/dieu_huong.js');

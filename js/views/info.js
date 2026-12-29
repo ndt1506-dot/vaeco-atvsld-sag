@@ -25,7 +25,7 @@ RENDER.info = async function () {
     <div class="mx-legend">${LICH_SVG}
       <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span>
       <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span><span><i class="st-ic lg-na">${svgIc('cheo')}</i>Không áp dụng</span>
-      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu đang check</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span></div>
+      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
@@ -146,7 +146,7 @@ function tauRow(j, t) {
   const tau = j.tau, n = j.days.length;
   if (!tau || !tau.months.length) return '';
   const mine = tau.rows.filter((r) => r.team === t.code);
-  if (!mine.length && !/^Đội \d/.test(t.code)) return '';
+  if (!mine.length && (!/^Đội \d/.test(t.code) || (tau.gop || {})[t.code])) return ''; // đội đang gộp sang đội khác (SETTINGS tau_gop): tàu đã hiện ở đội kia
   const at = Object.fromEntries(j.days.map((d, i) => [d.date, i]));
   // một tàu có nhiều gói công việc liền ngày hoặc trùng ngày → một dải
   const segs = [];
@@ -208,7 +208,7 @@ function openTau(s) {
   if (!s) return;
   openSheet({ title: `Tàu ${s.reg}`, meta: `${teamName(s.team)} · ${fmtDate(s.start)} – ${fmtDate(s.end)}`,
     body: s.wps.map((r) => `<section class="pd-sec"><b>${esc(r.desc || r.wp)}</b>
-      <p class="small muted">${[r.desc ? r.wp : '', r.start ? `${fmtDate(r.start)} – ${fmtDate(r.end || r.start)}` : '', r.ca ? 'Ca ' + r.ca.toLowerCase() : '', r.opr ? 'Hãng ' + r.opr : ''].filter(Boolean).map(esc).join('<br>')}</p></section>`).join('') });
+      <p class="small muted">${[r.desc ? r.wp : '', r.start ? `${fmtDate(r.start)} – ${fmtDate(r.end || r.start)}` : '', r.ca ? 'Ca ' + r.ca.toLowerCase() : '', r.opr ? 'Hãng ' + r.opr : '', r.src ? 'Phân lịch ghi ' + r.src : ''].filter(Boolean).map(esc).join('<br>')}</p></section>`).join('') });
 }
 
 /* ================= v4.16.0 – LỊCH THEO MẪU CHỦ APP (29/12/2026) =================

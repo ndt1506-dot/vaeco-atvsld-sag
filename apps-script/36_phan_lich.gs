@@ -31,16 +31,29 @@ function plThang_(month) {
   try { cache.put(key, JSON.stringify({ rows: rows }), 600); } catch (e) { /* tháng quá lớn thì đọc thẳng từ sổ */ }
   return rows;
 }
+/** SETTINGS `tau_gop`: đội đang tạm gộp, tàu file ghi cho đội trước dấu > thì hiện ở đội sau. Ví dụ "Đội 1>Đội 4"; nhiều cặp cách nhau dấu ;
+ *  Có thể thêm ngày bắt đầu, ngày kết thúc: "Đội 1>Đội 4 2026-11-15 2027-01-31". Hết gộp thì ghi ngày kết thúc (lịch cũ giữ nguyên) hoặc xóa trống. */
+function tauGop_() {
+  return String(setting_('tau_gop') || '').split(';')
+    .map((x) => x.trim().match(/^(.+?)\s*>\s*(.+?)(?:\s+(\d{4}-\d{2}-\d{2}))?(?:\s+(\d{4}-\d{2}-\d{2}))?$/)).filter(Boolean)
+    .map((m) => ({ from: m[1], to: m[2], start: m[3] || '0000', end: m[4] || '9999' }));
+}
 /** Lịch tàu cho Thông tin chung: {months: các tháng đã nạp, rows: gói công việc của những đội được xem}. Tháng không có trong months = chưa nạp file, không phải là không có tàu. */
 function tauBetween_(from, to, teams) {
-  const out = { months: [], rows: [] };
+  const gop = tauGop_().filter((g) => g.start <= to && g.end >= from);
+  const out = { months: [], rows: [], gop: {} };
+  gop.forEach((g) => { out.gop[g.from] = g.to; });
   monthsBetween_(from, to).forEach((m) => {
     const rows = plThang_(m);
     if (!rows) return;
     out.months.push(m);
     rows.forEach((r) => {
-      const days = r.days.filter((d) => d >= from && d <= to);
-      if (days.length && inTeams_(teams, r.team)) out.rows.push(Object.assign({}, r, { days: days }));
+      const by = {}; // đội hiện dải → các ngày
+      r.days.filter((d) => d >= from && d <= to).forEach((d) => {
+        const g = gop.find((x) => x.from === r.team && d >= x.start && d <= x.end), t = g ? g.to : r.team;
+        (by[t] = by[t] || []).push(d);
+      });
+      Object.keys(by).filter((t) => inTeams_(teams, t)).forEach((t) => out.rows.push(Object.assign({}, r, { team: t, days: by[t] }, t === r.team ? {} : { src: r.team })));
     });
   });
   return out;
@@ -87,4 +100,4 @@ function savePhanLich_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_36_phan_lich_() { return '4.15.0'; }
+function ver_36_phan_lich_() { return '4.15.1'; }

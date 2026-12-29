@@ -101,7 +101,7 @@ function drawBoard(j) {
 }
 
 /* ================= v4.16.0 – LỊCH THEO MẪU CHỦ APP (29/12/2026) =================
- * Ô đội × ngày: mỗi người một thẻ trắng: dấu trạng thái + tên, dưới là từng nhánh (SAG chữ xanh, ATVSLĐ chữ xám) kèm tổ/zone hoặc % đã chấm.
+ * Ô đội × ngày: mỗi người một thẻ trắng: dấu trạng thái + tên, dưới là từng nhánh (SAG chữ xanh, ATVSLĐ chữ xám), đang làm thì kèm % đã chấm. Tổ/zone, mã ca: rê chuột hoặc bấm vào thẻ.
  * Thẻ đỏ = còn finding đang mở, số trong vòng đỏ là số finding. "Chưa phân" và "Không áp dụng" là ô màu có hình minh họa,
  * cao bằng cả hàng; hàng thấp thì chỉ còn dải chữ. Các ngày "Không áp dụng" liền nhau cùng lý do gộp thành một ô dài.
  * Bấm thẻ → bảng chi tiết: finding, ảnh, khắc phục của người đó trong ngày. */
@@ -192,14 +192,13 @@ function dayPeople(ps) {
   const bare = ps.map((p) => bareName(p.name));
   return ps.map((p) => {
     const st = tileState(p), nm = bareName(p.name);
-    const vt = p.vt === teamName(p.team) ? '' : p.vt.replace(/^Zone (?!128|34|567|AVI)/, '');
     const say = [];
     const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
-    const mixed = new Set(brs.filter((o) => o.x.a).map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh thay cho tổ/zone
-    const rows = brs.map(({ b, x, s, run }, i) => {
+    const mixed = new Set(brs.filter((o) => o.x.a).map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh
+    const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
       say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? `${x.open} finding đang mở` : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : x.open ? '' : 'đã khắc phục'].filter(Boolean).join(', '));
-      const right = !x.a ? 'Báo nhanh' : pct || (!mixed ? (i ? '' : vt) : s === 'st-finding' ? x.open + ' finding' : s === 'st-good' ? 'Xong' : 'Chưa làm');
+      const right = !x.a ? 'Báo nhanh' : pct || (!mixed ? '' : s === 'st-finding' ? x.open + ' finding' : s === 'st-good' ? 'Xong' : 'Chưa làm');
       return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${esc(right)}</em></span>`;
     }).join('');
     const tip = [p.name, p.vt, p.code ? 'ca ' + p.code : ''].concat(say).filter(Boolean).join(' · ');

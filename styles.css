@@ -1115,14 +1115,17 @@ textarea, select, input { font-family: inherit; }
 .psn-b .sag { color: #1E7A2C; font-weight: 700; }
 .psn-b .atv { color: #66717A; font-weight: 700; }
 .psn-b em { margin-left: auto; font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.psn-b em.src { white-space: normal; text-align: right; color: #A3201B; font-weight: 600; } /* v4.16.2: finding đang mở từ phiếu (vấn đề) hay báo nhanh; ô hẹp thì xuống dòng */
+.psn-b em.src { color: #A3201B; font-weight: 600; } /* v4.16.2: finding đang mở từ phiếu (vấn đề) hay báo nhanh */
+.psn-b em.src.duoi { flex: 0 0 100%; margin-left: 0; white-space: normal; } /* xuống dòng riêng thì căn trái, thẳng cột với tên nhánh (ý chủ app) */
 .psn-b em.src span { white-space: nowrap; }
 .psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }
-/* cột đội: khối xanh đậm; máy bay mờ chỉ hiện khi hàng đủ cao */
-.tm-bg { position: absolute; inset: 4px 5px 4px 4px; z-index: -1; border-radius: 10px; overflow: hidden; color: #fff; container-type: size;
-  background: radial-gradient(120% 90% at 0 0, #17569F, transparent 70%), linear-gradient(160deg, #0D3F86, #06225A); box-shadow: 0 1px 3px rgba(6, 34, 90, .35); }
-.tm-bg .lv { display: none; position: absolute; right: 2px; bottom: 6px; width: 94%; height: 70px; opacity: .2; }
-.tm { position: sticky; top: 72px; display: flex; align-items: center; gap: 7px; } /* cuộn dọc giữa hàng cao vẫn thấy tên đội */
+/* cột đội (v4.16.2, ý chủ app): xanh của theme, tên giữa ô, 5 đốm sáng bay có vệt (fireflies trong dieu_huong.js) */
+.tm-bg { position: absolute; inset: 4px 5px 4px 4px; z-index: -1; border-radius: 10px;
+  background: linear-gradient(160deg, var(--brand-2), var(--brand) 45%, var(--brand-3)); box-shadow: 0 1px 3px rgba(12, 58, 76, .35); }
+.mx thead th { text-align: center; vertical-align: middle; } /* thứ, ngày đứng giữa ô (ý chủ app) */
+.mx th.mx-team-h { vertical-align: middle; padding: 10px 9px 10px 8px; }
+.tm-bg canvas.ff { display: block; width: 100%; height: 100%; pointer-events: none; }
+.tm { position: sticky; top: 64px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; text-shadow: 0 1px 2px rgba(5, 34, 46, .55); } /* đứng giữa ô; ô cao hơn màn hình thì trượt theo để luôn thấy tên đội */
 .tm .lv { width: 21px; height: 14px; color: #DCE8FF; }
 /* ô "Chưa phân" / "Không áp dụng": phủ cả ô */
 .fil { position: relative; overflow: hidden; border-radius: 10px; min-height: 34px; text-align: left; }
@@ -1148,8 +1151,8 @@ textarea, select, input { font-family: inherit; }
 .fil.rest .fil-h .lv, .fil.other .fil-h .lv { color: #1463E0; }
 .fil.rest .fil-w, .fil.other .fil-w { color: #BBD7FD; }
 .fil.rest .fil-p, .fil.other .fil-p { color: #6FA2EC; }
-@container (min-height: 96px) { .tm-bg .lv, .fil-w, .fil-p { display: block; } .fil-h { height: auto; } }
-@media (max-width: 700px) { .tm { flex-direction: column; align-items: flex-start; gap: 1px; } .fil.dai .fil-h span { left: 88px; } }
+@container (min-height: 96px) { .fil-w, .fil-p { display: block; } .fil-h { height: auto; } }
+@media (max-width: 700px) { .tm { gap: 1px; } .fil.dai .fil-h span { left: 88px; } }
 .mx td.na-td > .fil, .un-day.full { position: absolute; left: 5px; top: 5px; width: calc(100% - 10px); height: calc(100% - 10px); margin: 0; container-type: size; }
 .un-day.full > .fil { height: 100%; }
 .pd-sec { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }

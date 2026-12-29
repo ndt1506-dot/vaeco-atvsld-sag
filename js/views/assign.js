@@ -1,6 +1,6 @@
 /* PHÂN CÔNG (P1 toàn trung tâm · P2, P3 đội mình): lưới giống bảng chấm công – người × ngày trong tháng.
    Danh sách: Tất cả (bút SAG / ATVSLĐ) · SAG (chỉ người nhận SAG, bút +) · ATVSLĐ (chỉ P3 và P1/P2 đồng thời thuộc P3, bút +).
-   Nút − : bấm vào ô đã giao để xóa phân công · ↶ hoàn tác thay đổi chưa lưu · ✓ lưu. Bấm lại đúng ô vừa chọn để bỏ chọn (lỡ tay).
+   Nút − : bấm vào ô đã giao để xóa phân công · ✓ lưu (v4.17.7 bỏ nút ↶). Bấm lại đúng ô vừa chọn để bỏ chọn (lỡ tay).
    Người đi làm (theo bảng mã chấm công) là phân công được; nghỉ, học, đào tạo, dạy → không. P1/P2/P4_SAG nhận SAG; ATVSLĐ chỉ cho nhóm ATVSLĐ (P3, P1/P2 thuộc P3).
    Thứ tự (v4.1): Nhóm ATVSLĐ (P3, khung tên viền đen) → Nhóm SAG (P4_SAG) → Quản lý đội (P1/P2, chỉ xem lịch); trong nhóm theo zone/tổ rồi tên A → Z.
    Lịch làm việc của mọi người (P1, P2, P3, P4_SAG) đều hiện; phần ngày rộng hơn phần tên, điện thoại thấy ít nhất 5 ngày.
@@ -20,7 +20,6 @@ const LIST_LABEL = { ALL: 'Tất cả', SAG: 'SAG', ATVSLD: 'ATVSLĐ' };
 const ICON = {
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
-  undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
   reload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
 };
@@ -84,7 +83,7 @@ RENDER.assign = async function () {
   loadGrid();
 };
 
-/** Nút thao tác: Tất cả → SAG, ATVSLĐ, −, ↶, ✓ · SAG/ATVSLĐ → +, −, ↶, ✓ */
+/** Nút thao tác: Tất cả → SAG, ATVSLĐ, −, ✓ · SAG/ATVSLĐ → +, −, ✓ */
 function drawTools() {
   const box = $('#asTools');
   if (!box) return;
@@ -97,7 +96,6 @@ function drawTools() {
     </div>` : ib('ADD', 'add', 'plus', `Giao ${LIST_LABEL[AS.list]} – bấm vào ô ngày đi làm`)}
     ${ib('DEL', 'del', 'minus', 'Xóa phân công – bấm vào ô đã giao')}
     <span class="ib-sep" aria-hidden="true"></span>
-    <button class="ib undo" id="asUndo" type="button" title="Hoàn tác các thay đổi chưa lưu" aria-label="Hoàn tác" disabled>${ICON.undo}</button>
     <button class="ib save" id="asSave" type="button" title="Lưu phân công" aria-label="Lưu" disabled>${ICON.check}<b class="ib-n" id="asSaveN"></b></button>`;
   $$('[data-brush]', box).forEach((b) => b.addEventListener('click', () => {
     AS.brush = AS.brush === b.dataset.brush ? null : b.dataset.brush;
@@ -105,7 +103,6 @@ function drawTools() {
     if ($('#asGrid')) $('#asGrid').dataset.brush = AS.brush || '';
   }));
   $('#asSave').addEventListener('click', saveGrid);
-  $('#asUndo').addEventListener('click', () => { if (!pendingCount()) return; AS.ops = {}; updateSaveBtn(); drawGrid(); toast('Đã bỏ các thay đổi chưa lưu'); });
   updateSaveBtn();
 }
 
@@ -328,8 +325,6 @@ function updateSaveBtn() {
   const c = $('#asSaveN');
   if (c) c.textContent = n ? String(n) : '';
   b.title = n ? `Lưu ${n} thay đổi` : 'Lưu phân công';
-  const u = $('#asUndo');
-  if (u) u.disabled = !n;
 }
 
 async function saveGrid() {

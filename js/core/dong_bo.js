@@ -111,7 +111,8 @@ async function syncNow(manual) {
   } finally {
     S.syncing = false;
     await refreshCounts();
-    if (S.view === 'deploy' && S.dep.date && $('#ckxTop')) checklistSynced();
+    if (S.view === 'deploy' && TPL.on) { /* đang thử checklist mẫu: không liên quan tới đồng bộ */ }
+    else if (S.view === 'deploy' && S.dep.date && $('#ckxTop')) checklistSynced();
     else if (S.view === 'deploy' || S.view === 'account') rerender();
   }
 }

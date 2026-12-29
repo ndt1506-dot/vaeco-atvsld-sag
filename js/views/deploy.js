@@ -31,12 +31,14 @@ async function myPhieus() {
 }
 function openDeployDate(date, branch) {
   S.dep.date = date; if (branch) S.dep.branch = branch;
-  if (S.view !== 'deploy') go('deploy'); else RENDER.deploy();
+  if (S.view !== 'deploy' || TPL.on) go('deploy'); else RENDER.deploy();
 }
 
 RENDER.deploy = async function () {
   if (DP.drag) { DP.redraw = true; return; } // đang vuốt thẻ: vẽ lại sau khi thả tay
+  if (TPL.on) return renderChecklist(tplPhieus());
   const list = await myPhieus();
+  if (TPL.on) return; // vừa mở checklist mẫu trong lúc đang đọc
   if (S.dep.auto) {
     // Mở thẳng checklist hôm nay (chờ tải phân công lần đầu trong phiên nếu máy chưa có)
     // (ca đêm chưa hết giờ điền thì ưu tiên phiếu hôm qua còn dở)
@@ -123,7 +125,7 @@ async function renderMonitor(fresh) {
 /* Đến giờ mở phần tiếp theo (hoặc hết giờ điền phiếu) thì tự vẽ lại màn chấm */
 const lockSig = () => dayState(DP.ph.asg) + '|' + DP.model.phases.map(phaseState).join();
 setInterval(() => {
-  if (S.view !== 'deploy' || !S.dep.date || !$('#ckxTop') || DP.sig === lockSig()) return;
+  if (S.view !== 'deploy' || TPL.on || !S.dep.date || !$('#ckxTop') || DP.sig === lockSig()) return;
   if (document.activeElement && document.activeElement.matches('.fx-note')) return; // đang gõ khắc phục
   RENDER.deploy();
 }, 20000);

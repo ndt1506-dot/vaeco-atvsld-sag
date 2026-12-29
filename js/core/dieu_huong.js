@@ -149,11 +149,13 @@ const RENDER = {};
 function go(view, opt = {}) {
   if (HNAV.skip && opt.hist !== false) { HNAV.queued = view; return; } // chờ bảng trượt đóng xong trong lịch sử
   if (!navItems().some((n) => n.v === view)) view = defaultView();
+  const mau = view === 'deploy' && !!opt.mau; // checklist mẫu: hiện trong màn Triển khai, là một bước riêng trong lịch sử
   if (opt.hist !== false && appOpen()) {
-    const st = history.state || {};
-    if (st.v === view && !st.sheet) history.replaceState({ v: view }, '', '#' + view);
-    else history.pushState({ v: view }, '', '#' + view);
+    const st = history.state || {}, next = mau ? { v: view, mau: 1 } : { v: view };
+    if (st.v === view && !st.sheet && !!st.mau === mau) history.replaceState(next, '', '#' + view);
+    else history.pushState(next, '', '#' + view);
   }
+  if (mau) tplStart(); else tplStop();
   S.view = view;
   micEnd(true); // rời màn → tắt micro
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));

@@ -13,6 +13,7 @@ function renderCamFab() {
 
 function onCamFab() {
   if (QC.busy || !S.user) return;
+  if (TPL.on) { toast('Nút này báo finding thật. Thoát bản mẫu rồi bấm lại', 'warn'); return; }
   const inp = $('#camInput');
   inp.value = '';
   inp.click(); // mở camera ngay trong thao tác bấm

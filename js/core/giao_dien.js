@@ -31,7 +31,7 @@ window.addEventListener('popstate', (e) => {
   if (!appOpen()) return;
   if ($('#sheet').classList.contains('open')) { sheetClose(true); return; }
   const st = e.state || {};
-  if (st.v) { if (st.v !== S.view) go(st.v, { hist: false }); return; }
+  if (st.v) { if (st.v !== S.view || !!st.mau !== TPL.on) go(st.v, { hist: false, mau: !!st.mau }); return; }
   // đã lùi quá trang đầu tiên
   if (Date.now() - HNAV.exitAt < 2000) { history.back(); return; }
   HNAV.exitAt = Date.now();

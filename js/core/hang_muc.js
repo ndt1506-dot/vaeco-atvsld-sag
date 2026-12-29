@@ -152,6 +152,7 @@ const verGte = (v, w) => { const a = String(v || '0').split('.').map(Number), b 
 function phaseWindow(asg, startedAt) {
   const day0 = new Date(asg.shift_date + 'T00:00:00').getTime();
   const at = (m) => day0 + m * 60000;
+  if (asg.mau) return { open: { D: day0, G: day0, K: day0, P: day0 }, close: Infinity, span: null }; // bản mẫu: mở hết để thử
   const span = shiftSpan(asg.work_code);
   const w = { open: { D: day0, P: day0, G: null, K: null }, close: at(1440), span };
   if (span) {

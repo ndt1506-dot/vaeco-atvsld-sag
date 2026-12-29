@@ -10,6 +10,12 @@ const CK_IC = {
   cam: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.6l1.4-2h7l1.4 2h1.6A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg>',
 };
 
+/* Checklist mẫu (cuối file) dùng chung màn này: ph.mau = true, kết quả chỉ ở trong TPL */
+const TPL = { on: false, n: 0, branch: 'SAG', team: '', phs: [], recs: {}, fix: {} };
+const ckDep = () => (TPL.on ? TPL : S.dep);
+/** Ghi phiếu / kết quả xuống máy; bản mẫu thì không ghi */
+const ckPut = (store, o) => (/^MAU_/.test(o.phieu_id) ? Promise.resolve() : DB.put(store, o));
+
 /* ---------- mô hình phiếu: phần → nhóm → việc ---------- */
 /** { legacy, win, phases: [{ key, name, extra, open, groups: [{ it, lines: [{ id, b, it, text, key }] }] }] } */
 function buildModel(ph, items, R) {
@@ -67,6 +73,7 @@ async function loadPhieu(ph) {
   let R, seq;
   do { // có việc vừa chấm trong lúc đang đọc thì đọc lại, để không đè kết quả mới
     seq = DP.seq; await DP.saving; R = {};
+    if (ph.mau) { TPL.recs[ph.phieu_id] = R = TPL.recs[ph.phieu_id] || {}; continue; }
     (await DB.byIndex('records', 'phieu', ph.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
   } while (seq !== DP.seq);
   const items = itemsOf(ph.asg.branch, ph.asg.team);
@@ -78,25 +85,28 @@ const isRo = () => DP.ph.status === 'submitted' || !!DAY_LOCK();
 
 async function renderChecklist(ps) {
   const brs = ps.map((p) => p.asg.branch);
-  if (!brs.includes(S.dep.branch)) S.dep.branch = brs[0];
-  const ph = ps.find((p) => p.asg.branch === S.dep.branch);
+  const dep = ckDep();
+  if (!brs.includes(dep.branch)) dep.branch = brs[0];
+  const ph = ps.find((p) => p.asg.branch === dep.branch);
   await loadPhieu(ph);
+  if (!!ph.mau !== TPL.on) return; // đã vào / thoát bản mẫu trong lúc đang đọc
   DP.phieus = ps;
   DP.look = [ph.status, ph.error || '', ph.status === 'submitted' && ph.sync].join();
   const a = ph.asg, date = a.shift_date, lock = DAY_LOCK(), m = DP.model;
-  if (S.dep.focus) { // mở đúng phần có việc vừa ghi finding
-    const l = m.phases.flatMap(linesOf).find((x) => x.id === S.dep.focus);
+  if (dep.focus) { // mở đúng phần có việc vừa ghi finding
+    const l = m.phases.flatMap(linesOf).find((x) => x.id === dep.focus);
     if (l) DP.tab = { pid: ph.phieu_id, key: phaseOf(l).key };
   }
   if (!DP.tab || DP.tab.pid !== ph.phieu_id || !m.phases.some((p) => p.key === DP.tab.key && !p.extra)) DP.tab = { pid: ph.phieu_id, key: defaultPhase(lock) };
   const people = [{ vaeco_id: a.vaeco_id, full_name: a.full_name, me: true }, ...(a.co || [])];
   $('#view-deploy').innerHTML = `
     <div class="ck" id="ckPrint">
-      <button class="link back no-print" id="ckBack" type="button">‹ Việc của tôi</button>
+      <button class="link back no-print" id="ckBack" type="button">‹ ${ph.mau ? 'Thoát bản mẫu' : 'Việc của tôi'}</button>
+      ${ph.mau ? tplBarHtml() : ''}
       <div class="card ck-head">
         <div class="ckh-main">
           <div class="ckh-kicker">CÔNG TY KỸ THUẬT MÁY BAY (VAECO) • ${esc(teamName(a.team).toUpperCase())}</div>
-          <h1>CHECKLIST ${esc(BR[a.branch])} HẰNG NGÀY – ${esc(teamName(a.team).toUpperCase())}</h1>
+          <h1>CHECKLIST ${esc(BR[a.branch])} HẰNG NGÀY – ${esc(teamName(a.team).toUpperCase())}${ph.mau ? ' <span class="tpl-tag">BẢN MẪU</span>' : ''}</h1>
         </div>
         <div class="ckh-date"><div><span>Ngày kiểm tra</span><b>${fmtDate(date)}</b></div><div><span>Thứ trong tuần</span><b>${DOW[isoDow(date)]}</b></div></div>
       </div>
@@ -120,15 +130,19 @@ async function renderChecklist(ps) {
       <div class="action-bar no-print" id="ckxBar"></div>
     </div>`;
   const v = $('#view-deploy');
-  $('#ckBack').addEventListener('click', () => { S.dep.date = null; RENDER.deploy(); });
-  $$('.big-tabs [data-br]', v).forEach((b) => b.addEventListener('click', () => { S.dep.branch = b.dataset.br; RENDER.deploy(); }));
+  $('#ckBack').addEventListener('click', () => {
+    if (ph.mau) { if (history.state && history.state.mau) history.back(); else go(defaultView()); return; }
+    S.dep.date = null; RENDER.deploy();
+  });
+  if (ph.mau) bindTplBar();
+  $$('.big-tabs [data-br]', v).forEach((b) => b.addEventListener('click', () => { dep.branch = b.dataset.br; RENDER.deploy(); }));
   $('#ckxTop').addEventListener('click', (e) => { const b = e.target.closest('[data-ph]'); if (b) showPhase(b.dataset.ph); });
   $('#ckxBar').addEventListener('click', onBar);
   bindList($('#ckxList'));
   drawTop(); drawList(); drawBar(); drawPrint();
   DP.sig = lockSig();
-  if (S.dep.focus) { const id = S.dep.focus; S.dep.focus = null; flashLine(id); }
-  if (navigator.onLine && !DP.loaded[ph.phieu_id]) { DP.loaded[ph.phieu_id] = 1; refreshFromServer(ph); }
+  if (dep.focus) { const id = dep.focus; dep.focus = null; flashLine(id); }
+  if (!ph.mau && navigator.onLine && !DP.loaded[ph.phieu_id]) { DP.loaded[ph.phieu_id] = 1; refreshFromServer(ph); }
 }
 Object.assign(DP, { exOpen: new Set(), loaded: {}, seq: 0, saving: null, drag: false });
 
@@ -152,6 +166,7 @@ function defaultPhase(lock) {
 function bannersHtml(ph, lock) {
   const date = ph.asg.shift_date;
   let h = '';
+  if (ph.mau) return ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp thử lúc ${fmtTime(ph.submitted_at)}</b><span>Phiếu thật nộp xong cũng khóa như thế này. Phiếu mẫu không được gửi đi; bấm “Làm lại” để thử lại từ đầu.</span></div>` : '';
   if (ph.status === 'submitted') {
     h += `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'}${lock ? '' : ' Cần sửa: nhờ P1/P2 mở lại phiếu.'} Phần khắc phục của từng finding vẫn cập nhật được sau khi nộp.</span></div>`;
   } else if (lock) {
@@ -172,7 +187,7 @@ function drawTop() {
     return `<button class="ckx-ph ${on ? 'on' : ''} ${full ? 'full' : ''} ${st !== 'open' && !isRo() ? 'locked' : ''}" data-ph="${p.key}" role="tab" aria-selected="${on}" type="button"><b>${esc(p.name)}</b><span>${sub}</span></button>`;
   }).join('')}</div>
   <div class="ckx-prog"><div class="ckx-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${c.done}" aria-label="Tiến độ cả phiếu"><i class="g" style="${w(c.nil)}"></i><i class="f" style="${w(c.fin)}"></i></div>
-    <span><b>${c.done}/${c.total}</b> việc${c.fin ? ` · <b class="bad">${c.fin} không đạt</b>` : ''}</span></div>`;
+    ${DP.ph.mau ? '<span class="tpl-tag">BẢN MẪU</span>' : ''}<span><b>${c.done}/${c.total}</b> việc${c.fin ? ` · <b class="bad">${c.fin} không đạt</b>` : ''}</span></div>`;
 }
 function showPhase(key) {
   DP.tab = { pid: DP.ph.phieu_id, key };
@@ -381,7 +396,7 @@ function flingOut(row, l) {
 }
 /** Được chấm việc này lúc này không (đúng ngày, phần đã mở, phiếu chưa nộp) */
 function canEdit(l) {
-  if (DP.ph.status === 'submitted') { toast('Phiếu đã nộp – cần sửa thì nhờ P1/P2 mở lại', 'warn'); return false; }
+  if (DP.ph.status === 'submitted') { toast(DP.ph.mau ? 'Phiếu mẫu đã nộp thử – bấm “Làm lại” để chấm lại' : 'Phiếu đã nộp – cần sửa thì nhờ P1/P2 mở lại', 'warn'); return false; }
   const lock = DAY_LOCK();
   if (lock) { toast(lock === 'future' ? `Chưa đến ngày ${fmtDate(DP.ph.asg.shift_date)}` : 'Đã hết giờ điền phiếu này', 'warn'); return false; }
   const p = phaseOf(l);
@@ -416,7 +431,7 @@ async function writeRec(l, patch) {
     item_content: l.text, buoi: l.b, status: '', note: '', photos: [], created_at: now, local_by: S.user.vaeco_id };
   Object.assign(r, patch, { updated_at: now, sync: 'pending', error: '' });
   DP.recs[key] = r;
-  await DB.put('records', r);
+  await ckPut('records', r);
   await touchPhieu();
   return r;
 }
@@ -426,7 +441,7 @@ async function touchPhieu() {
   const first = !ph.started_at;
   if (first) ph.started_at = nowIso();
   ph.updated_at = nowIso(); ph.sync = 'pending'; ph.local_by = S.user.vaeco_id;
-  await DB.put('phieus', ph);
+  await ckPut('phieus', ph);
   if (first) DP.model = buildModel(ph, DP.items, DP.recs); // mã không có giờ ca: giờ mở giữa/cuối ca tính từ lúc này
   if (S.view === 'deploy' && $('#ckxTop')) {
     if (first) DP.sig = lockSig();
@@ -442,6 +457,7 @@ async function touchPhieu() {
     }
     const hint = $('.ckx-hint'); if (hint) hint.remove();
   }
+  if (ph.mau) return;
   refreshCounts();
   scheduleSync();
 }
@@ -608,7 +624,10 @@ function bindFixUI(root) {
     }));
     $$('[data-fxpdel]', box).forEach((b) => b.addEventListener('click', () => { (FIXPEND[fk] || []).splice(Number(b.dataset.fxpdel), 1); redrawFix(fk); }));
     $$('[data-fxpv]', box).forEach((img) => img.addEventListener('click', () => { const p = (FIXPEND[fk] || [])[Number(img.dataset.fxpv)]; if (p) openViewer(p); }));
-    $$('[data-fxview]', box).forEach((img) => img.addEventListener('click', () => openViewer({ file_id: img.dataset.fxview })));
+    $$('[data-fxview]', box).forEach((img) => img.addEventListener('click', () => {
+      const [itemId, b, n] = fk.split('|'), f = recFindings(DP.recs[itemId + '_' + b]).find((x) => x.n === Number(n));
+      openViewer((f && f.fix_photos.find((p) => p.file_id === img.dataset.fxview && p.data)) || { file_id: img.dataset.fxview });
+    }));
     $$('[data-fxdel]', box).forEach((b) => b.addEventListener('click', async () => {
       if (!(await confirmBox('Xóa ảnh khắc phục này?', 'Xóa ảnh', true))) return;
       const ni = box.querySelector('.fx-note');
@@ -623,6 +642,7 @@ async function setFix(fixKey, status, note, btn, removeIds) {
   const key = itemId + '_' + b;
   let r = DP.recs[key];
   if (!r) return;
+  if (DP.ph.mau) { tplFix(r, fixKey, n, status, note, removeIds); return; }
   if (!navigator.onLine) { toast('Cần có mạng để cập nhật khắc phục', 'warn'); return; }
   if (btn) { btn.disabled = true; btn.classList.add('busy'); }
   const pend = status === 'CLOSED' ? (FIXPEND[fixKey] || []).slice() : [];
@@ -700,6 +720,7 @@ function zaloText() {
   const signer = ph.sign && ph.sign.name ? ph.sign.name : `${a.full_name} (${a.vaeco_id})`;
   const SEP = '--------------------------------';
   const L = [
+    ...(ph.mau ? ['🧪 BẢN MẪU – chấm thử, không phải báo cáo thật'] : []),
     `📋 BÁO CÁO CHECKLIST ${BR[a.branch]} HẰNG NGÀY – ${teamName(a.team).toUpperCase()}`,
     `📅 Ngày: ${fmtDate(a.shift_date)} (${DOW[isoDow(a.shift_date)]})`,
     a.branch === 'SAG' ? `🛡️ Vị trí SAG: ${viTriLabel(a) || 'Cả đội'}` : `🦺 Khu vực: ${teamName(a.team)}${viTriLabel(a) ? ' · ' + viTriLabel(a) : ''}`,
@@ -746,7 +767,7 @@ function openSignSheet(submit) {
         <input class="input" id="sgName" value="${esc(cur.name || `${S.user.full_name} - ${S.user.vaeco_id}`)}" autocomplete="off"></label>
       <div class="field"><span class="sg-row">Chữ ký tay <button class="link danger" id="sgClear" type="button">Xóa nét vẽ</button></span>
         <div class="sg-pad"><canvas id="sgCanvas"></canvas><div class="sg-hint" id="sgHint">Ký vào đây</div></div>
-        <small class="muted">${submit ? 'Sau khi nộp không sửa được, trừ khi P1/P2 mở lại. ' : ''}Chữ ký lưu trên máy này và hiện ở chân phiếu khi In / PDF.</small></div>`,
+        <small class="muted">${submit ? 'Sau khi nộp không sửa được, trừ khi P1/P2 mở lại. ' : ''}${ph.mau ? 'Bản mẫu: chữ ký không được lưu.' : 'Chữ ký lưu trên máy này và hiện ở chân phiếu khi In / PDF.'}</small></div>`,
     foot: `<button class="btn ghost" id="sgCancel" type="button">${submit ? 'Để sau' : 'Hủy'}</button><button class="btn ${submit ? 'ok-solid' : 'primary'}" id="sgSave" type="button">${submit ? 'Ký & nộp phiếu' : 'Áp dụng chữ ký'}</button>`,
   });
   $('#sgCancel').addEventListener('click', closeSheet, { once: true });
@@ -788,10 +809,10 @@ function openSignSheet(submit) {
       ph.status = 'submitted'; ph.submitted_at = nowIso(); ph.updated_at = nowIso(); ph.sync = 'pending'; ph.local_by = S.user.vaeco_id;
       ph.done = c.done; ph.total = c.total;
     }
-    await DB.put('phieus', ph);
+    await ckPut('phieus', ph);
     closeSheet();
-    toast(!submit ? 'Đã áp dụng chữ ký' : navigator.onLine ? 'Đã ký và nộp – đang gửi lên hệ thống' : 'Đã ký và nộp trên máy – sẽ tự gửi khi có mạng', 'ok');
-    if (submit) { await refreshCounts(); syncNow(false); }
+    toast(ph.mau ? (submit ? 'Đã ký và nộp thử – bản mẫu không lưu, không gửi' : 'Đã áp dụng chữ ký') : !submit ? 'Đã áp dụng chữ ký' : navigator.onLine ? 'Đã ký và nộp – đang gửi lên hệ thống' : 'Đã ký và nộp trên máy – sẽ tự gửi khi có mạng', 'ok');
+    if (submit && !ph.mau) { await refreshCounts(); syncNow(false); }
     RENDER.deploy();
     window.scrollTo({ top: 0 });
   });
@@ -818,31 +839,68 @@ async function copyZalo() {
   }
 }
 
-/* ================= v4.4.0 – CHECKLIST MẪU (nút "Checklist SAG & ATVSLĐ" trên thanh đầu) =================
- * Xem danh sách hạng mục SAG / ATVSLĐ đang dùng (tab HANG_MUC, đã tải trong master) – chỉ xem, không chấm. */
-const TPL = { branch: 'SAG', team: '' };
-function openChecklistTemplate() {
-  if (!S.user || !S.master) return;
-  TPL.team = TPL.team || S.user.team;
+/* ================= CHECKLIST MẪU (nút "Checklist SAG & ATVSLĐ" trên thanh đầu) =================
+ * v4.17.8: dùng đúng màn chấm thật (renderChecklist) với phiếu giả ph.mau = true: chạm, vuốt, finding, ảnh, khắc phục, ký, nộp đều như thật.
+ * Kết quả chỉ nằm trong TPL (bộ nhớ của trang), KHÔNG ghi IndexedDB, KHÔNG gửi máy chủ; thoát ra là mất. Mọi phần mở sẵn, không khóa theo giờ ca.
+ * Thêm chỗ ghi dữ liệu mới trong màn chấm thì đi qua ckPut, hoặc tự kiểm tra ph.mau. */
+/** Bắt đầu bản mẫu mới (gọi từ go) */
+function tplStart() {
+  if (TPL.on) return;
+  Object.assign(TPL, { on: true, branch: 'SAG', team: quickDefaultTeam(), fix: Object.assign({}, FIXPEND) });
+  Object.keys(FIXPEND).forEach((k) => delete FIXPEND[k]); // ảnh khắc phục đang chờ của phiếu thật: cất đi, thoát ra thì trả lại
+  tplReset();
+}
+function tplStop() {
+  if (!TPL.on) return;
+  tplReset();
+  Object.assign(FIXPEND, TPL.fix);
+  Object.assign(TPL, { on: false, phs: [], recs: {}, fix: {} });
+  $('#view-deploy').innerHTML = '';
+}
+/** Xóa hết kết quả thử, tạo phiếu mẫu trống cho đội đang chọn */
+function tplReset() {
+  TPL.n++;
+  TPL.recs = {};
+  Object.keys(FIXPEND).forEach((k) => delete FIXPEND[k]);
+  Object.keys(FDRAFT).forEach((k) => { if (k.startsWith('MAU_')) delete FDRAFT[k]; });
+  const u = S.user;
+  TPL.phs = ['SAG', 'ATVSLD'].filter((b) => itemsOf(b, TPL.team).some((i) => i.phase !== 'P')).map((b) => ({ phieu_id: `MAU_${b}_${TPL.n}`, mau: true, status: 'draft', sync: 'synced',
+    asg: { mau: true, branch: b, team: TPL.team, to: TPL.team === u.team ? u.to : '', shift_date: ymd(), work_code: '', vaeco_id: u.vaeco_id, full_name: u.full_name } }));
+}
+const tplPhieus = () => TPL.phs;
+/** Khung báo đang ở bản mẫu; P1 đổi được đội để xem hạng mục riêng của đội đó */
+function tplBarHtml() {
   const teams = (S.master.teams || []).filter((t) => t.sag || t.atvsld);
-  const sec = (items, k) => {
-    const l = items.filter((i) => i.phase === k), title = k === 'P' ? 'Phát sinh / định kỳ' : PHASES[k];
-    if (!l.length) return '';
-    return `<h3>${title}</h3><div class="tbl-wrap"><table class="tbl tpl-tbl"><thead><tr><th>#</th><th>Hạng mục</th><th>Việc kiểm tra</th></tr></thead>
-      <tbody>${l.map((i, n) => `<tr><td>${i.stt || n + 1}</td><td><b>${esc(i.group || '')}</b>${i.method ? `<div class="muted small">${esc(plain(i.method))}</div>` : ''}</td><td><ul class="tpl-ls">${i.lines.map((x) => { const t = splitLabel(plain(x.text)); return `<li>${t.label ? `<b>${esc(t.label)}:</b> ` : ''}${esc(t.text)}</li>`; }).join('')}</ul></td></tr>`).join('')}</tbody></table></div>`;
-  };
-  const draw = () => {
-    const items = itemsOf(TPL.branch, TPL.team);
-    $('#sheetTitle').textContent = `Checklist mẫu ${BR[TPL.branch]}`;
-    $('#sheetMeta').textContent = teamName(TPL.team);
-    $('#sheetBody').innerHTML = `<div class="tpl-bar"><div class="seg">${['SAG', 'ATVSLD'].map((b) => `<button class="seg-b ${TPL.branch === b ? 'on' : ''}" data-tb="${b}" type="button">${BR[b]}</button>`).join('')}</div>
-      ${isP1() ? `<select class="input tpl-team" id="tplTeam">${teams.map((t) => `<option value="${esc(t.code)}" ${t.code === TPL.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}</div>
-      ${items.length ? PHASE_KEYS.concat('P').map((k) => sec(items, k)).join('') : '<p class="muted">Chưa có hạng mục cho đội này.</p>'}`;
-    $$('#sheetBody [data-tb]').forEach((b) => b.addEventListener('click', () => { TPL.branch = b.dataset.tb; draw(); }));
-    const ts = $('#tplTeam');
-    if (ts) ts.addEventListener('change', () => { TPL.team = ts.value; draw(); });
-  };
-  openSheet({ title: 'Checklist mẫu', wide: true });
-  draw();
+  return `<div class="tpl-note no-print"><div class="tpl-nt"><b>Bản mẫu để thử</b><span>Thao tác như phiếu thật. Không lưu, không gửi.</span></div>
+    ${isP1() ? `<select class="input tpl-team" id="tplTeam" aria-label="Đội">${teams.map((t) => `<option value="${esc(t.code)}" ${t.code === TPL.team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}
+    <button class="btn white small" id="tplAgain" type="button">Làm lại</button></div>`;
+}
+function bindTplBar() {
+  const again = () => { tplReset(); RENDER.deploy(); window.scrollTo({ top: 0 }); };
+  $('#tplAgain').addEventListener('click', again);
+  const ts = $('#tplTeam');
+  if (ts) ts.addEventListener('change', () => {
+    const old = TPL.team;
+    TPL.team = ts.value; tplReset();
+    if (!TPL.phs.length) { toast('Đội này chưa có hạng mục', 'warn'); TPL.team = old; tplReset(); }
+    RENDER.deploy();
+  });
+}
+/** Khắc phục trong bản mẫu: chỉ đổi trong bộ nhớ */
+function tplFix(r, fk, n, status, note, removeIds) {
+  const list = recFindings(r), f = list.find((x) => x.n === Number(n));
+  if (!f) return;
+  const add = status === 'CLOSED' ? (FIXPEND[fk] || []).map((p) => Object.assign({ file_id: 'MAU_' + Math.random().toString(36).slice(2) }, p)) : [];
+  if (add.length) delete FIXPEND[fk];
+  Object.assign(f, { fix_status: status, fix_note: note !== undefined ? note : f.fix_note, closed_at: status === 'CLOSED' ? nowIso() : '',
+    fix_photos: f.fix_photos.filter((p) => !(removeIds || []).includes(p.file_id)).concat(add) });
+  r.findings = findingsPatch(list).findings;
+  redrawFix(fk);
+  toast(removeIds ? 'Đã xóa ảnh khắc phục' : status === 'CLOSED' ? 'Đã ghi nhận khắc phục (bản mẫu)' : 'Đã mở lại finding', 'ok');
+}
+function openChecklistTemplate() {
+  if (!S.user || !S.master || TPL.on) return;
+  if (!['SAG', 'ATVSLD'].some((b) => itemsOf(b, quickDefaultTeam()).some((i) => i.phase !== 'P'))) { toast('Chưa có hạng mục cho đội này', 'warn'); return; }
+  go('deploy', { mau: true });
 }
 (function bindTpl() { const b = $('#tplBtn'); if (b) b.addEventListener('click', openChecklistTemplate); })();

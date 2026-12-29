@@ -224,7 +224,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Logo nhỏ thanh trạng thái: icons/badge-96.png (trắng + nền trong suốt; Android chỉ dùng độ trong suốt).
 - Nhãn vị trí: zone 128/34/567/AVI luôn là "Zone …" (toLabel_ máy chủ, viTriLabel máy); chỉ số tổ 1–7 mới là "Tổ …".
 - Thông tin chung: mỗi người/ngày/đội một thẻ (personTiles/dayPeople/openPersonDay trong js/views/info.js, hình thức mới ở 4.16.0); kéo lịch bằng chuột (dragPan).
-- Nút "Checklist SAG & ATVSLĐ" trên thanh đầu: xem hạng mục mẫu (openChecklistTemplate, cuối checklist.js).
+- Nút "Checklist SAG & ATVSLĐ" trên thanh đầu: mở checklist mẫu (openChecklistTemplate, cuối checklist.js; từ 4.17.8 là màn chấm thật, không lưu).
 - Việc sau: ô "vị trí kiểm tra" riêng trong Phân công (phân chéo tổ/đội) – chủ app chọn để bước sau.
 
 ## Ô trống "Chưa phân" / "Không áp dụng" (web 4.5.0 / máy chủ 4.4.0, 12/2026 – ý anh Sơn)
@@ -384,3 +384,9 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - 4.17.5 (chủ app): SAG đổi từ xanh lá sang xanh dương `#2E3191` (mã màu lấy trong ảnh chủ app gửi) ở mọi màn: lịch, nhãn, nút và ô SAG ở Phân công; đổi một chỗ là `--sag` / `--sag-bg` trong styles.css. Xanh lá nay chỉ còn nghĩa "xong / đã khắc phục". Bỏ mục "Không áp dụng" khỏi hàng chú thích; ô "Không áp dụng" trên lịch vẫn như cũ. Giữa hai nhánh có đường mảnh; "n vấn đề", "n báo nhanh" luôn nằm bên phải, mỗi màu một dòng, đỏ trước xanh sau (trước đó căn trái).
 - 4.17.4, 4.17.5 phát hành lên Netlify cùng một lần ngày 30/12/2026, máy chủ giữ 4.15.2. Vòng tròn cạnh tên vẫn là một vòng chung cho cả thẻ (chủ app hỏi tách hai vòng rồi bỏ).
 - 4.17.6 (chủ app): màn đăng nhập không còn điền sẵn mã nhân viên của lần đăng nhập trước (`showLogin`), ô mã luôn trống. Mã do trình duyệt lưu cùng mật khẩu thì vẫn do trình duyệt tự điền.
+
+## Checklist mẫu giống checklist thật (web 4.17.8, 12/2026)
+- Chủ app yêu cầu: bản mẫu có cấu trúc và thao tác y như checklist thật, chỉ không lưu. Bản mẫu dùng thẳng `renderChecklist` với phiếu giả `ph.mau = true` (mã `MAU_…`), nên sửa màn chấm thật là bản mẫu đổi theo.
+- Kết quả nằm trong `TPL` (bộ nhớ trang): không ghi IndexedDB, không gửi máy chủ, thoát là mất. Ghi dữ liệu trong màn chấm phải qua `ckPut`; chỗ nào gọi máy chủ thì kiểm tra `ph.mau`.
+- Khác phiếu thật: mở sẵn cả ba phần, không khóa theo giờ ca (`phaseWindow`); có khung báo, nhãn "BẢN MẪU" (cả khi in, cả trong báo cáo Zalo), nút "Làm lại"; P1 đổi được đội. Nút chụp ảnh ở thanh điều hướng bị chặn khi đang ở bản mẫu vì nó báo finding thật.
+- Vào / thoát chỉ qua `go('deploy', { mau: true })` và `go(màn khác)`: `tplStart` / `tplStop`. Bản mẫu là một bước riêng trong lịch sử (`history.state.mau`) nên nút Quay lại của máy thoát đúng về màn trước.

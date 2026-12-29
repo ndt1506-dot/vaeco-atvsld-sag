@@ -1202,12 +1202,15 @@ textarea, select, input { font-family: inherit; }
   border-radius: 9px; background: #111; color: #fff; font-size: 11px; font-weight: 700; }
 .tpl-btn:hover { background: #2A2A2A; }
 @media (max-width: 560px) { .tpl-btn { padding: 4px 8px; font-size: 9.5px; } }
-.tpl-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.tpl-bar .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.tpl-bar .seg-b { flex: none; padding: 7px 16px; font-weight: 800; color: var(--ink-2); background: #fff; }
-.tpl-bar .seg-b.on { background: var(--brand); color: #fff; }
-.tpl-team { max-width: 220px; min-height: 36px; }
-.tpl-tbl td { vertical-align: top; }
+/* v4.17.8: bản mẫu là màn chấm thật, thêm khung báo và nhãn BẢN MẪU */
+.tpl-note { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: var(--gold-soft); border: 1.5px solid var(--gold); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 10px; }
+.tpl-nt { flex: 1 1 200px; }
+.tpl-nt b, .tpl-nt span { display: block; }
+.tpl-nt b { color: var(--brand-3); }
+.tpl-nt span { font-size: 13px; color: var(--ink-2); }
+.tpl-team { flex: 1 1 130px; max-width: 220px; min-height: 40px; }
+@media (max-width: 560px) { .tpl-nt { flex-basis: 100%; } .tpl-team { max-width: none; } }
+.tpl-tag { display: inline-block; vertical-align: middle; padding: 2px 8px; border-radius: 6px; background: var(--gold); color: var(--brand-3); font-size: 11px; font-weight: 700; white-space: nowrap; }
 
 /* ================= v4.4.0 – thanh dưới điện thoại: nút chụp ảnh tròn lớn nhô lên giữa (mẫu chủ app) ================= */
 .tabbar.nav-deep { overflow: visible; }
@@ -1420,7 +1423,6 @@ textarea, select, input { font-family: inherit; }
 /* bảng kết quả khi quản lý xem phiếu, checklist mẫu */
 .res-tbl .res-ph th { background: var(--brand-soft); color: var(--brand-3); text-align: left; }
 .res-tbl .res-g td { font-weight: 700; color: var(--brand-3); padding-top: 12px; }
-.tpl-ls { margin: 0; padding-left: 16px; }
 
 .ck-print { display: none; }
 @media print {

@@ -33,6 +33,7 @@ function doPost(e) {
     const R = routes_()[a];
     if (!R) return json_({ ok: false, error: 'Lệnh không hỗ trợ: ' + a });
     if (R.roles && R.roles.indexOf(me.role) < 0) return json_({ ok: false, code: 'FORBIDDEN', error: 'Tài khoản ' + me.role + ' không có quyền thực hiện thao tác này' });
+    if (R.p0 && me.token_id !== P0_TOKEN) return json_({ ok: false, code: 'FORBIDDEN', error: 'Tài khoản này không có quyền thực hiện thao tác này' });
     return out(R.fn(body, me));
   } catch (err) {
     const msg = String(err && err.message || err);
@@ -74,6 +75,8 @@ function routes_() {
     resetPassword: { fn: resetPassword_, roles: ['P1', 'P2'] },
     unlockUser: { fn: unlockUser_, roles: ['P1', 'P2'] },
     saveItem: { fn: saveItem_, roles: ['P1', 'P2'] },
+    phanLich: { fn: (b, me) => phanLich_(b, me), roles: ['P1'], p0: true }, // p0: chỉ tài khoản P0, P1 cũng bị chặn (36_phan_lich.gs)
+    savePhanLich: { fn: (b, me) => savePhanLich_(b, me), roles: ['P1'], p0: true },
     pushKey: { fn: pushKey_ },
     pushSubscribe: { fn: pushSubscribe_ },
     pushUnsubscribe: { fn: pushUnsubscribe_ },
@@ -100,6 +103,7 @@ function filesInfo_() {
   chk('33_phat_hien', () => ver_33_phat_hien_());
   chk('34_anh', () => ver_34_anh_());
   chk('35_giong_noi', () => ver_35_giong_noi_());
+  chk('36_phan_lich', () => ver_36_phan_lich_());
   chk('40_tra_cuu_bao_cao', () => ver_40_tra_cuu_bao_cao_());
   chk('50_tai_khoan', () => ver_50_tai_khoan_());
   chk('51_hang_muc', () => ver_51_hang_muc_());
@@ -111,4 +115,4 @@ function filesInfo_() {
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.8.0'; }
+function ver_01_http_() { return '4.13.0'; }

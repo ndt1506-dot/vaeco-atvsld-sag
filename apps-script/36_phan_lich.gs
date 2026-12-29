@@ -1,0 +1,60 @@
+/* 36_phan_lich.gs – Phân lịch đội hằng tháng (tàu / gói công việc của từng đội theo ngày). Chỉ P0 nạp và xem (v4.13).
+ * App đọc file Excel ngay trên máy rồi gửi các dòng lên; ở đây kiểm tra lại và ghi vào sổ hệ thống:
+ *   PHAN_LICH      – mỗi dòng một gói công việc của một tháng. days = "01X 02X 10X*": ngày + ký hiệu ghi trong file.
+ *   PHAN_LICH_NAP  – mỗi tháng một dòng: nạp file nào, lúc nào.
+ * Nạp lại một tháng = thay toàn bộ dòng của tháng đó, tháng khác giữ nguyên. Không đụng lịch đi làm (vẫn lấy ở bảng chấm công). */
+
+function phanLichOut_(r) {
+  return { reg: r.reg, wp: r.wp, desc: r.wp_desc, start: r.start_date, end: r.end_date, ca: r.ca, opr: r.opr, squad: r.squad,
+    points: r.points === '' ? '' : Number(r.points), days: String(r.days || '').split(' ').filter(String).map((x) => [x.slice(0, 2), x.slice(2)]) };
+}
+/** {month} → danh sách tháng đã nạp + các dòng của một tháng (mặc định: tháng này, chưa có thì tháng mới nhất). */
+function phanLich_(b, me) {
+  const naps = cfg_('PHAN_LICH_NAP').rows.map((r) => ({ month: r.month, file_name: r.file_name, title: r.title, note: r.note, count: Number(r.count) || 0, at: r.at }))
+    .sort((x, y) => (x.month < y.month ? 1 : -1));
+  const has = (m) => naps.some((n) => n.month === m);
+  const month = has(b.month) ? b.month : has(ymOf_()) ? ymOf_() : naps.length ? naps[0].month : '';
+  return { ok: true, month: month, months: naps, rows: month ? cfg_('PHAN_LICH').rows.filter((r) => r.month === month).map(phanLichOut_) : [] };
+}
+/** {month, file_name, title, note, rows:[{reg, wp, desc, start, end, ca, opr, squad, points, days:[[dd, ký hiệu]…]}…]} */
+function savePhanLich_(b, me) {
+  const month = String(b.month || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Tháng không hợp lệ');
+  const src = Array.isArray(b.rows) ? b.rows : [];
+  if (!src.length || src.length > 1000) throw new Error('File không có dòng nào hoặc quá 1000 dòng');
+  const str = (v, n) => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+  const nDays = daysIn_(month);
+  const fresh = src.map((r, i) => {
+    r = r || {};
+    const days = (Array.isArray(r.days) ? r.days : []).map((d) => {
+      const dd = String(d && d[0]), mark = str(d && d[1], 4).replace(/ /g, '');
+      if (!/^\d{2}$/.test(dd) || Number(dd) < 1 || Number(dd) > nDays || !mark) throw new Error('Dòng ' + (i + 1) + ': ngày không hợp lệ');
+      return dd + mark;
+    });
+    const o = { month: month, stt: i + 1, reg: str(r.reg, 40), wp: str(r.wp, 120), wp_desc: str(r.desc, 500), start_date: isYmd_(r.start) ? r.start : '', end_date: isYmd_(r.end) ? r.end : '',
+      ca: str(r.ca, 20), opr: str(r.opr, 40), squad: str(r.squad, 40), points: typeof r.points === 'number' && isFinite(r.points) ? r.points : '', days: days.join(' ') };
+    if (!o.reg && !o.wp) throw new Error('Dòng ' + (i + 1) + ': thiếu số tàu và số WP');
+    return o;
+  });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const t = cfg_('PHAN_LICH');
+    const old = t.rows.filter((r) => r.month === month).length;
+    const all = t.rows.filter((r) => r.month !== month).concat(fresh);
+    const last = t.sh.getLastRow();
+    // ghi một lần đè từ dòng 2 rồi mới xóa phần thừa ở cuối: lỗi giữa chừng không làm mất dữ liệu tháng khác
+    t.sh.getRange(2, 1, all.length, t.head.length).setValues(all.map((o) => t.head.map((h) => (h && o[h] !== undefined ? sanitize_(o[h]) : ''))));
+    if (last > all.length + 1) t.sh.getRange(all.length + 2, 1, last - all.length - 1, t.head.length).clearContent();
+    const n = cfg_('PHAN_LICH_NAP');
+    let r = n.rows.find((x) => x.month === month);
+    if (!r) { r = { month: month }; n.rows.push(r); }
+    Object.assign(r, { file_name: str(b.file_name, 200), title: str(b.title, 200), note: str(b.note, 500), count: fresh.length, by: me.vaeco_id, at: now_(), _dirty: true });
+    save_(n);
+    audit_(me, 'savePhanLich', month, { file: r.file_name, rows: fresh.length, replaced: old });
+  } finally { lock.releaseLock(); }
+  return phanLich_({ month: month }, me);
+}
+
+/** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
+function ver_36_phan_lich_() { return '4.13.0'; }

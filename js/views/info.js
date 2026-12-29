@@ -87,7 +87,7 @@ function drawBoard(j) {
   if (rng) rng.textContent = j.days.length > 7 ? `Tháng ${j.monday.slice(5, 7)}/${j.monday.slice(0, 4)}` : `${fmtDate(j.monday)} – ${fmtDate(last)}`;
   const cls = (d) => `${d.date === today ? 'today' : ''} ${d.date === yday ? 'yday' : ''} ${d.dow >= 6 ? 'wkend' : ''}`;
   const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span>${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}</th>`).join('');
-  const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row"><i class="tm-bg" aria-hidden="true">${svgIc('bay')}</i><span class="tm">${svgIc('nhom')}<b>${esc(t.name)}</b></span></th>${teamDays(j, t, cls)}</tr>`).join('');
+  const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row"><i class="tm-bg" aria-hidden="true"></i><span class="tm">${svgIc('nhom')}<b>${esc(t.name)}</b></span></th>${teamDays(j, t, cls)}</tr>`).join('');
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
   const w = $('.mx-wrap', box);
@@ -98,6 +98,7 @@ function drawBoard(j) {
   $$('[data-pd]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openPersonDay(INFO.tiles[b.dataset.pd]); }));
   $$('[data-na]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openNA(b.dataset.na); }));
   dragPan(w);
+  $$('.tm-bg', box).forEach((x) => fireflies(x, 5, true)); // 5 đốm sáng bay trong ô tên đội
 }
 
 /* ================= v4.16.0 – LỊCH THEO MẪU CHỦ APP (29/12/2026) =================
@@ -152,6 +153,8 @@ function branchSum(p, b) {
   const st = !a ? 'Không phân công – chỉ báo nhanh' : a.state === 'good' ? 'All good' : a.status === 'submitted' ? 'Đã nộp' : a.done > 0 ? `Đang làm ${a.done}/${a.total || '?'}` : 'Chưa làm';
   return { a, q, fin, finFix, qn: q.length, qFix, st, open: (fin - finFix) + (q.length - qFix) };
 }
+/** Finding đang mở đến từ đâu: trong phiếu → "2 vấn đề", ngoài phiếu → "1 báo nhanh" (chữ do chủ app chọn) */
+const openSrc = (x) => [x.fin - x.finFix ? `${x.fin - x.finFix} vấn đề` : '', x.qn - x.qFix ? `${x.qn - x.qFix} báo nhanh` : ''].filter(Boolean);
 /** Dấu trạng thái (v): tích trên nền xanh = xong · vòng tròn đầy dần theo % đã chấm (v) = đang làm · vòng rỗng = chưa làm · vòng đỏ có số (v) = finding đang mở */
 const stIcon = (st, v) => `<i class="st-ic ${st}"${st === 'st-doing' ? ` style="--p:${v}%"` : ''} aria-hidden="true">${st === 'st-good' ? svgIc('tich') : st === 'st-finding' ? v : ''}</i>`;
 /** % đã chấm: một phiếu; nhiều phiếu thì lấy trung bình. Chưa nộp thì cao nhất là 99 (đủ việc mà chưa ký nộp vẫn là đang làm) */
@@ -194,12 +197,13 @@ function dayPeople(ps) {
     const st = tileState(p), nm = bareName(p.name);
     const say = [];
     const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
-    const mixed = new Set(brs.filter((o) => o.x.a).map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh
+    const mixed = new Set(brs.map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
-      say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? `${x.open} finding đang mở` : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : x.open ? '' : 'đã khắc phục'].filter(Boolean).join(', '));
-      const right = !x.a ? 'Báo nhanh' : pct || (!mixed ? '' : s === 'st-finding' ? x.open + ' finding' : s === 'st-good' ? 'Xong' : 'Chưa làm');
-      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${esc(right)}</em></span>`;
+      say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : x.open ? '' : 'đã khắc phục'].filter(Boolean).join(', '));
+      const src = openSrc(x), duoi = (!!x.a && (x.a.status !== 'submitted' || src.length > 1)) || src.join('').length > 11; // dài, hoặc phải ghi cả %: nguồn finding xuống dòng riêng, căn trái
+      const right = pct || (src.length ? (x.a && duoi ? pctOf(x.a) + '%' : '') : !x.a ? 'Báo nhanh' : !mixed ? '' : s === 'st-good' ? 'Xong' : 'Chưa làm');
+      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${src.length ? `<em class="src${duoi ? ' duoi' : ''}">${src.map((t) => `<span>${t}</span>`).join(' + ')}</em>` : ''}</span>`;
     }).join('');
     const tip = [p.name, p.vt, p.code ? 'ca ' + p.code : ''].concat(say).filter(Boolean).join(' · ');
     return `<button class="psn ${st}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">

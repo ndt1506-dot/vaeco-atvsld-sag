@@ -63,13 +63,25 @@ function renderNav() {
 }
 
 /* ---------- đom đóm trên thanh điều hướng: đốm sáng lượn chậm, chớp sáng rồi tắt, có vệt đuôi mờ ---------- */
-const FF = { layers: [], raf: 0, last: 0 };
-function fireflies(host, count) {
+const FF = { layers: [], raf: 0, last: 0, io: null };
+/** bay = true (ô tên đội ở lịch, v4.16.2): đốm bay nhanh hơn, lượn ngẫu nhiên trong khối, kéo vệt dài thấy rõ */
+function fireflies(host, count, bay) {
   if (!host) return;
+  FF.layers = FF.layers.filter((x) => x.host.isConnected); // lịch vẽ lại thì bỏ các ô cũ
   let L = FF.layers.find((x) => x.host === host);
   if (!L) { L = { host, cv: document.createElement('canvas'), bugs: [] }; L.cv.className = 'ff'; L.cv.setAttribute('aria-hidden', 'true'); FF.layers.push(L); }
   if (L.cv.parentNode !== host) host.prepend(L.cv); // renderNav viết lại nội dung → gắn lại canvas
-  if (L.bugs.length !== count) {
+  if (bay && !L.bay) {
+    L.bay = true;
+    L.bugs = Array.from({ length: count }, () => ({
+      x: 0.12 + Math.random() * 0.76, y: 0.12 + Math.random() * 0.76, a: Math.random() * 6.28, sp: 13 + Math.random() * 13, turn: 0,
+      ph: Math.random() * 6.28, rate: 0.9 + Math.random() * 1.1, r: 0.9 + Math.random() * 0.6, warm: Math.random() < 0.35, tail: [], len: 18 + Math.round(Math.random() * 14),
+    }));
+    if (window.IntersectionObserver) { // ô nằm ngoài màn hình thì không vẽ, đỡ tốn pin
+      FF.io = FF.io || new IntersectionObserver((es) => es.forEach((e) => { const x = FF.layers.find((l) => l.host === e.target); if (x) x.off = !e.isIntersecting; else FF.io.unobserve(e.target); }));
+      FF.io.observe(host);
+    }
+  } else if (L.bugs.length !== count) {
     L.bugs = Array.from({ length: count }, () => ({
       x: Math.random(), y: Math.random(), a: Math.random() * 6.28, sp: 2.5 + Math.random() * 4,
       turn: (Math.random() - 0.5) * 1.1, ph: Math.random() * 6.28, rate: 0.22 + Math.random() * 0.3,
@@ -89,12 +101,20 @@ function ffTick(t) {
     const w = L.host.clientWidth, h = L.host.clientHeight;
     if (!w || !h || !L.cv.isConnected) continue;
     any = true;
+    if (L.off && !still) continue;
     const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
     if (L.cv.width !== cw || L.cv.height !== ch) { L.cv.width = cw; L.cv.height = ch; }
     const g = L.cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     g.globalCompositeOperation = 'lighter';
+    if (L.bay) { // bo góc ngay trong canvas: bo bằng CSS (overflow + border-radius) thì Chrome điện thoại vẽ đen góc bảng
+      g.save(); g.beginPath();
+      if (g.roundRect) g.roundRect(0, 0, w, h, 10); else g.rect(0, 0, w, h);
+      g.clip();
+      L.bugs.forEach((b) => ffBay(g, b, w, h, t, dt, still));
+      g.restore(); continue;
+    }
     for (const b of L.bugs) {
       let x = b.x * w, y = b.y * h;
       if (!still) {
@@ -130,6 +150,41 @@ function ffTick(t) {
     }
   }
   if (any && !still) FF.raf = requestAnimationFrame(ffTick);
+}
+/** Một đốm bay ngẫu nhiên: đổi hướng dần dần, gần mép thì quay vào, vệt sau đuôi mờ dần */
+function ffBay(g, b, w, h, t, dt, still) {
+  let x = b.x * w, y = b.y * h;
+  if (!still) {
+    b.turn = Math.max(-1.7, Math.min(1.7, b.turn + (Math.random() - 0.5) * 14 * dt));
+    b.a += b.turn * dt;
+    const m = Math.min(14, w * 0.15, h * 0.2);
+    const vx = x < m ? 1 : x > w - m ? -1 : 0, vy = y < m ? 1 : y > h - m ? -1 : 0;
+    if (vx || vy) { const d = Math.atan2(vy, vx) - b.a; b.a += Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(d), Math.cos(d)))) * 2.6 * dt; }
+    x = Math.max(-4, Math.min(w + 4, x + Math.cos(b.a) * b.sp * dt));
+    y = Math.max(-4, Math.min(h + 4, y + Math.sin(b.a) * b.sp * dt));
+    b.x = x / w; b.y = y / h;
+    const l = b.tail[b.tail.length - 1];
+    if (!l || Math.hypot(x - l[0], y - l[1]) > 1.3) { b.tail.push([x, y]); if (b.tail.length > b.len) b.tail.shift(); }
+  }
+  const lum = still ? 0.7 : 0.72 + 0.28 * Math.sin(t / 1000 * b.rate + b.ph);
+  const col = b.warm ? '255, 222, 150' : '196, 236, 248';
+  if (b.tail.length > 1) {
+    const [x0, y0] = b.tail[0];
+    const v = g.createLinearGradient(x0, y0, x, y);
+    v.addColorStop(0, `rgba(${col}, 0)`);
+    v.addColorStop(1, `rgba(${col}, ${(0.75 * lum).toFixed(3)})`);
+    g.beginPath(); g.moveTo(x0, y0);
+    b.tail.forEach((p) => g.lineTo(p[0], p[1]));
+    g.lineTo(x, y);
+    g.strokeStyle = v; g.lineWidth = b.r * 1.3; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
+  }
+  const R = b.r * 6.5;
+  const q = g.createRadialGradient(x, y, 0, x, y, R);
+  q.addColorStop(0, `rgba(${col}, ${(0.95 * lum).toFixed(3)})`);
+  q.addColorStop(0.25, `rgba(${col}, ${(0.4 * lum).toFixed(3)})`);
+  q.addColorStop(1, `rgba(${col}, 0)`);
+  g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 6.2832); g.fill();
+  g.fillStyle = `rgba(255, 255, 255, ${lum.toFixed(3)})`; g.beginPath(); g.arc(x, y, b.r * 0.8, 0, 6.2832); g.fill();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && FF.layers.length && !FF.raf) FF.raf = requestAnimationFrame(ffTick); });
 

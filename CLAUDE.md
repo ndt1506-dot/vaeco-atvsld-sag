@@ -66,6 +66,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `views/assign.js` | **Phân công** – mục 6 |
 | `views/quick.js` | Báo nhanh (nút máy ảnh) |
 | `views/reports.js` | Tra cứu, Thống kê, CSV |
+| `lib/doc_xlsx.js`, `views/phan_lich.js` | Nạp phân lịch tháng, chỉ P0 (v4.15): đọc file .xlsx trên máy · màn kéo thả, xem trước, xem lại |
 | `views/admin.js` | Quản trị người dùng/quyền + hạng mục |
 | `main.js` | Khởi động, đăng ký service worker, tự nhận bản mới |
 | `sw.js` (gốc) | Service worker; **tăng `VERSION`** mỗi lần phát hành |
@@ -89,6 +90,7 @@ Apps Script cho một dự án có nhiều file `.gs`; mọi file dùng chung t�
 | `33_phat_hien.gs` | `saveQuick_` (báo nhanh), `updateFinding_` (khắc phục) |
 | `34_anh.gs` | `uploadPhoto_`, `getPhoto_` |
 | `35_giong_noi.gs` | Nút Nói nghe bằng AI của Google: `nghe_`, `thuNgheGoogle` (v4.8) |
+| `36_phan_lich.gs` | Phân lịch đội hằng tháng: `phanLich_`, `savePhanLich_` (chỉ P0, v4.13) |
 | `40_tra_cuu_bao_cao.gs` | `lookup_`, `stats_`, `exportData_`, `monthlyReport_` |
 | `50_tai_khoan.gs` | `listUsers_`, `saveUser_`, `setRoles_`, `addUsers_`, `resetPassword_`… |
 | `51_hang_muc.gs` | `saveItem_`, hạng mục mẫu |
@@ -328,3 +330,12 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Cài: dán `00`, `21`, `90` → triển khai → thêm SETTINGS `nhan_su_id` → chạy `datLichQuet()` → chạy `dailyRefresh()`.
 - Test: `node tests/phan_doi_theo_file.test.js`.
 - Máy chủ thật chạy 4.12.1 từ 29/12/2026 (phiên bản triển khai 32, cùng địa chỉ); `nhan_su_id` và lịch quét 0h đã đặt.
+
+## Nạp phân lịch tháng, chỉ P0 (web 4.15.0 / máy chủ 4.13.0, 12/2026)
+- Chủ app yêu cầu: một mục trên thanh điều hướng để hằng tháng kéo file Excel "Phân lịch đội" vào, chỉ P0 thấy và thao tác. File này là lịch **tàu / gói công việc của từng đội**, không có tên người; lịch đi làm vẫn lấy ở bảng chấm công. Hiện chỉ lưu và xem trong mục này, chưa nối sang màn khác.
+- Đọc file ngay trên trình duyệt (`readXlsx`, không dùng thư viện), tìm cột theo tên ("AC Reg.", "WP No.", "Squad", cột ngày "dd/mm", cột điểm từng đội), tháng lấy ở tiêu đề. Báo khi: file ghi "Bản nháp", tổng điểm lệch dòng tổng, thiếu cột ngày, đội lạ.
+- Lưu ở sổ hệ thống: tab `PHAN_LICH` (mỗi gói công việc một dòng, `days` = "01X 02X 10X*") và `PHAN_LICH_NAP` (mỗi tháng một dòng), tự tạo khi dùng lần đầu. Nạp lại một tháng thì thay toàn bộ dòng của tháng đó.
+- Chặn quyền: route có `p0: true` thì `doPost` chỉ cho token P0 (P1 cũng bị chặn); `publicUser_` chỉ trả `p0` cho P0; `NAV` có `p0: true` thì chỉ P0 thấy.
+- Cài: dán `00`, `01`, `10`, `36` (file mới) → triển khai phiên bản mới → gộp web. Web cũ chạy bình thường với máy chủ mới.
+- Test: `node tests/phan_lich.test.js`. Không đưa file phân lịch thật vào repo.
+- Đã gộp vào `main` ngày 29/12/2026 với `[skip netlify]`: Netlify vẫn 4.14.2, máy chủ thật vẫn 4.12.1. Mục chỉ hiện khi máy chủ thật lên 4.13.0. Lần gộp sau không ghi `[skip netlify]` thì Netlify phát hành luôn phần này.

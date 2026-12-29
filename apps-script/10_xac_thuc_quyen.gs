@@ -50,8 +50,9 @@ function canTake_(role, br, atv) {
   return false;
 }
 function publicUser_(u) {
-  return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: false, // v4.5: không bắt đổi mật khẩu; giữ trường này cho app cũ
-    line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' };
+  return Object.assign(u.token_id === P0_TOKEN ? { p0: true } : {}, { // p0 (v4.13): app hiện mục riêng của P0; người khác không có trường này
+    vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '', role: roleOf_(u.role), must_change: false, // v4.5: không bắt đổi mật khẩu; giữ trường này cho app cũ
+    line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '' });
 }
 function userLite_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', phone: u.phone || '',
@@ -202,4 +203,4 @@ function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
 function assertTeam_(me, team) { if (me.role !== 'P1' && myTeams_(me).indexOf(team) < 0) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình')); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_10_xac_thuc_quyen_() { return '4.10.2'; }
+function ver_10_xac_thuc_quyen_() { return '4.13.0'; }

@@ -9,6 +9,7 @@ const NAV = [
   { v: 'lookup', label: 'Tra cứu', short: 'Tra cứu', icon: 'search', roles: ROLES },
   { v: 'stats', label: 'Thống kê', short: 'Thống kê', icon: 'chart', roles: ROLES },
   { v: 'admin', label: 'Quản trị', short: 'Quản trị', icon: 'gear', roles: ['P1', 'P2'] },
+  { v: 'lich', label: 'Nạp phân lịch', short: 'Phân lịch', icon: 'upload', roles: ['P1'], p0: true }, // chỉ P0; máy chủ cũng chặn (01_http.gs)
   { v: 'account', label: 'Tài khoản', short: 'Tài khoản', icon: 'user', roles: ROLES },
 ];
 const ICONS = {
@@ -19,6 +20,7 @@ const ICONS = {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/>',
+  upload: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   sync: '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/>',
   out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
@@ -26,12 +28,12 @@ const ICONS = {
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
 
-function navItems() { return S.user ? NAV.filter((n) => n.roles.includes(S.user.role)) : []; }
+function navItems() { return S.user ? NAV.filter((n) => n.roles.includes(S.user.role) && (!n.p0 || S.user.p0 === true)) : []; }
 const defaultView = () => (isP4() ? 'deploy' : 'info');
 /** v4.1 – thanh dưới (điện thoại): 2 mục · CHỤP ẢNH ở chính giữa · 2 mục (mục cuối là "Thêm" nếu còn mục khác) */
 function navSplit() {
   const items = navItems();
-  const pref = ['info', 'assign', 'deploy', 'lookup', 'stats', 'admin', 'account'];
+  const pref = ['info', 'assign', 'deploy', 'lookup', 'stats', 'admin', 'lich', 'account'];
   const ord = items.slice().sort((a, b) => pref.indexOf(a.v) - pref.indexOf(b.v));
   const main = ord.length <= 4 ? ord : ord.slice(0, 3);
   return { main, rest: ord.filter((n) => !main.includes(n)) };

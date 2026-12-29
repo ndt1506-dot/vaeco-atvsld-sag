@@ -1120,10 +1120,14 @@ textarea, select, input { font-family: inherit; }
 .psn-b .sag { color: #1E7A2C; font-weight: 700; }
 .psn-b .atv { color: #66717A; font-weight: 700; }
 .psn-b em { margin-left: auto; font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.psn-b em.src { color: #A3201B; font-weight: 600; } /* v4.16.2: finding đang mở từ phiếu (vấn đề) hay báo nhanh */
-.psn-b em.src.duoi { flex: 0 0 100%; margin-left: 0; white-space: normal; } /* xuống dòng riêng thì căn trái, thẳng cột với tên nhánh (ý chủ app) */
-.psn-b em.src span { white-space: nowrap; }
+.psn-b em.src { font-weight: 600; } /* v4.16.2: finding từ phiếu (vấn đề) hay báo nhanh; v4.17.3: đang mở chữ đỏ, đã khắc phục chữ xanh */
+.psn-b em.src .mo { color: #A3201B; }
+.psn-b em.src .xong { color: #176A26; }
+.psn-b em.src.duoi { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 0 5px; margin-left: 0; white-space: normal; } /* xuống dòng riêng thì căn trái, thẳng cột với tên nhánh (ý chủ app) */
+.psn-b em.src span span { white-space: nowrap; }
 .psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }
+.psn.tre, .psn.tre:hover { border-color: #DC1F1F; box-shadow: 0 0 0 1px #DC1F1F; } /* v4.17.3: quá ngày mà phiếu chưa nộp */
+.lg-tre { box-sizing: border-box; width: 18px; height: 14px; border: 2px solid #DC1F1F; border-radius: 4px; background: #fff; }
 /* cột đội (v4.16.2, ý chủ app): xanh của theme, tên giữa ô */
 .tm-bg { position: absolute; inset: 4px 5px 4px 4px; z-index: -1; border-radius: 10px;
   background: linear-gradient(160deg, var(--brand-2), var(--brand) 45%, var(--brand-3)); box-shadow: 0 1px 3px rgba(12, 58, 76, .35); }

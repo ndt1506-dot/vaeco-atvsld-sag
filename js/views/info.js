@@ -23,7 +23,7 @@ RENDER.info = async function () {
       </div>
     </div>
     <div class="mx-legend">${LICH_SVG}
-      <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span>
+      <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span><span><i class="lg-tre"></i>Quá ngày chưa nộp</span>
       <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span><span><i class="st-ic lg-na">${svgIc('cheo')}</i>Không áp dụng</span>
       <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
@@ -256,15 +256,19 @@ function personTiles(cards) {
 function branchSum(p, b) {
   const a = p.asg.find((x) => x.branch === b) || null;
   const q = p.quick.filter((x) => x.branch === b);
-  // máy chủ đếm finding theo số mục không đạt, open_findings theo từng finding → một mục nhiều finding thì open_findings lớn hơn
+  // open_findings, fixed_findings đếm từng finding; máy chủ dưới 4.15.2 không có fixed_findings thì suy từ số mục không đạt (một mục nhiều finding thì thiếu)
   const op = a ? a.open_findings || 0 : 0;
-  const fin = a ? Math.max(a.finding || 0, op) : 0, finFix = fin - op;
+  const finFix = !a ? 0 : a.fixed_findings != null ? a.fixed_findings : Math.max((a.finding || 0) - op, 0), fin = op + finFix;
   const qFix = q.filter((x) => x.fix_status === 'CLOSED').length;
   const st = !a ? 'Không phân công – chỉ báo nhanh' : a.state === 'good' ? 'All good' : a.status === 'submitted' ? 'Đã nộp' : a.done > 0 ? `Đang làm ${a.done}/${a.total || '?'}` : 'Chưa làm';
   return { a, q, fin, finFix, qn: q.length, qFix, st, open: (fin - finFix) + (q.length - qFix) };
 }
-/** Finding đang mở đến từ đâu: trong phiếu → "2 vấn đề", ngoài phiếu → "1 báo nhanh" (chữ do chủ app chọn) */
-const openSrc = (x) => [x.fin - x.finFix ? `${x.fin - x.finFix} vấn đề` : '', x.qn - x.qFix ? `${x.qn - x.qFix} báo nhanh` : ''].filter(Boolean);
+/** Finding đến từ đâu: trong phiếu → "2 vấn đề", ngoài phiếu → "1 báo nhanh" (chữ do chủ app chọn) */
+const srcOf = (v, q) => [v ? `${v} vấn đề` : '', q ? `${q} báo nhanh` : ''].filter(Boolean);
+const openSrc = (x) => srcOf(x.fin - x.finFix, x.qn - x.qFix); // đang mở: chữ đỏ
+const fixSrc = (x) => srcOf(x.finFix, x.qFix); // đã khắc phục: chữ xanh (v4.17.3, ý chủ app)
+/** Đã qua hạn điền mà phiếu chưa nộp (chưa làm, làm dở, làm xong chưa ký nộp) → thẻ viền đỏ. Ca đêm tính theo giờ khóa phiếu, không phải 0 giờ. */
+const isLate = (p) => p.asg.some((a) => a.status !== 'submitted' && dayState(a) === 'past');
 /** Dấu trạng thái (v): tích trên nền xanh = xong · vòng tròn đầy dần theo % đã chấm (v) = đang làm · vòng rỗng = chưa làm · vòng đỏ có số (v) = finding đang mở */
 const stIcon = (st, v) => `<i class="st-ic ${st}"${st === 'st-doing' ? ` style="--p:${v}%"` : ''} aria-hidden="true">${st === 'st-good' ? svgIc('tich') : st === 'st-finding' ? v : ''}</i>`;
 /** % đã chấm: một phiếu; nhiều phiếu thì lấy trung bình. Chưa nộp thì cao nhất là 99 (đủ việc mà chưa ký nộp vẫn là đang làm) */
@@ -312,14 +316,15 @@ function dayPeople(ps) {
     const mixed = new Set(brs.map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
-      say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : x.open ? '' : 'đã khắc phục'].filter(Boolean).join(', '));
-      const src = openSrc(x), duoi = (!!x.a && (x.a.status !== 'submitted' || src.length > 1)) || src.join('').length > 11; // dài, hoặc phải ghi cả %: nguồn finding xuống dòng riêng, căn trái
-      const right = pct || (src.length ? (x.a && duoi ? pctOf(x.a) + '%' : '') : !x.a ? `<b>${x.qn} báo nhanh</b>` : !mixed ? '' : s === 'st-good' ? 'Xong' : 'Chưa làm');
-      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${src.length ? `<em class="src${duoi ? ' duoi' : ''}">${src.map((t) => `<span>${t}</span>`).join(' + ')}</em>` : ''}</span>`;
+      say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : ''].filter(Boolean).join(', '));
+      const mo = openSrc(x), xong = fixSrc(x), src = mo.concat(xong), nhom = (c, l) => (l.length ? `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>` : '');
+      const duoi = src.length > 1 || (!!x.a && x.a.status !== 'submitted'); // có hai nguồn, hoặc phải ghi cả %: xuống dòng riêng, căn trái
+      const right = pct || (src.length ? (x.a && duoi ? pctOf(x.a) + '%' : '') : !mixed ? '' : s === 'st-good' ? 'Xong' : 'Chưa làm');
+      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${src.length ? `<em class="src${duoi ? ' duoi' : ''}">${nhom('mo', mo)}${nhom('xong', xong)}</em>` : ''}</span>`;
     }).join('');
-    const line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
-    const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : ''].concat(say).filter(Boolean).join(' · ');
-    return `<button class="psn ${st}${line ? ' goc-' + line.toLowerCase() : ''}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
+    const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
+    const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
+    return `<button class="psn ${st}${late ? ' tre' : ''}${line ? ' goc-' + line.toLowerCase() : ''}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
       <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${rows}</button>`;
   }).join('');
 }

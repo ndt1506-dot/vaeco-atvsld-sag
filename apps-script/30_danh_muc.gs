@@ -62,7 +62,9 @@ function board_(b, me) {
   const teams = viewTeams_(me, b.team);
   const rows = asgBetween_(monday, sunday, teams);
   const ph = phieuMap_(monday, sunday);
-  const quick = findingsBetween_(monday, sunday, teams).filter((f) => !f.phieu_id);
+  const fins = findingsBetween_(monday, sunday, teams), quick = fins.filter((f) => !f.phieu_id);
+  const xong = {}; // v4.15.2: số finding đã khắc phục của từng phiếu (một mục có thể nhiều finding nên không suy được từ cột finding)
+  fins.forEach((f) => { if (f.phieu_id && f.fix_status === 'CLOSED') xong[f.phieu_id] = (xong[f.phieu_id] || 0) + 1; });
   const tlist = teamsCfg_().filter((t) => (t.sag || t.atvsld) && inTeams_(teams, t.code));
   const days = [];
   for (let i = 0; i < nDays; i++) {
@@ -70,7 +72,7 @@ function board_(b, me) {
     days.push({ date: d, dow: isoDow_(d), duty: {} }); // v4: bỏ trực zone theo thứ – ai đi làm cũng phân công được
   }
   const cells = {};
-  rows.forEach((a) => { const k = a.team + '|' + a.shift_date; (cells[k] = cells[k] || []).push(asgOut_(a, ph[a.asg_id])); });
+  rows.forEach((a) => { const k = a.team + '|' + a.shift_date; (cells[k] = cells[k] || []).push(Object.assign(asgOut_(a, ph[a.asg_id]), { fixed_findings: xong[a.asg_id] || 0 })); });
   quick.forEach((f) => { const k = f.team + '|' + f.shift_date; (cells[k] = cells[k] || []).push(Object.assign({ quick: true }, f)); });
   Object.keys(cells).forEach((k) => cells[k].sort((x, y) => (x.quick ? 1 : 0) - (y.quick ? 1 : 0) || String(x.branch).localeCompare(String(y.branch)) || String(x.full_name || '').localeCompare(String(y.full_name || ''))));
   return { ok: true, monday: monday, from: monday, to: sunday, range: month ? 'month' : 'week', teams: tlist.map((t) => ({ code: t.code, name: t.name })), days: days, cells: cells,
@@ -122,4 +124,4 @@ function setNA_(b, me) {
 function uniqDates_(a) { const o = []; (Array.isArray(a) ? a : []).forEach((d) => { d = String(d || ''); if (isYmd_(d) && o.indexOf(d) < 0) o.push(d); }); return o.sort(); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_30_danh_muc_() { return '4.15.0'; }
+function ver_30_danh_muc_() { return '4.15.2'; }

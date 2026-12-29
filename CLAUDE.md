@@ -326,3 +326,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - `V3_SCAN_DAY` = ngày đã quét: lượt `dailyRefresh` thứ hai trong ngày tự bỏ qua (tài khoản chủ hệ thống có thể còn lịch 12:00 và 23:30 mà tài khoản khác không xóa được; khi lượt 0h lỗi thì các lượt đó quét bù).
 - Cài: dán `00`, `21`, `90` → triển khai → thêm SETTINGS `nhan_su_id` → chạy `datLichQuet()` → chạy `dailyRefresh()`.
 - Test: `node tests/phan_doi_theo_file.test.js`.
+- Máy chủ thật chạy 4.12.1 từ 29/12/2026 (phiên bản triển khai 32, cùng địa chỉ); `nhan_su_id` và lịch quét 0h đã đặt.

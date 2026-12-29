@@ -370,3 +370,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Không vẽ dải khi: máy chủ cũ, tháng chưa nạp file, hoặc đơn vị không nằm trong phân lịch (SCCT, PVBD, PKT). Đội có tên "Đội <số>" mà cả tháng không có gói nào thì xám hết (Đội 4 tháng 12/2026).
 - Dải xám không tự đổi ô "Chưa phân" thành "Không áp dụng"; hai thứ này vẫn độc lập.
 - Test: `node tests/phan_lich.test.js`. Phát hành: dán `00`, `30`, `36` → triển khai phiên bản mới → gộp web.
+- Máy chủ thật chạy 4.15.0 từ 30/12/2026 (phiên bản triển khai 37, cùng địa chỉ). Cùng ngày chủ app bảo đưa tất cả lên Netlify: Netlify đi thẳng từ 4.14.2 lên 4.17.0 (nạp phân lịch tháng, lịch Thông tin chung mới, dải tàu).

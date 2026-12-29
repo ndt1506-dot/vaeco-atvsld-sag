@@ -1123,7 +1123,8 @@ textarea, select, input { font-family: inherit; }
 .psn-b em.src { font-weight: 600; } /* v4.16.2: finding từ phiếu (vấn đề) hay báo nhanh; v4.17.3: đang mở chữ đỏ, đã khắc phục chữ xanh */
 .psn-b em.src .mo { color: #A3201B; }
 .psn-b em.src .xong { color: #176A26; }
-.psn-b em.src.duoi { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 0 5px; margin-left: 0; white-space: normal; } /* xuống dòng riêng thì căn trái, thẳng cột với tên nhánh (ý chủ app) */
+.psn-b em.src.duoi { flex: 0 0 100%; white-space: normal; text-align: right; } /* dòng thứ hai trở đi vẫn nằm bên phải (v4.17.5, ý chủ app) */
+.psn-b + .psn-b { margin-top: 4px; padding-top: 3px; border-top: 1px solid rgba(15, 33, 82, .18); } /* đường mảnh ngăn hai nhánh (v4.17.5) */
 .psn-b em.src span span { white-space: nowrap; }
 .psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }
 .psn.tre, .psn.tre:hover { border-color: #DC1F1F; box-shadow: 0 0 0 1px #DC1F1F; } /* v4.17.3: quá ngày mà phiếu chưa nộp */

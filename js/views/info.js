@@ -318,10 +318,10 @@ function dayPeople(ps) {
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
       say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : ''].filter(Boolean).join(', '));
-      const mo = openSrc(x), xong = fixSrc(x), src = mo.concat(xong), nhom = (c, l) => (l.length ? `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>` : '');
-      const duoi = coPct || src.length > 1; // đã ghi % hoặc có hai nguồn: nguồn finding xuống dòng riêng, căn trái
+      const mo = openSrc(x), xong = fixSrc(x), nhom = (c, l) => `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>`;
       const right = !coPct ? '' : x.a ? pctOf(x.a) + '%' : '<i>không có phiếu</i>'; // chỉ báo nhanh, không được phân công nhánh này thì không có % để ghi
-      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${src.length ? `<em class="src${duoi ? ' duoi' : ''}">${nhom('mo', mo)}${nhom('xong', xong)}</em>` : ''}</span>`;
+      const nguon = [mo.length ? nhom('mo', mo) : '', xong.length ? nhom('xong', xong) : ''].filter(Boolean); // bên phải, mỗi màu một dòng: đang mở rồi đã khắc phục (v4.17.5, ý chủ app)
+      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${nguon.map((h, i) => `<em class="src${right || i ? ' duoi' : ''}">${h}</em>`).join('')}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
     const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');

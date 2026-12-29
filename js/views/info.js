@@ -22,9 +22,9 @@ RENDER.info = async function () {
         <button class="btn outline small" id="infoReload" type="button">Làm mới</button>
       </div>
     </div>
-    <div class="mx-legend">
-      <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', { pct: 40 })}Đang làm</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', { open: 2 })}Số finding đang mở</span>
-      <span><i class="lg-sw un"></i>Chưa phân</span><span><i class="lg-sw na"></i>Không áp dụng</span></div>
+    <div class="mx-legend">${LICH_SVG}
+      <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span>
+      <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span><span><i class="st-ic lg-na">${svgIc('cheo')}</i>Không áp dụng</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
@@ -87,7 +87,7 @@ function drawBoard(j) {
   if (rng) rng.textContent = j.days.length > 7 ? `Tháng ${j.monday.slice(5, 7)}/${j.monday.slice(0, 4)}` : `${fmtDate(j.monday)} – ${fmtDate(last)}`;
   const cls = (d) => `${d.date === today ? 'today' : ''} ${d.date === yday ? 'yday' : ''} ${d.dow >= 6 ? 'wkend' : ''}`;
   const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span>${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}</th>`).join('');
-  const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row">${esc(t.name)}</th>${teamDays(j, t, cls)}</tr>`).join('');
+  const rows = j.teams.map((t) => `<tr><th class="mx-team-h" scope="row"><i class="tm-bg" aria-hidden="true">${svgIc('bay')}</i><span class="tm">${svgIc('nhom')}<b>${esc(t.name)}</b></span></th>${teamDays(j, t, cls)}</tr>`).join('');
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
   const w = $('.mx-wrap', box);
@@ -100,11 +100,25 @@ function drawBoard(j) {
   dragPan(w);
 }
 
-/* ================= v4.16.0 – LỊCH GỌN: GOM THEO NHÁNH, MỖI NGƯỜI MỘT DÒNG =================
- * Ô đội × ngày: nhóm ATVSLĐ, SAG, Báo nhanh (người báo nhanh ở nhánh mình không được phân công); mỗi người một dòng:
- * dấu trạng thái + tên. Chỉ finding đang mở mới có màu đỏ (số trong vòng đỏ). Tổ/zone, mã ca: rê chuột hoặc bấm vào tên.
- * Các ngày "Không áp dụng" liền nhau có cùng lý do gộp thành một dải, vẫn bấm được từng ngày.
- * Bấm tên → bảng chi tiết: finding, ảnh, khắc phục của người đó trong ngày. */
+/* ================= v4.16.0 – LỊCH THEO MẪU CHỦ APP (29/12/2026) =================
+ * Ô đội × ngày: mỗi người một thẻ trắng: dấu trạng thái + tên, dưới là từng nhánh (SAG chữ xanh, ATVSLĐ chữ xám) kèm tổ/zone hoặc % đã chấm.
+ * Thẻ đỏ = còn finding đang mở, số trong vòng đỏ là số finding. "Chưa phân" và "Không áp dụng" là ô màu có hình minh họa,
+ * cao bằng cả hàng; hàng thấp thì chỉ còn dải chữ. Các ngày "Không áp dụng" liền nhau cùng lý do gộp thành một ô dài.
+ * Bấm thẻ → bảng chi tiết: finding, ảnh, khắc phục của người đó trong ngày. */
+/** Hình vẽ dùng chung cho lịch (vẽ tay, không cần tải file): <symbol> đặt một lần ở hàng chú thích, chỗ khác gọi bằng svgIc() */
+const LICH_SVG = `<svg width="0" height="0" class="svg-kho" aria-hidden="true">
+  <symbol id="lv-nhom" viewBox="0 0 24 16"><circle cx="12" cy="4" r="3.3"/><path d="M5.9 15.6c0-4 2.5-6.6 6.1-6.6s6.1 2.6 6.1 6.6z"/><circle cx="4.5" cy="5.6" r="2.3"/><circle cx="19.5" cy="5.6" r="2.3"/><path d="M.3 14.4c0-3.2 1.7-5.2 4.2-5.2.8 0 1.4.2 2 .5-1.3 1.2-2.1 2.8-2.2 4.7zM23.7 14.4c0-3.2-1.7-5.2-4.2-5.2-.8 0-1.4.2-2 .5 1.3 1.2 2.1 2.8 2.2 4.7z"/></symbol>
+  <symbol id="lv-tich" viewBox="0 0 16 16"><path d="M3.2 8.6l3.2 3.2 6.4-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="lv-cheo" viewBox="0 0 16 16"><path d="M5 5l6 6M11 5l-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="lv-loa" viewBox="0 0 24 24"><path d="M3.5 9.2h4.3l8.7-4.9v14.4l-8.7-4.9H3.5c-.8 0-1.5-.7-1.5-1.5v-1.6c0-.8.7-1.5 1.5-1.5zM5 15h3.2l1.2 4.3c.2.6-.3 1.2-.9 1.2H7.1c-.4 0-.8-.3-.9-.7z"/><path d="M19 8.2c1.1.8 1.7 1.9 1.7 3.3s-.6 2.5-1.7 3.3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="lv-nghi" viewBox="0 0 24 16"><path d="M1 1.5v13M1 11.5h22M23 14.5V8.6c0-1.7-1.3-3-3-3h-9v5.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="7.3" r="2.2"/></symbol>
+  <symbol id="lv-mui" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="lv-song" viewBox="0 0 200 100" preserveAspectRatio="none"><path d="M0 72C40 28 86 22 128 40s56 8 72-4v64H0z" opacity=".45"/><path d="M20 100c30-46 66-58 104-46s56 10 76 0v46z" opacity=".6"/></symbol>
+  <symbol id="lv-bang" viewBox="0 0 60 64"><g fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 9H10a4 4 0 0 0-4 4v43a4 4 0 0 0 4 4h32a4 4 0 0 0 4-4v-8M35 9h7a4 4 0 0 1 4 4v18"/><path d="M13 24l2.5 2.5 4-5M13 36l2.5 2.5 4-5M13 48l2.5 2.5 4-5M26 24h12M26 36h9M26 48h5"/></g><path d="M18 5.5h4a4 4 0 0 1 8 0h4c1 0 1.8.8 1.8 1.8V12c0 1-.8 1.8-1.8 1.8H18c-1 0-1.8-.8-1.8-1.8V7.3c0-1 .8-1.8 1.8-1.8zM37 45.5l14.5-14.5a3 3 0 0 1 4.2 0l1.3 1.3a3 3 0 0 1 0 4.2L42.5 51l-7 1.5z"/></symbol>
+  <symbol id="lv-giuong" viewBox="0 0 72 60"><path d="M5 22v36M67 58V46M5 50h62" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="16.5" cy="36" r="6"/><path d="M26 43V33c0-2 1.5-3.5 3.5-3.5H57c6 0 10 4.5 10 10V43zM8 45h59v5H8z"/><path d="M33 14h7l-7 8.5h7M44 5h8.5L44 15.5h8.5M57 2.5h5.5L57 9.5h5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="lv-bay" viewBox="0 0 120 84"><path d="M2 82C34 74 62 58 84 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/><g transform="rotate(-27 66 42)"><path d="M18 43c10-4 44-7.5 70-7.5 12 0 20 2.8 20 6.3 0 3.7-8 6.2-18 6.2H38c-9 0-16-1.6-20-5z"/><path d="M20 42.5L12 22h8.5L36 39.5zM21 45l-10 6.5 7 .8L36 47.5zM60 36.5L46 17h7.5L78 35.8zM56 46L32 68h9.5L79 46.5z"/><path d="M50 56.5c0-1.6 1.3-2.8 3-2.8h8c1.5 0 2.6 1.1 2.6 2.6S62.5 59 61 59h-8c-1.7 0-3-1-3-2.5z"/></g></symbol>
+</svg>`;
+const svgIc = (n, c = '') => `<svg class="lv ${c}" aria-hidden="true"><use href="#lv-${n}"/></svg>`;
 const BR_ORDER = ['ATVSLD', 'SAG'];
 /** Gom thẻ phiếu + finding báo nhanh của 1 ô lịch (đội × ngày) theo người */
 function personTiles(cards) {
@@ -138,9 +152,20 @@ function branchSum(p, b) {
   const st = !a ? 'Không phân công – chỉ báo nhanh' : a.state === 'good' ? 'All good' : a.status === 'submitted' ? 'Đã nộp' : a.done > 0 ? `Đang làm ${a.done}/${a.total || '?'}` : 'Chưa làm';
   return { a, q, fin, finFix, qn: q.length, qFix, st, open: (fin - finFix) + (q.length - qFix) };
 }
-/** Dấu trạng thái: ✓ xong · vòng tròn đầy dần = đang làm · vòng rỗng = chưa làm · vòng đỏ có số = finding đang mở */
-const stIcon = (st, o = {}) => `<i class="st-ic ${st}"${st === 'st-doing' ? ` style="--p:${o.pct || 0}%"` : ''} aria-hidden="true">${st === 'st-good' ? '✓' : st === 'st-finding' ? o.open : ''}</i>`;
-const donePct = (a) => (a && a.status !== 'submitted' && a.done > 0 ? Math.min(100, Math.round((100 * a.done) / (a.total || a.done))) : 0);
+/** Dấu trạng thái (v): tích trên nền xanh = xong · vòng tròn đầy dần theo % đã chấm (v) = đang làm · vòng rỗng = chưa làm · vòng đỏ có số (v) = finding đang mở */
+const stIcon = (st, v) => `<i class="st-ic ${st}"${st === 'st-doing' ? ` style="--p:${v}%"` : ''} aria-hidden="true">${st === 'st-good' ? svgIc('tich') : st === 'st-finding' ? v : ''}</i>`;
+/** % đã chấm: một phiếu; nhiều phiếu thì lấy trung bình. Chưa nộp thì cao nhất là 99 (đủ việc mà chưa ký nộp vẫn là đang làm) */
+const pctOf = (a) => (a.status === 'submitted' ? 100 : a.done > 0 ? Math.max(1, Math.min(99, Math.round((100 * a.done) / (a.total || a.done)))) : 0);
+const donePct = (l) => Math.round(l.reduce((n, a) => n + pctOf(a), 0) / (l.length || 1));
+/** Trạng thái một nhánh của một người (x = branchSum) */
+const brState = (x) => (x.open > 0 ? 'st-finding' : !x.a || x.a.status === 'submitted' ? 'st-good' : x.a.done > 0 ? 'st-doing' : 'st-todo');
+/** Trạng thái cả thẻ: còn finding mở → đỏ; mọi phiếu đã nộp → xong; có phiếu đang chấm → đang làm; còn lại chưa làm */
+function tileState(p) {
+  const l = BR_ORDER.map((b) => branchSum(p, b));
+  if (l.some((x) => x.open > 0)) return 'st-finding';
+  if (p.asg.every((a) => a.status === 'submitted')) return 'st-good';
+  return p.asg.some((a) => a.done > 0) ? 'st-doing' : 'st-todo';
+}
 /** Đuôi nghề trong tên ở bảng chấm công ("Nguyễn Văn A - MECH") – lịch không cần, trừ khi cùng ô có hai người trùng tên */
 const bareName = (n) => String(n || '').replace(/\s*-\s*(MECH?|ME\s*\d+|B\d\S*|PPC)\s*$/i, '');
 /** Các ô của một đội: ngày thường mỗi ngày một ô, ngày "Không áp dụng" liền nhau cùng lý do thì một ô dài */
@@ -157,7 +182,7 @@ function teamDays(j, t, cls) {
       h += `<td class="na-td ${n === 1 ? cls(d) : ''}" colspan="${n}">${naBar(j, t, j.days.slice(i, i + n))}</td>`;
     } else {
       const cards = cardsOf(d), duty = (d.duty || {})[t.code];
-      h += `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.some((c) => !c.quick) ? '' : emptyDay(j, t, d)}${dayPeople(personTiles(cards))}</td>`;
+      h += `<td class="${cls(d)}">${duty ? `<div class="mx-duty">${esc(duty)}</div>` : ''}${cards.some((c) => !c.quick) ? '' : emptyDay(j, t, d, !cards.length)}${dayPeople(personTiles(cards))}</td>`;
     }
     i += n;
   }
@@ -165,18 +190,22 @@ function teamDays(j, t, cls) {
 }
 function dayPeople(ps) {
   const bare = ps.map((p) => bareName(p.name));
-  const line = (p, list, open, a) => {
-    const pct = donePct(a);
-    const st = open > 0 ? 'st-finding' : !a || a.status === 'submitted' ? 'st-good' : a.done > 0 ? 'st-doing' : 'st-todo';
-    const nm = bareName(p.name);
-    const say = list + ': ' + (open > 0 ? `${open} finding đang mở${pct ? ', đang làm ' + pct + '%' : ''}` : st === 'st-good' ? 'xong' : st === 'st-doing' ? `đang làm ${pct}%` : 'chưa làm');
-    return `<button class="pln ${st}" data-pd="${esc(p.key)}" type="button" title="${esc([p.name, p.vt, p.code ? 'ca ' + p.code : '', say].filter(Boolean).join(' · '))}">${stIcon(st, { open, pct })}<span class="pln-n">${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</span><span class="sr-only">${esc(say)}</span>${pct ? `<em aria-hidden="true">${pct}%</em>` : ''}</button>`;
-  };
-  const grp = (title, l) => (l.length ? `<div class="pgr"><div class="pgr-h">${title}</div>${l.join('')}</div>` : '');
-  const isAsg = (p, b) => p.asg.some((a) => a.branch === b);
-  const quick = ps.map((p) => ({ p, q: p.quick.filter((f) => !isAsg(p, f.branch)) })).filter((x) => x.q.length);
-  return BR_ORDER.map((b) => grp(BR[b], ps.filter((p) => isAsg(p, b)).map((p) => { const x = branchSum(p, b); return line(p, BR[b], x.open, x.a); }))).join('')
-    + grp('Báo nhanh', quick.map(({ p, q }) => line(p, 'Báo nhanh', q.filter((f) => f.fix_status !== 'CLOSED').length, null)));
+  return ps.map((p) => {
+    const st = tileState(p), nm = bareName(p.name);
+    const vt = p.vt === teamName(p.team) ? '' : p.vt.replace(/^Zone (?!128|34|567|AVI)/, '');
+    const say = [];
+    const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
+    const mixed = new Set(brs.filter((o) => o.x.a).map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh thay cho tổ/zone
+    const rows = brs.map(({ b, x, s, run }, i) => {
+      const pct = run ? donePct([x.a]) + '%' : '';
+      say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? `${x.open} finding đang mở` : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : x.open ? '' : 'đã khắc phục'].filter(Boolean).join(', '));
+      const right = !x.a ? 'Báo nhanh' : pct || (!mixed ? (i ? '' : vt) : s === 'st-finding' ? x.open + ' finding' : s === 'st-good' ? 'Xong' : 'Chưa làm');
+      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${esc(right)}</em></span>`;
+    }).join('');
+    const tip = [p.name, p.vt, p.code ? 'ca ' + p.code : ''].concat(say).filter(Boolean).join(' · ');
+    return `<button class="psn ${st}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
+      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${rows}</button>`;
+  }).join('');
 }
 /** Bảng chi tiết 1 người trong 1 ngày: từng nhánh – phiếu (finding + ảnh tải từ máy chủ) và báo nhanh */
 async function openPersonDay(p) {
@@ -346,25 +375,31 @@ function refreshAfterChange() {
 
 /* ================= v4.5.0 – Ô TRỐNG: "CHƯA PHÂN" HAY "KHÔNG ÁP DỤNG" (ý anh Sơn, 12/2026) =================
  * Ô đội × ngày không có phân công nào có 2 trường hợp:
- *  - Chưa phân: nền vàng (từ hôm nay + 2 ngày trở về trước); ngày xa hơn chỉ chữ xám.
- *  - Không áp dụng: đội xác nhận (không có tàu bay, đội nghỉ, khác + ghi chú) → dải xám ghi lý do, các ngày liền nhau cùng lý do gộp làm một (v4.16).
+ *  - Chưa phân: ô cam (từ hôm nay + 2 ngày trở về trước); ngày xa hơn chỉ chữ xám.
+ *  - Không áp dụng: đội xác nhận (không có tàu bay, đội nghỉ, khác + ghi chú) → ô xanh / xám ghi lý do, các ngày liền nhau cùng lý do gộp làm một (v4.16).
  * P1 đánh dấu mọi đội; P2/P3 đội mình quản lý. Máy chủ chưa có lệnh setNA (j.na không có) → chỉ hiện "Chưa phân", không cho đánh dấu. */
 const NA_REASONS = ['Không có tàu bay', 'Đội nghỉ', 'Khác'];
 const canNA = (team) => !!S.user && (isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(team)));
 const naAttr = (j, t, date) => (j.na && canNA(t.code) ? `data-na="${esc(t.code + '|' + date)}"` : 'disabled');
-/** Dải "Không áp dụng" của một hay nhiều ngày liền nhau; mỗi ngày một nút trong suốt để sửa đúng ngày đó */
+/** Ô màu có hình minh họa ("Chưa phân" / "Không áp dụng"). Hình chỉ hiện khi hàng đủ cao (container query trong styles.css) */
+const fillBox = (kind, icon, pic, txt, more = '') => `<div class="fil ${kind}">${svgIc('song', 'fil-w')}${svgIc(pic, 'fil-p')}<div class="fil-h"><span>${icon}<b>${esc(txt)}</b></span>${more}</div></div>`;
+const NA_KIND = { 'Không có tàu bay': ['nofly', 'cheo', 'bay'], 'Đội nghỉ': ['rest', 'nghi', 'giuong'] };
+/** "Không áp dụng" của một hay nhiều ngày liền nhau; mỗi ngày một nút trong suốt để sửa đúng ngày đó */
 function naBar(j, t, days) {
   const na = j.na[t.code + '|' + days[0].date];
   const txt = na.reason === 'Khác' && na.note ? na.note : na.reason + (na.note ? ' · ' + na.note : '');
+  const [kind, ic, pic] = NA_KIND[na.reason] || ['other', 'loa', 'loa'];
   const tip = (d) => { const m = j.na[t.code + '|' + d.date]; const who = [m.by_name, m.at ? fmtTime(m.at) : ''].filter(Boolean).join(' · '); return `${fmtDate(d.date)} – Không áp dụng: ${txt}${who ? ' (' + who + ')' : ''}`; };
-  return `<div class="na-bar"><span>${esc(txt)}</span></div>
-    <div class="na-days">${days.map((d) => `<button type="button" ${naAttr(j, t, d.date)} title="${esc(tip(d))}" aria-label="${esc(tip(d))}"></button>`).join('')}</div>`;
+  return fillBox(kind + (days.length > 1 ? ' dai' : ''), svgIc(ic), pic, txt, days.length > 1 && canNA(t.code) ? svgIc('mui', 'fil-m') : '')
+    + `<div class="na-days">${days.map((d) => `<button type="button" ${naAttr(j, t, d.date)} title="${esc(tip(d))}" aria-label="${esc(tip(d))}"></button>`).join('')}</div>`;
 }
-function emptyDay(j, t, d) {
-  const na = j.na && j.na[t.code + '|' + d.date]; // ngày "Không áp dụng" nhưng có người báo nhanh: vẫn là một ô riêng
+/** Ô chưa có ai: alone = cả ô trống (tô màu cả ô), không thì chỉ là dải chữ phía trên thẻ người báo nhanh */
+function emptyDay(j, t, d, alone) {
+  const na = j.na && j.na[t.code + '|' + d.date]; // ngày "Không áp dụng" nhưng có người báo nhanh
   if (na) return `<div class="na-one">${naBar(j, t, [d])}</div>`;
-  const a = naAttr(j, t, d.date);
-  return `<button class="un-day ${d.date <= addDays(ymd(), 2) ? 'warn' : ''}" type="button" ${a} ${a === 'disabled' ? '' : 'title="Bấm nếu đội không áp dụng ngày này"'}>Chưa phân</button>`;
+  const a = naAttr(j, t, d.date), today = ymd();
+  const near = d.date <= addDays(today, 2);
+  return `<button class="un-day ${alone ? 'full' : ''}" type="button" ${a} ${a === 'disabled' ? '' : 'title="Bấm nếu đội không áp dụng ngày này"'}>${near ? fillBox('un', svgIc('nhom'), d.date < today ? 'bang' : 'nhom', 'Chưa phân') : '<span class="un-far">Chưa phân</span>'}</button>`;
 }
 /** Các ngày trống liền sau (cùng đội, chưa phân, chưa đánh dấu) – để đánh dấu một lần cho cả đợt nghỉ */
 function naRest(team, date) {

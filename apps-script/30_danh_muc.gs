@@ -74,7 +74,7 @@ function board_(b, me) {
   quick.forEach((f) => { const k = f.team + '|' + f.shift_date; (cells[k] = cells[k] || []).push(Object.assign({ quick: true }, f)); });
   Object.keys(cells).forEach((k) => cells[k].sort((x, y) => (x.quick ? 1 : 0) - (y.quick ? 1 : 0) || String(x.branch).localeCompare(String(y.branch)) || String(x.full_name || '').localeCompare(String(y.full_name || ''))));
   return { ok: true, monday: monday, from: monday, to: sunday, range: month ? 'month' : 'week', teams: tlist.map((t) => ({ code: t.code, name: t.name })), days: days, cells: cells,
-    na: naBetween_(monday, sunday, teams) };
+    na: naBetween_(monday, sunday, teams), tau: tauBetween_(monday, sunday, teams) };
 }
 
 /* ======================= KHÔNG ÁP DỤNG (v4.4) =======================
@@ -122,4 +122,4 @@ function setNA_(b, me) {
 function uniqDates_(a) { const o = []; (Array.isArray(a) ? a : []).forEach((d) => { d = String(d || ''); if (isYmd_(d) && o.indexOf(d) < 0) o.push(d); }); return o.sort(); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_30_danh_muc_() { return '4.7.0'; }
+function ver_30_danh_muc_() { return '4.15.0'; }

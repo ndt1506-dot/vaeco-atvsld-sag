@@ -77,6 +77,15 @@ const loi = async (buf) => { try { await doi(buf); return ''; } catch (e) { retu
   eq('ngày sai bị từ chối', goi(P0, luu({ rows: [{ reg: 'T1', days: [['30', 'X']] }] })).ok, false);
   eq('dữ liệu cũ còn nguyên sau khi bị từ chối', goi(P0, { action: 'phanLich' }).rows.length, 1);
 
+  /* 2b. Dải tàu ở Thông tin chung (máy chủ 4.15): đúng đội được xem, bỏ gói chưa phân đội và ngày ghi "–" */
+  const tau = (tu, den, me) => JSON.parse(s.run(`JSON.stringify(tauBetween_('${tu}', '${den}', viewTeams_(${me}, 'ALL')))`));
+  goi(P0, luu({ rows: d.rows.concat({ reg: 'T004', wp: 'T004-CHK', squad: 'Đội 2', ca: 'Ngày', days: [['27', 'X'], ['28', '–']] }) }));
+  const gon = (t) => t.rows.map((r) => [r.team, r.reg, r.days]);
+  eq('lãnh đạo thấy mọi đội', gon(tau('2027-02-01', '2027-02-28', P0)), [['Đội 1', 'T001', ['2027-02-01']], ['Đội 2', 'T002', ['2027-02-02', '2027-02-03']], ['Đội 2', 'T004', ['2027-02-27']]]);
+  ['P2', 'P3', 'P4_SAG'].forEach((r) => eq(`${r} Đội 1 chỉ thấy tàu Đội 1`, gon(tau('2027-02-01', '2027-02-28', nguoi(r))), [['Đội 1', 'T001', ['2027-02-01']]]));
+  eq('chỉ trả ngày trong khoảng đang xem', gon(tau('2027-02-03', '2027-02-09', P0)), [['Đội 2', 'T002', ['2027-02-03']]]);
+  eq('tháng chưa nạp thì không có trong months', [tau('2027-02-22', '2027-03-07', P0).months, tau('2027-04-01', '2027-04-30', P0)], [['2027-02'], { months: [], rows: [] }]);
+
   /* 3. App: chỉ P0 thấy mục */
   const nav = doc('js/core/dieu_huong.js');
   vm.runInContext(nav.match(/const NAV = \[[\s\S]*?\n\];/)[0] + '\n' + nav.match(/function navItems\(\).*$/m)[0], cl);

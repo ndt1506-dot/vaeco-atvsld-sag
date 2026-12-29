@@ -1119,14 +1119,28 @@ textarea, select, input { font-family: inherit; }
 .psn-b em.src.duoi { flex: 0 0 100%; margin-left: 0; white-space: normal; } /* xuống dòng riêng thì căn trái, thẳng cột với tên nhánh (ý chủ app) */
 .psn-b em.src span { white-space: nowrap; }
 .psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }
-/* cột đội (v4.16.2, ý chủ app): xanh của theme, tên giữa ô, 5 đốm sáng bay có vệt (fireflies trong dieu_huong.js) */
+/* cột đội (v4.16.2, ý chủ app): xanh của theme, tên giữa ô */
 .tm-bg { position: absolute; inset: 4px 5px 4px 4px; z-index: -1; border-radius: 10px;
   background: linear-gradient(160deg, var(--brand-2), var(--brand) 45%, var(--brand-3)); box-shadow: 0 1px 3px rgba(12, 58, 76, .35); }
 .mx thead th { text-align: center; vertical-align: middle; } /* thứ, ngày đứng giữa ô (ý chủ app) */
 .mx th.mx-team-h { vertical-align: middle; padding: 10px 9px 10px 8px; }
-.tm-bg canvas.ff { display: block; width: 100%; height: 100%; pointer-events: none; }
 .tm { position: sticky; top: 64px; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; text-shadow: 0 1px 2px rgba(5, 34, 46, .55); } /* đứng giữa ô; ô cao hơn màn hình thì trượt theo để luôn thấy tên đội */
 .tm .lv { width: 21px; height: 14px; color: #DCE8FF; }
+/* v4.17.0: mỗi đội một khối, cách nhau một khoảng; dải tàu nằm ngay trên hàng người (theo file phân lịch tháng) */
+.mx .mx-gap td { height: 12px; padding: 0; border-right: 0; background: #EEF3F7; }
+.mx td.tau-td { height: auto; padding: 0; border-bottom: 0; border-right: 0; }
+.tau { position: relative; display: grid; grid-template-columns: repeat(var(--mx-days), minmax(0, 1fr)); grid-auto-rows: 24px; gap: 3px 0; padding: 5px 0 3px;
+  background: linear-gradient(to left, #DCE4F2 1px, transparent 1px) 0 0 / calc(100% / var(--mx-days)) 100%; }
+.tau-nay { position: absolute; inset: 0 1px 0 0; box-shadow: inset 2px 0 0 var(--gold), inset -2px 0 0 var(--gold); pointer-events: none; }
+.tau-b, .tau-no { position: relative; display: block; min-width: 0; margin: 0 5px; padding: 0 9px; border-radius: 7px; font: 500 12px/22px "Roboto", system-ui, sans-serif; text-align: left; }
+.tau-b { border: 1px solid #DDA514; background: linear-gradient(180deg, #FFDB62, #F7C433); color: #4A3300; }
+.tau-b b { font-weight: 800; }
+.tau-b:hover { background: linear-gradient(180deg, #FFE584, #FBCF4B); }
+.tau-b.truoc { margin-left: 0; border-left: 0; border-radius: 0 7px 7px 0; } /* bắt đầu từ tháng trước */
+.tau-b.sau { margin-right: 0; border-right: 0; border-radius: 7px 0 0 7px; } /* còn kéo sang tháng sau */
+.tau-no { border: 1px solid #D5DCE3; background: #E7EBEF; color: #66717A; }
+.tau-b > span, .tau-no > span { position: sticky; left: 126px; display: inline-block; vertical-align: top; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* kéo ngang thì chữ bám theo */
+.mx-legend .tau-b, .mx-legend .tau-no { width: 26px; height: 13px; margin: 0; padding: 0; border-radius: 4px; }
 /* ô "Chưa phân" / "Không áp dụng": phủ cả ô */
 .fil { position: relative; overflow: hidden; border-radius: 10px; min-height: 34px; text-align: left; }
 .fil.dai { overflow: visible; } /* dải nhiều ngày: chữ phải bám theo khi kéo ngang. Không dùng overflow: clip – Chrome điện thoại vẽ đen góc bảng */
@@ -1152,7 +1166,7 @@ textarea, select, input { font-family: inherit; }
 .fil.rest .fil-w, .fil.other .fil-w { color: #BBD7FD; }
 .fil.rest .fil-p, .fil.other .fil-p { color: #6FA2EC; }
 @container (min-height: 96px) { .fil-w, .fil-p { display: block; } .fil-h { height: auto; } }
-@media (max-width: 700px) { .tm { gap: 1px; } .fil.dai .fil-h span { left: 88px; } }
+@media (max-width: 700px) { .tm { gap: 1px; } .fil.dai .fil-h span, .tau-b > span, .tau-no > span { left: 88px; } }
 .mx td.na-td > .fil, .un-day.full { position: absolute; left: 5px; top: 5px; width: calc(100% - 10px); height: calc(100% - 10px); margin: 0; container-type: size; }
 .un-day.full > .fil { height: 100%; }
 .pd-sec { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
@@ -1162,7 +1176,7 @@ textarea, select, input { font-family: inherit; }
 /* kéo lịch bằng chuột (máy tính) */
 @media (hover: hover) and (pointer: fine) { .mx-wrap { cursor: grab; } }
 .mx-wrap.panning { cursor: grabbing; user-select: none; -webkit-user-select: none; }
-.mx-wrap.panning .psn { pointer-events: none; }
+.mx-wrap.panning .psn, .mx-wrap.panning .tau-b { pointer-events: none; }
 
 /* ================= v4.4.0 – nút Checklist mẫu trên thanh đầu ================= */
 .tpl-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding: 5px 12px;

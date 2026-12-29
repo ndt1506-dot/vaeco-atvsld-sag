@@ -24,7 +24,7 @@ RENDER.info = async function () {
     </div>
     <div class="mx-legend">${LICH_SVG}
       <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span><span><i class="lg-tre"></i>Quá ngày chưa nộp</span>
-      <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span><span><i class="st-ic lg-na">${svgIc('cheo')}</i>Không áp dụng</span>
+      <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span>
       <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
@@ -313,14 +313,15 @@ function dayPeople(ps) {
     const st = tileState(p), nm = bareName(p.name);
     const say = [];
     const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
-    const mixed = new Set(brs.map((o) => o.s)).size > 1; // hai nhánh khác trạng thái thì ghi trạng thái từng nhánh
+    // nhánh nào có phiếu cũng ghi %: đang làm n%, đã nộp 100%, chưa làm 0% (v4.17.5, ý chủ app); cả thẻ chưa bắt đầu thì không ghi
+    const coPct = brs.some((o) => o.x.a) && brs.some((o) => o.s !== 'st-todo');
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
       say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : ''].filter(Boolean).join(', '));
-      const mo = openSrc(x), xong = fixSrc(x), src = mo.concat(xong), nhom = (c, l) => (l.length ? `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>` : '');
-      const duoi = src.length > 1 || (!!x.a && x.a.status !== 'submitted'); // có hai nguồn, hoặc phải ghi cả %: xuống dòng riêng, căn trái
-      const right = pct || (src.length ? (x.a && duoi ? pctOf(x.a) + '%' : '') : !mixed ? '' : s === 'st-good' ? 'Xong' : 'Chưa làm');
-      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${src.length ? `<em class="src${duoi ? ' duoi' : ''}">${nhom('mo', mo)}${nhom('xong', xong)}</em>` : ''}</span>`;
+      const mo = openSrc(x), xong = fixSrc(x), nhom = (c, l) => `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>`;
+      const right = !coPct ? '' : x.a ? pctOf(x.a) + '%' : '<i>không có phiếu</i>'; // chỉ báo nhanh, không được phân công nhánh này thì không có % để ghi
+      const nguon = [mo.length ? nhom('mo', mo) : '', xong.length ? nhom('xong', xong) : ''].filter(Boolean); // bên phải, mỗi màu một dòng: đang mở rồi đã khắc phục (v4.17.5, ý chủ app)
+      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${nguon.map((h, i) => `<em class="src${right || i ? ' duoi' : ''}">${h}</em>`).join('')}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
     const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');

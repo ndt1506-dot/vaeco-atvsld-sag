@@ -8,23 +8,23 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 let dung = 0, sai = 0;
 const eq = (ten, a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x === y) dung++; else { sai++; console.log(`SAI  ${ten}\n     nhận ${x}\n     cần  ${y}`); } };
 
-/* Máy chủ: sổ tháng 02/2027, Đội 2. Mỗi người một mã VAE0000<n>. */
+/* Máy chủ: sổ tháng 02/2027, Đội 2. Người số n có mã VAE000<10 + n>. */
 const s = mayChu({ cfg: { AUDIT_LOG: [] }, thang: { PHAN_CONG: [], PHIEU: [], PHAT_HIEN: [] } }, '2027-02-10T03:00:00+07:00');
 s.props['V3_MONTH_2027-02'] = 'thang';
 const dem = JSON.parse(s.run('JSON.stringify(Object.keys(SHIFT_CODES).filter((k) => { const c = (SHIFT_CODES[k][1] || [])[0]; return c && c[1] < c[0] && c[1] >= 180; }))'))[0]; // ca tan sau 3 giờ sáng
-const pc = (n, day, br) => `PC_202702${day}_D2_${br}_VAE0000${n}`;
+const pc = (n, day, br) => `PC_202702${day}_D2_${br}_VAE000${10 + n}`;
 const ghi = (tab, list) => {
   const h = JSON.parse(s.run(`JSON.stringify(MON.${tab})`));
   s.ss.thang.sh[tab].v = [h].concat(list.map((o) => h.map((k) => (o[k] === undefined ? '' : o[k]))));
 };
 const giao = [], phieu = [], tim = [];
 const viec = (n, day, br, code, ph) => {
-  const id = pc(n, day, br), chung = { shift_date: `2027-02-${day}`, team: 'Đội 2', branch: br, vaeco_id: `VAE0000${n}`, full_name: `Người ${n}` };
+  const id = pc(n, day, br), chung = { shift_date: `2027-02-${day}`, team: 'Đội 2', branch: br, vaeco_id: `VAE000${10 + n}`, full_name: `Người ${n}` };
   giao.push(Object.assign({ asg_id: id, work_code: code, active: 'TRUE' }, chung));
   if (ph) phieu.push(Object.assign({ phieu_id: id, total: 9 }, chung, ph));
 };
 const finding = (n, day, br, st, trongPhieu) => tim.push({ finding_id: `F${tim.length + 1}`, phieu_id: trongPhieu ? pc(n, day, br) : '', shift_date: `2027-02-${day}`, team: 'Đội 2', branch: br,
-  fix_status: st, reported_by: `VAE0000${n}`, reported_name: `Người ${n}` });
+  fix_status: st, reported_by: `VAE000${10 + n}`, reported_name: `Người ${n}` });
 
 viec(1, '09', 'SAG', 'HC', { status: 'submitted', done: 9, finding: 1, open_findings: 1 }); // một mục 3 finding: 1 mở, 2 đã khắc phục, thêm 1 dòng đã xóa
 ['OPEN', 'CLOSED', 'CLOSED', 'VOID'].forEach((x) => finding(1, '09', 'SAG', x, true));
@@ -37,6 +37,12 @@ viec(6, '09', 'SAG', 'HC', { status: 'draft', done: 9 }); // quá ngày, làm xo
 viec(7, '09', 'SAG', dem); // ca đêm: 3 giờ sáng hôm sau vẫn còn được điền
 viec(8, '10', 'SAG', 'HC'); // hôm nay
 viec(9, '09', 'SAG', 'HC', { status: 'submitted', done: 9 }); viec(9, '09', 'ATVSLD', 'HC'); // nộp một trong hai phiếu
+const xongPhieu = { status: 'submitted', done: 9 };
+viec(10, '09', 'ATVSLD', 'HC', xongPhieu); finding(10, '09', 'ATVSLD', 'OPEN', false); finding(10, '09', 'SAG', 'CLOSED', false); // được giao ATVSLĐ, báo nhanh cả hai nhánh
+viec(11, '09', 'ATVSLD', 'HC', { status: 'draft', done: 4 }); viec(11, '09', 'SAG', 'HC');
+viec(12, '09', 'ATVSLD', 'HC', Object.assign({ finding: 1, open_findings: 1 }, xongPhieu)); finding(12, '09', 'ATVSLD', 'OPEN', true); viec(12, '09', 'SAG', 'HC', xongPhieu);
+viec(13, '09', 'ATVSLD', 'HC'); viec(13, '09', 'SAG', 'HC');
+viec(14, '09', 'ATVSLD', 'HC', xongPhieu); viec(14, '09', 'SAG', 'HC', xongPhieu);
 ghi('PHAN_CONG', giao); ghi('PHIEU', phieu); ghi('PHAT_HIEN', tim);
 const board = JSON.parse(s.run("JSON.stringify(board_({ date: '2027-02-10', range: 'month' }, { role: 'P1' }))"));
 const o = (id) => Object.values(board.cells).flat().find((c) => c.asg_id === id) || {};
@@ -50,15 +56,20 @@ const cl = vm.createContext({ console, Date: D, document: {}, navigator: {}, REN
 vm.runInContext(read('js/core/dang_nhap.js').match(/^const userById = .*$/m)[0], cl);
 vm.runInContext(read('js/views/info.js'), cl, { filename: 'info.js' });
 cl.B = board;
-const the = (n, day = '09') => vm.runInContext(`dayPeople(personTiles(B.cells['Đội 2|2027-02-${day}'].filter((c) => (c.quick ? c.reported_by : c.vaeco_id) === 'VAE0000${n}')))`, cl);
+const the = (n, day = '09') => vm.runInContext(`dayPeople(personTiles(B.cells['Đội 2|2027-02-${day}'].filter((c) => (c.quick ? c.reported_by : c.vaeco_id) === 'VAE000${10 + n}')))`, cl);
 const chu = (h) => [...h.matchAll(/<span class="(mo|xong)">(.*?)<\/span><\/span>/g)].map((m) => `${m[1]}: ${m[2].replace(/<[^>]*>/g, '')}`);
 const vong = (h) => h.match(/st-ic (st-\w+)"[^>]*>(\d*)/).slice(1).join(' ').trim();
+const phai = (h) => [...h.matchAll(/<span class="(sag|atv)">[^<]*<\/span>(?:<em>(.*?)<\/em>)?/g)].map((m) => `${m[1]} ${(m[2] || '').replace(/<[^>]*>/g, '')}`.trim());
 const tre = (h) => /class="psn [^"]*\btre\b/.test(h);
 
 eq('đang mở và đã khắc phục trong cùng phiếu', [chu(the(1)), vong(the(1)), tre(the(1))], [['mo: 1 vấn đề', 'xong: 2 vấn đề'], 'st-finding 1', false]);
 eq('đã khắc phục hết: chữ xanh, dấu xong', [chu(the(2)), vong(the(2))], [['xong: 1 vấn đề', 'xong: 1 báo nhanh'], 'st-good']);
 eq('báo nhanh: một mở, một đã khắc phục', [chu(the(3)), vong(the(3)), tre(the(3))], [['mo: 1 báo nhanh', 'xong: 1 báo nhanh'], 'st-finding 1', false]);
 eq('lời khi rê chuột', /ATVSLĐ \(báo nhanh\): 1 báo nhanh đang mở · SAG \(báo nhanh\): 1 báo nhanh đã khắc phục/.test(the(3)), true);
+eq('một nhánh ghi % thì nhánh kia cũng ghi; nhánh chỉ có báo nhanh thì không có phiếu để tính %', [phai(the(9)), phai(the(10)), phai(the(11)), phai(the(12))],
+  [['atv 0%', 'sag 100%'], ['atv 100%', 'sag không có phiếu'], ['atv 44%', 'sag 0%'], ['atv 100%', 'sag 100%']]);
+eq('đã nộp thì ghi 100%, cả SAG và ATVSLĐ, kể cả thẻ một nhánh', [phai(the(14)), phai(the(1)), phai(the(2))], [['atv 100%', 'sag 100%'], ['sag 100%'], ['atv 100%', 'sag không có phiếu']]);
+eq('cả thẻ chưa làm, hoặc chỉ có báo nhanh: không ghi %', [phai(the(13)), phai(the(4)), phai(the(3))], [['atv', 'sag'], ['sag'], ['atv', 'sag']]);
 eq('quá ngày: chưa làm, làm dở, làm xong chưa nộp đều viền đỏ', [tre(the(4)), tre(the(5)), tre(the(6))], [true, true, true]);
 eq('hai phiếu, một chưa nộp → viền đỏ', tre(the(9)), true);
 eq('đã nộp, hôm nay: không viền đỏ', [tre(the(2)), tre(the(8, '10'))], [false, false]);

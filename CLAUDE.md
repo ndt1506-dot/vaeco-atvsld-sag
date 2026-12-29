@@ -339,3 +339,14 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Cài: dán `00`, `01`, `10`, `36` (file mới) → triển khai phiên bản mới → gộp web. Web cũ chạy bình thường với máy chủ mới.
 - Test: `node tests/phan_lich.test.js`. Không đưa file phân lịch thật vào repo.
 - Đã gộp vào `main` ngày 29/12/2026 với `[skip netlify]`: Netlify vẫn 4.14.2, máy chủ thật vẫn 4.12.1. Mục chỉ hiện khi máy chủ thật lên 4.13.0. Lần gộp sau không ghi `[skip netlify]` thì Netlify phát hành luôn phần này.
+
+## Ai được làm ATVSLĐ: theo file nhân lực, đọc mỗi tuần (máy chủ 4.14.0, 12/2026)
+- Chủ app yêu cầu cập nhật danh sách "NHÂN LỰC SAG và ATVSLĐ HAN BASE" mỗi tuần một lần và chọn **đúng hẳn theo file**: có dấu x ở cột ATVSLĐ → P3 (P1/P2 giữ cấp, thêm `atv`); không có → P3 về P4_SAG, P1/P2 bỏ `atv`. Đội tự đặt P3 cho người ngoài file thì đến thứ Hai bị đưa lại về P4: muốn giữ phải ghi vào file.
+- ID file ở SETTINGS `nhan_luc_id` (không đưa vào repo), để trống thì tắt. Code: `nhanLuc_`, `nhanLucFrom_`, `nhanLucApply_` trong `21_cham_cong.gs`, gọi từ `dailyRefresh`; tuần nào chưa đọc được thì đêm sau đọc lại. Đọc ngay: chạy `docLaiNhanLuc()`.
+- Đơn vị ghi trong file này không dùng để xếp đội (đội theo file danh sách lao động). Cột SAG không dùng: ai cũng nhận được SAG.
+- Mã và tên lệch nhau: đúng một người cùng đội có tên đó thì lấy người đó, không thì tin mã. Không có mã: tìm theo tên trong đội hoặc đội gốc. Dòng không rõ là ai ghi ở AUDIT_LOG `docNhanLuc`.
+- File lỗi, đổi tên cột, hoặc còn dưới 20 người / dưới 60% lần trước → không đổi quyền ai, ghi `docNhanLucLoi`. Ai đổi quyền phải đăng nhập lại.
+- `apDungPhanCap` xong thì áp lại danh sách đọc gần nhất (`V3_NHAN_LUC_IDS`), nên dòng P3 trong PHAN_CAP không còn quyết định ai làm ATVSLĐ.
+- Phân công ATVSLĐ đã giao từ trước cho người vừa về P4 vẫn giữ, người đó vẫn chấm được.
+- Test: `node tests/nhan_luc_atvsld.test.js`.
+- Máy chủ thật chạy 4.14.0 từ 29/12/2026 (phiên bản triển khai 36, cùng địa chỉ); `nhan_luc_id` đã đặt, đã đọc lần đầu: 57 người, thêm 22, bỏ 7.

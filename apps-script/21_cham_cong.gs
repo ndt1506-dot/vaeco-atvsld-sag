@@ -218,6 +218,87 @@ function docLaiNhanSu() {
   props_().deleteProperty(P + 'NHAN_SU_N');
   return refreshMonth_('docLaiNhanSu');
 }
+/* ---------- AI ĐƯỢC LÀM ATVSLĐ (v4.14) ----------
+ *  File "NHÂN LỰC SAG và ATVSLĐ" của trung tâm (SETTINGS nhan_luc_id), đọc mỗi tuần một lần ở lượt quét 0h thứ Hai (lỗi thì đêm sau đọc lại).
+ *  Đúng hẳn theo file: có dấu x ở cột ATVSLĐ → P4 thành P3, P1/P2 được thêm atv; không có → P3 về P4_SAG, P1/P2 bỏ atv.
+ *  Không đổi cấp P1/P2, không đổi đội (đội theo file danh sách lao động). Để trống nhan_luc_id → không đụng gì. */
+const NHAN_LUC_TAB = 'Tổng hợp';
+/** Khóa so tên: bỏ hoa thường, khoảng trắng thừa, chỗ đặt dấu ("Thuỳ" = "Thùy"), nhưng khác dấu là khác tên. */
+function tenKey_(s) {
+  return String(s || '').normalize('NFD').toLowerCase().trim().split(/\s+/).map((w) => w.replace(/[\u0300-\u036f]/g, '') + (w.match(/[\u0300-\u036f]/g) || []).sort().join('')).join(' ');
+}
+/** Bảng của file + tài khoản → {ids: [VAE…], la: [dòng không biết là ai]}.
+ *  Mã và tên lệch nhau: nếu đúng một người cùng đội có tên đó thì lấy người đó (file từng ghi nhầm mã của người cũ), không thì tin mã.
+ *  Không có mã: tìm theo tên trong đội hoặc đội gốc. */
+function nhanLucFrom_(v, users) {
+  const cot = (r, re) => r.findIndex((c) => re.test(String(c).replace(/\s+/g, ' ').trim()));
+  const hr = v.findIndex((r) => cot(r, /^M[ãa] NV$/i) >= 0);
+  if (hr < 0) throw new Error('File nhân lực không có cột MÃ NV');
+  const cId = cot(v[hr], /^M[ãa] NV$/i), cTen = cot(v[hr], /^H[ọo] t[êe]n$/i), cDoi = cot(v[hr], /^Đơn vị$/i), cAt = cot(v[hr], /^ATVSL[DĐ]/i);
+  if (cTen < 0 || cDoi < 0 || cAt < 0) throw new Error('File nhân lực đổi tên cột');
+  const cfg = teamsCfg_();
+  const doi = (u) => { let k = teamKey_(u); if (k === 'STR') k = 'SCCT'; const t = k && cfg.find((c) => teamKey_(c.code) === k || teamKey_(c.name) === k); return t ? t.code : ''; };
+  const by = {}, ten = {};
+  users.forEach((u) => { const id = normId_(u.vaeco_id); if (!id || !truthy_(u.active)) return; by[id] = u; const k = tenKey_(u.full_name); (ten[k] = ten[k] || []).push(id); });
+  const ids = [], la = [];
+  v.slice(hr + 1).forEach((r) => {
+    const name = String(r[cTen] || '').trim(), id = vaeId_(r[cId]), d = doi(r[cDoi]);
+    if ((!name && !id) || String(r[cAt] || '').trim().toLowerCase() !== 'x') return;
+    const k = tenKey_(name);
+    let ra = by[id] ? id : '';
+    if (!ra || (k && tenKey_(by[ra].full_name) !== k)) {
+      const cung = (ten[k] || []).filter((x) => d && (by[x].team === d || by[x].home_team === d));
+      if (cung.length === 1) ra = cung[0];
+    }
+    if (!ra) la.push(name + (id ? ' (' + id + ')' : ''));
+    else if (ids.indexOf(ra) < 0) ids.push(ra);
+  });
+  return { ids: ids, la: la };
+}
+/** Đưa danh sách vào tài khoản. Ai đổi quyền thì phải đăng nhập lại. */
+function nhanLucApply_(ids) {
+  const t = cfg_('USERS'), len = [], xuong = [];
+  t.rows.forEach((u) => {
+    const id = normId_(u.vaeco_id);
+    if (!id || !truthy_(u.active)) return;
+    const co = ids.indexOf(id) >= 0, role = roleOf_(u.role), ql = rankOf_(role) <= 2;
+    if (co === (ql ? atvP3_(u.atv) : role === 'P3')) return;
+    if (ql) u.atv = co ? 'P3' : '';
+    else { u.role = co ? 'P3' : 'P4_SAG'; u.home_role = ''; }
+    u.token_ver = (Number(u.token_ver) || 0) + 1;
+    u.updated_by = 'NHAN_LUC'; u.updated_at = now_(); u._dirty = true;
+    (co ? len : xuong).push(id);
+  });
+  if (len.length || xuong.length) { save_(t); len.concat(xuong).forEach(dropUserCache_); }
+  return { len: len, xuong: xuong };
+}
+/** Đọc file và áp dụng nếu tuần này chưa làm (ep = true: làm ngay). Đọc lỗi hoặc danh sách ngắn bất thường → không đổi quyền ai, đêm sau đọc lại. */
+function nhanLuc_(ep) {
+  const id = String(setting_('nhan_luc_id') || '').trim(), pr = props_();
+  if (!id) return null;
+  const ngay = pr.getProperty(P + 'NHAN_LUC_DAY');
+  if (!ep && ngay && monday_(ngay) === monday_(ymd_())) return 'Tuần này đã đọc';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.openById(id).getSheetByName(NHAN_LUC_TAB);
+    if (!sh) throw new Error('Không có tab ' + NHAN_LUC_TAB);
+    const r = nhanLucFrom_(sh.getDataRange().getDisplayValues(), cfg_('USERS').rows);
+    const cu = String(pr.getProperty(P + 'NHAN_LUC_IDS') || '').split(' ').filter((x) => x).length;
+    if (r.ids.length < Math.max(20, cu * 0.6)) throw new Error('chỉ đọc được ' + r.ids.length + ' người (lần trước ' + cu + ')');
+    const k = nhanLucApply_(r.ids);
+    pr.setProperty(P + 'NHAN_LUC_IDS', r.ids.join(' '));
+    pr.setProperty(P + 'NHAN_LUC_DAY', ymd_());
+    audit_(SYS, 'docNhanLuc', ymd_(), r.ids.length + ' người làm ATVSLĐ · thêm: ' + (k.len.join(' ') || '0') + ' · bỏ: ' + (k.xuong.join(' ') || '0') + (r.la.length ? ' · không rõ là ai: ' + r.la.join(', ') : ''));
+    return { nguoi: r.ids.length, them: k.len, bo: k.xuong, khong_ro: r.la };
+  } catch (e) {
+    audit_(SYS, 'docNhanLucLoi', ymd_(), 'Giữ quyền đang có. ' + String(e.message || e).slice(0, 200));
+    return { loi: String(e.message || e) };
+  } finally { lock.releaseLock(); }
+}
+/** Chạy tay khi vừa sửa file nhân lực và không muốn chờ đến thứ Hai. */
+function docLaiNhanLuc() { const r = nhanLuc_(true); Logger.log(JSON.stringify(r)); return r; }
+
 /** Lịch đi làm của một người khi đội đã biết: lấy bảng của đội đó; ngày để trống mới lấy ở bảng khác (bảng đội gốc xét sau cùng). */
 function mergeCodes_(own, others) {
   const list = (own ? [own] : []).concat(others);
@@ -468,6 +549,7 @@ function dailyRefresh() {
   if (today.slice(8, 10) === '01' && Date.now() < dayStart_(today) + 36e5) return 'Ngày 1: monthClose (0:15) quét';
   const r = refreshMonth_('dailyRefresh');
   if (r) props_().setProperty(P + 'SCAN_DAY', today);
+  try { nhanLuc_(); } catch (e) { Logger.log('Đọc file nhân lực lỗi: ' + e); }
   try { notifyNeedReplace_(); } catch (e) { Logger.log('Báo cần người thay lỗi: ' + e); }
   return r;
 }
@@ -569,4 +651,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.12.1'; }
+function ver_21_cham_cong_() { return '4.14.0'; }

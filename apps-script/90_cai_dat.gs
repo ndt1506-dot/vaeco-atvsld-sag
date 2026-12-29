@@ -195,6 +195,9 @@ function applyPhanCap_() {
     }
   });
   save_(t);
+  // v4.14: ai được làm ATVSLĐ theo file nhân lực (bản đọc gần nhất), không theo dòng P3 của PHAN_CAP
+  const nl = String(setting_('nhan_luc_id') || '').trim() && props_().getProperty(P + 'NHAN_LUC_IDS');
+  if (nl) nhanLucApply_(nl.split(' '));
   const cache = CacheService.getScriptCache();
   const keys = Object.keys(map).map((id) => 'u3:' + id);
   for (let i = 0; i < keys.length; i += 100) cache.removeAll(keys.slice(i, i + 100));
@@ -278,4 +281,4 @@ function xoaTaiKhoanP0() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.12.0'; }
+function ver_90_cai_dat_() { return '4.14.0'; }

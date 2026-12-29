@@ -106,7 +106,35 @@ function drawBoard(j) {
   $$('[data-pd]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openPersonDay(INFO.tiles[b.dataset.pd]); }));
   $$('[data-na]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openNA(b.dataset.na); }));
   $$('[data-tau]', box).forEach((b) => b.addEventListener('click', () => { if (!dragPan.moved) openTau(INFO.tau[b.dataset.tau]); }));
+  centerTau(w);
   dragPan(w);
+}
+/** Tên tàu nằm giữa phần dải đang thấy: kéo ngang lịch thì tên đi theo, không ra khỏi dải */
+function centerTau(w) {
+  const corner = w && $('.mx-corner', w), bars = w ? $$('.tau-b, .tau-no', w) : [];
+  if (!bars.length) return;
+  let list = [], raf = 0;
+  const place = () => {
+    raf = 0;
+    const from = w.scrollLeft + corner.offsetWidth, to = w.scrollLeft + w.clientWidth;
+    list.forEach((x) => {
+      const l = Math.max(x.l, from), r = Math.min(x.r, to);
+      const dx = r > l ? Math.round(Math.max(-x.room, Math.min(x.room, (l + r - x.l - x.r) / 2))) : 0;
+      if (dx !== x.dx) { x.dx = dx; x.el.style.transform = dx ? `translateX(${dx}px)` : ''; }
+    });
+  };
+  const measure = () => {
+    const x0 = w.getBoundingClientRect().left + w.clientLeft - w.scrollLeft;
+    list = bars.map((b) => {
+      const el = b.firstElementChild, r = b.getBoundingClientRect(), cut = b.matches('.goi-t, .goi-s') && getComputedStyle(b);
+      const l = r.left - x0 + (cut ? parseFloat(cut.paddingLeft) : 0), e = r.right - x0 - (cut ? parseFloat(cut.paddingRight) : 0); // bỏ phần chia đôi
+      return { el, l, r: e, room: Math.max(0, (e - l - el.offsetWidth) / 2 - 8) };
+    });
+    place();
+  };
+  measure();
+  w.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(place); }, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(measure).observe(w);
 }
 
 /* ================= v4.17.0 – DẢI TÀU (từ file phân lịch tháng P0 nạp, máy chủ 4.15) =================
@@ -133,14 +161,26 @@ function tauRow(j, t) {
       on[i].forEach((r) => { if (!s.wps.includes(r)) s.wps.push(r); });
     }
   });
-  // mỗi line một dòng riêng: VNA (vàng) sát hàng người, LUF (đen) ở trên; trong một line thì dải dài nằm dưới, dải trùng ngày xếp lên trên
-  segs.sort((x, y) => x.luf - y.luf || (y.b - y.a) - (x.b - x.a) || x.a - y.a);
+  // Đội có hai line (Đội 5): mỗi line một dòng, VNA (vàng) sát hàng người, LUF (đen) ngay trên. Hai tàu cùng line gối nhau tối đa 3 ngày
+  // thì chung dòng, những ngày gối nhau chia đôi: tàu trước nửa trên, tàu sau nửa dưới. Đội khác: dải dài nằm dưới, dải trùng ngày xếp lên trên.
+  const twoLines = segs.some((s) => s.luf) && segs.some((s) => !s.luf);
+  segs.sort((x, y) => x.luf - y.luf || (twoLines ? 0 : (y.b - y.a) - (x.b - x.a)) || x.a - y.a || y.b - x.b);
   const lanes = [];
   segs.forEach((s) => {
-    const free = (l) => { if (l.luf !== s.luf) return false; for (let i = s.a; i <= s.b; i++) if (l[i]) return false; return true; };
-    s.k = lanes.findIndex(free);
+    s.cl = s.cr = 0; // số ngày gối với tàu trước / tàu sau trong cùng dòng
+    const fits = (l) => {
+      if (l.luf !== s.luf) return false;
+      const p = l.last;
+      if (twoLines && s.a <= p.b) return s.b > p.b && s.a > p.a + p.cl && p.b - s.a < 3; // mỗi tàu còn ít nhất một ngày không bị chia đôi
+      for (let i = s.a; i <= s.b; i++) if (l[i]) return false;
+      return true;
+    };
+    s.k = lanes.findIndex(fits);
     if (s.k < 0) s.k = lanes.push(Object.assign([], { luf: s.luf })) - 1;
-    for (let i = s.a; i <= s.b; i++) lanes[s.k][i] = true;
+    const l = lanes[s.k], p = l.last;
+    if (twoLines && p && s.a <= p.b) s.cl = p.cr = p.b - s.a + 1;
+    l.last = s;
+    for (let i = s.a; i <= s.b; i++) l[i] = true;
   });
   const row = Math.max(1, lanes.length), co = j.days.map((d, i) => lanes.some((l) => l[i]));
   let h = '';
@@ -150,8 +190,8 @@ function tauRow(j, t) {
     s.end = s.wps.map((r) => r.end).filter(Boolean).sort().pop() || j.days[s.b].date;
     const dem = s.wps.every((r) => /^dem/.test(fold(r.ca)));
     const tip = [`Tàu ${s.reg}`, main.desc || main.wp, `${fmtDate(s.start)} – ${fmtDate(s.end)}`, dem ? 'ca đêm' : ''].filter(Boolean).join(' · ');
-    const cls = ['tau-b', s.luf ? 'luf' : '', s.a === 0 && s.start < j.days[0].date ? 'truoc' : '', s.b === n - 1 && s.end > j.days[n - 1].date && !dem ? 'sau' : ''].filter(Boolean).join(' ');
-    h += `<button class="${cls}" style="grid-column:${s.a + 1}/${s.b + 2};grid-row:${row - s.k}" data-tau="${INFO.tau.push(s) - 1}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}"><span><b>${esc(s.reg)}</b></span></button>`;
+    const cls = ['tau-b', s.luf ? 'luf' : '', s.cl ? 'goi-t' : '', s.cr ? 'goi-s' : '', s.a === 0 && s.start < j.days[0].date ? 'truoc' : '', s.b === n - 1 && s.end > j.days[n - 1].date && !dem ? 'sau' : ''].filter(Boolean).join(' ');
+    h += `<button class="${cls}" style="grid-column:${s.a + 1}/${s.b + 2};grid-row:${row - s.k}${s.cl || s.cr ? `;--n:${s.b - s.a + 1};--cl:${s.cl};--cr:${s.cr}` : ''}" data-tau="${INFO.tau.push(s) - 1}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}"><span><b>${esc(s.reg)}</b></span></button>`;
   });
   for (let i = 0; i < n;) {
     if (co[i] || !tau.months.includes(j.days[i].date.slice(0, 7))) { i++; continue; }

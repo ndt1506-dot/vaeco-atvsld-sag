@@ -151,19 +151,60 @@ function rosterFrom_(ds, rot, date) {
   });
   return out;
 }
-/** Danh sách đội tại ngày date; null = chưa khai báo file. Đọc lỗi → giữ nguyên đội đang ghi trong app, không xếp lại theo bảng chấm công. */
+/** Chỉ giữ các cột cần dùng của hai tab, để cất lại dùng cả tuần (không cất tên, số điện thoại). */
+function rosterTrim_(ds, rot) {
+  const pick = (rows, res) => {
+    const idx = res.map((re) => (rows[0] || []).findIndex((c) => re.test(String(c).replace(/\s+/g, ' ').trim())));
+    if (idx.some((i) => i < 0)) throw new Error('File danh sách lao động đổi tên cột');
+    return rows.filter((r, i) => !i || /^VAE\d+$/.test(normId_(r[idx[0]]))).map((r) => idx.map((i) => String(r[i] == null ? '' : r[i]).replace(/\s+/g, ' ').trim()));
+  };
+  const hr = ds.findIndex((r) => r.some((c) => /^M[ãa] VAECO$/i.test(String(c).trim())));
+  if (hr < 0) throw new Error('Tab ' + NHAN_SU_TAB + ' không có cột Mã VAECO');
+  return { ds: pick(ds.slice(hr), [/^M[ãa] VAECO$/i, /^Đơn vị gốc$/i, /^Đơn vị hiện tại$/i, /^From$/i, /^To$/i]),
+    rot: pick(rot, [/^M[ãa] NV$/i, /^From$/i, /^To$/i, /Đơn vị đến/i]) };
+}
+/** Bản đọc gần nhất, cất ở Script Properties (mỗi ô tối đa 9 KB nên chia khúc). {id, day, ds, rot} hoặc null. */
+function rosterSaved_() {
+  const pr = props_(), n = Number(pr.getProperty(P + 'NHAN_SU_N') || 0);
+  if (!n) return null;
+  let s = '';
+  for (let i = 0; i < n; i++) s += pr.getProperty(P + 'NHAN_SU_' + i) || '';
+  try { return JSON.parse(s); } catch (e) { return null; }
+}
+function rosterSave_(o) {
+  const pr = props_(), s = JSON.stringify(o), SZ = 2800, n = Math.ceil(s.length / SZ), cu = Number(pr.getProperty(P + 'NHAN_SU_N') || 0);
+  pr.deleteProperty(P + 'NHAN_SU_N'); // đang ghi dở mà bị ngắt thì coi như chưa có, lần sau đọc lại file
+  for (let i = 0; i < n; i++) pr.setProperty(P + 'NHAN_SU_' + i, s.slice(i * SZ, (i + 1) * SZ));
+  for (let i = n; i < cu; i++) pr.deleteProperty(P + 'NHAN_SU_' + i);
+  pr.setProperty(P + 'NHAN_SU_N', String(n));
+}
+/** Thứ Hai của tuần chứa ngày d (yyyy-mm-dd). */
+function monday_(d) {
+  const t = new Date(d + 'T12:00:00+07:00');
+  return ymd_(new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 864e5));
+}
+/** Danh sách đội tại ngày date; null = chưa khai báo file.
+ *  File đọc mỗi tuần một lần (lượt quét 0h thứ Hai; lỗi thì đêm sau đọc lại), các ngày khác dùng bản đã cất: ngày From / To trong đó vẫn có hiệu lực đúng ngày.
+ *  Đọc lỗi → dùng bản tuần trước; chưa có bản nào → giữ nguyên đội đang ghi trong app, không xếp lại theo bảng chấm công. */
 function roster_(date) {
   const id = String(setting_('nhan_su_id') || '').trim();
   if (!id) return null;
+  let old = rosterSaved_();
+  if (old && old.id !== id) old = null;
+  if (old && monday_(old.day) === monday_(ymd_())) return rosterFrom_(old.ds, old.rot, date);
   try {
     const ss = SpreadsheetApp.openById(id);
     const v = (name) => { const sh = ss.getSheetByName(name); if (!sh) throw new Error('Không có tab ' + name); return sh.getDataRange().getDisplayValues(); };
-    const out = rosterFrom_(v(NHAN_SU_TAB), v(LUAN_CHUYEN_TAB), date);
+    const t = rosterTrim_(v(NHAN_SU_TAB), v(LUAN_CHUYEN_TAB));
+    const out = rosterFrom_(t.ds, t.rot, date);
     const n = Object.keys(out).filter((x) => out[x].team).length;
     if (n < 100) throw new Error('chỉ đọc được ' + n + ' người');
+    rosterSave_({ id: id, day: ymd_(), ds: t.ds, rot: t.rot });
+    audit_(SYS, 'docNhanSu', ymd_(), n + ' người');
     return out;
   } catch (e) {
-    audit_(SYS, 'docNhanSuLoi', date, 'Giữ đội đang ghi trong app. ' + String(e.message || e).slice(0, 200));
+    audit_(SYS, 'docNhanSuLoi', date, (old ? 'Dùng bản đọc ngày ' + old.day + '. ' : 'Giữ đội đang ghi trong app. ') + String(e.message || e).slice(0, 200));
+    if (old) return rosterFrom_(old.ds, old.rot, date);
     const out = {};
     cfg_('USERS').rows.forEach((u) => {
       const uid = normId_(u.vaeco_id);
@@ -171,6 +212,11 @@ function roster_(date) {
     });
     return out;
   }
+}
+/** Chạy tay khi vừa sửa file danh sách lao động và không muốn chờ đến thứ Hai: đọc lại file và xếp đội ngay. */
+function docLaiNhanSu() {
+  props_().deleteProperty(P + 'NHAN_SU_N');
+  return refreshMonth_('docLaiNhanSu');
 }
 /** Lịch đi làm của một người khi đội đã biết: lấy bảng của đội đó; ngày để trống mới lấy ở bảng khác (bảng đội gốc xét sau cùng). */
 function mergeCodes_(own, others) {
@@ -523,4 +569,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.12.0'; }
+function ver_21_cham_cong_() { return '4.12.1'; }

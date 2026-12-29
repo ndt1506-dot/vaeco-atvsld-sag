@@ -122,6 +122,24 @@ eq('sang ngày mới quét lại', typeof s.run('dailyRefresh()'), 'object');
 s.at('2027-01-01T00:10:00+07:00');
 eq('ngày 1 để monthClose quét', s.run('dailyRefresh()'), 'Ngày 1: monthClose (0:15) quét');
 
+/* 3b. File danh sách lao động: mỗi tuần đọc một lần, thứ Hai */
+s = mayChu(books(), '2026-12-29T10:00:00+07:00'); s.props['V3_MONTH_2026-12'] = 't12';
+const doi = (n) => s.run(`roster_(ymd_())['${id(n)}'].team`);
+const lcSheet = s.ss.ns.sh['Luân chuyển nội bộ'];
+eq('đọc lần đầu', doi(7), 'Đội 1');
+eq('cất bản đọc, không cất tên', [Number(s.props.V3_NHAN_SU_N) > 1, Object.keys(s.props).some((k) => /Người/.test(s.props[k])), Object.values(s.props).every((v) => Buffer.byteLength(v) < 9000)], [true, false, true]);
+lcSheet.v.push(['', id(7), '01/12/2026', '', 'Đội 3']);
+s.at('2026-12-30T00:10:00+07:00'); eq('trong tuần: chưa đọc lại', doi(7), 'Đội 1');
+s.at('2027-01-01T00:20:00+07:00'); eq('trong tuần: hết hạn vẫn đúng ngày', doi(4), 'SCCT');
+s.at('2027-01-03T23:50:00+07:00'); eq('Chủ nhật vẫn dùng bản cũ', doi(7), 'Đội 1');
+s.at('2027-01-04T00:10:00+07:00'); eq('thứ Hai đọc lại', doi(7), 'Đội 3');
+lcSheet.v.push(['', id(7), '02/01/2027', '', 'Đội 6']);
+s.at('2027-01-05T09:00:00+07:00');
+s.run("props_().deleteProperty(P + 'NHAN_SU_N')"); eq('đọc lại bằng tay', doi(7), 'Đội 6');
+s.at('2027-01-11T00:10:00+07:00'); delete s.ss.ns.sh['Luân chuyển nội bộ']; eq('thứ Hai file lỗi: dùng bản tuần trước', doi(7), 'Đội 6');
+s.ss.ns.sh['Luân chuyển nội bộ'] = lcSheet; lcSheet.v.push(['', id(7), '10/01/2027', '', 'Đội 4']);
+s.at('2027-01-12T00:10:00+07:00'); eq('đêm sau tự đọc lại', doi(7), 'Đội 4');
+
 /* 4. File lỗi → giữ đội đang ghi trong app; chưa khai báo file → cách cũ */
 s = mayChu(books(), '2026-12-29T10:00:00+07:00'); s.props['V3_MONTH_2026-12'] = 't12'; delete s.ss.ns.sh['Luân chuyển nội bộ'];
 s.run("buildMonth_('2026-12')");

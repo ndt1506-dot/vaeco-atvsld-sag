@@ -411,3 +411,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Bản in: mỗi mục một dòng, SAG có cột sáng và cột chiều; phiếu không có finding vừa một trang A4 ngang.
 - Phát hành: dán `00`, `51`, `60`, `90` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào, sổ không đổi. Bản đang chạy của `90_cai_dat.gs` có thêm hàm tạm ở cuối: giữ lại khi dán.
 - Test: `node tests/checklist_theo_ca.test.js` (hạng mục hai bên, giờ điền phiếu, nhắc ca so mọi mã ca), `node tests/checklist_mot_muc.test.js` (thẻ một mục, nhiều finding, phiếu kiểu cũ, ghi và đọc lại qua máy chủ).
+- Đã gộp vào `main` ngày 30/12/2026 với `[skip netlify]` (chủ app chọn): web Squad 5 và GitHub Pages nhận 4.18.0, Netlify vẫn 4.17.9, máy chủ thật vẫn 4.15.2 nên thông báo khi đã đóng app còn theo mốc cũ. Hai bản web mở được phiếu của nhau. Lần gộp sau không ghi `[skip netlify]` thì Netlify lên luôn bản này: lên máy chủ 4.16.0 trước.

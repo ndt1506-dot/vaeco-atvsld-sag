@@ -47,7 +47,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `lib/db.js` | IndexedDB: phiếu, kết quả, ảnh chờ gửi |
 | `core/quyen.js` | `APP_VERSION`, `ROLES`, `normRole`, `canTake`, `canSetRole`, `rolesBelow`, `myTeams` – **luật quyền phía máy**, phải khớp `apps-script/10_xac_thuc_quyen.gs` |
 | `core/tien_ich.js` | `$ $$ esc fold fmtDate…`, `isP1/isMgr/isP4` |
-| `core/hang_muc.js` | Checklist mới (v4.9): phần của ca `PHASES`, danh mục `CHECKLIST`, giờ mở từng phần `phaseWindow` – phải khớp `51_hang_muc.gs`, `20_doi_ma_ca.gs` |
+| `core/hang_muc.js` | Mục checklist lấy từ HANG_MUC (`normItem`), khung giờ điền phiếu (`phaseWindow`, `dayState`, khớp `20_doi_ma_ca.gs`), buổi đang diễn ra (`buoiNow`). `CHECKLIST`: các việc nhỏ của bản 4.9 – 4.17, chỉ để mở phiếu cũ, **không sửa** |
 | `core/ma_ca.js` | Mã ca (`shiftInfo`, `shiftText`), zone/tổ (`zoneLabel`, `toKeyOf`, `toLabel`), thứ tự người (`personCmp`, `toOrder`) |
 | `core/api.js` | Trạng thái `S`, `api()`, `cached()` |
 | `core/web_doi.js` | Chạy như app con trong web nội bộ đội (`WEB_DOI`, v4.7) |
@@ -62,7 +62,7 @@ Không có bước build: mỗi file là một thẻ `<script>`, dùng chung bi�
 | `lib/nghe_offline.js`, `lib/nghe_worker.js`, `lib/nghe_may.js`, `lib/nghe_chon.js`, `lib/ngu_canh.bin`, `lib/cau_finding.txt` | Bộ nghe tiếng Việt chạy trên máy, có mạng hay không đều dùng, tự tải khi vào app (v4.11, v4.12): giao diện + ghi âm · tải, lưu, nạp mô hình · tiếng → các câu có thể đúng · chọn chữ hợp nghĩa · tần suất chữ tiếng Việt thường · **kiến thức về câu finding (thêm chữ ở đây)** |
 | `views/info.js` | Thông tin chung (lịch tuần/tháng) |
 | `views/deploy.js` | Triển khai: việc của tôi + theo dõi (P1/P2) |
-| `views/checklist.js` | Màn chấm checklist, nhiều finding/ảnh mỗi mục, khắc phục, nộp, ký tên |
+| `views/checklist.js` | Màn chấm checklist: mỗi mục một thẻ, nhiều finding/ảnh mỗi mục, khắc phục, ký tên, nộp, bản in, bản mẫu |
 | `views/assign.js` | **Phân công** – mục 6 |
 | `views/quick.js` | Báo nhanh (nút máy ảnh) |
 | `views/reports.js` | Tra cứu, Thống kê, CSV |
@@ -158,7 +158,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 | `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Ngày 1 thì `monthClose` quét |
 | `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
 | `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
-| `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, giờ mở từng phần checklist, 60 và 20 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
+| `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, lúc vào ca, lượt buổi chiều của SAG, 60 và 30 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
 
 ## 8. Phát hành (đọc kỹ – mỗi lần Netlify triển khai tốn credit)
 
@@ -242,16 +242,15 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Thêm file/thư mục mới ở gốc repo mà app cần: thêm vào `FILES` trong `deploy/update-atvsld.sh` của web đội.
 - Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 10 phút.
 
-## Checklist theo đầu / giữa / cuối ca (web 4.9.0 / máy chủ 4.7.0, 12/2026)
-- Phần của ca (`sessions` trong HANG_MUC, `buoi` trong KET_QUA/PHAT_HIEN): `D` đầu ca, `G` giữa ca, `K` cuối ca, `P` phát sinh (ATVSLĐ, không bắt buộc). `S`/`C`/`X` là phiếu cũ: app vẫn mở được, vẽ theo buổi sáng / chiều.
-- Mỗi dòng trong `content` là một việc chấm riêng: `item_id` = `<mã nhóm>_<dòng>` (`SAG02_1`), kết quả `<phieu_id>_SAG02_1_D`. Thứ tự dòng là khóa → **không chèn/xóa dòng giữa chừng** khi đã có phiếu, chỉ thêm xuống cuối. Thống kê gộp về nhóm bằng `groupId_`.
+## Checklist theo đầu / giữa / cuối ca (web 4.9.0 – 4.17.11, từ 4.18.0 chỉ còn để mở phiếu cũ)
+- Phiếu mới chấm theo mục "Quay lại checklist trước 4.9" ở cuối file. Phần dưới đây mô tả phiếu đã chấm bằng bản 4.9 – 4.17 mà app vẫn mở, xem và làm nốt được.
+- Phần của ca (`buoi` trong KET_QUA/PHAT_HIEN): `D` đầu ca, `G` giữa ca, `K` cuối ca, `P` phát sinh (ATVSLĐ, không bắt buộc).
+- Mỗi dòng của `CHECKLIST` là một việc chấm riêng: `item_id` = `<mã nhóm>_<dòng>` (`SAG02_1`), kết quả `<phieu_id>_SAG02_1_D`. Thứ tự dòng là khóa → **không chèn/xóa/sửa dòng nào**. Thống kê gộp về nhóm bằng `groupId_`.
 - Phát sinh / định kỳ (`P`, mục 7–9 ATVSLĐ, v4.14.2): thu gọn hai cấp, bình thường không chấm; không tính vào tiến độ, ký nộp hay nhắc ca. Có sự kiện thì mở một hoặc nhiều mục để chấm (`extraHtml` trong checklist.js).
 - Giờ mở: đầu ca từ 0h ngày làm; giữa ca = vào ca + 60 phút; cuối ca = vào ca + 300 phút; tất cả mở đến hết ngày. Ca qua nửa đêm: đến 60 phút sau khi tan ca (`NIGHT_GRACE` hai bên phải giống nhau). Mã ca không có giờ: tính từ việc chấm đầu tiên. Mã có hai khoảng giờ: chỉ tính khoảng đầu.
 - App chỉ cho chạm = đạt, vuốt phải (hoặc nút cờ) = không đạt → bắt mô tả/ảnh. Chấm xong việc cuối tự mở bảng ký; phải ký mới nộp. Chữ ký chỉ lưu trên máy người ký.
-- Thông báo: xem mục "Nhắc theo ca" (4.14.0 / 4.9.0).
-- Đổi danh mục trên sổ thật: chạy tay `apDungChecklistMoi()` (`51_hang_muc.gs`) **sau** khi đã triển khai máy chủ 4.7.0. App 4.9.0 gặp máy chủ cũ thì dùng `CHECKLIST` có sẵn trong app.
-- Phát hành: máy chủ 4.7.0 → `apDungChecklistMoi()` → gộp web, làm liền nhau.
-- Test: `node tests/checklist_theo_ca.test.js` (danh mục hai bên, giờ mở mọi mã ca, nhắc đúng một lần).
+- Thông báo: xem mục "Nhắc theo ca".
+- Tab HANG_MUC trên sổ thật chưa bao giờ đổi sang cách chia này (hàm đổi chưa từng chạy, đã bỏ ở máy chủ 4.16.0): app 4.9 – 4.17 dùng `CHECKLIST` có sẵn trong app.
 
 ## Nút micro ở ô mô tả finding (web 4.8.0, 12/2026)
 - `js/lib/giong_noi.js`: `micWrap(<textarea>)` thêm nút "Nói"; dùng ở `#qcNote` (Báo nhanh) và `.fnote` (checklist). Máy chủ không đổi.
@@ -303,7 +302,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Khác khi máy chủ còn 4.6.0: chưa có thông báo lúc vào ca và trước khi hết ca; ca đêm phải chấm xong trước 0 giờ (giữa ca, cuối ca mở chậm nhất 23:00 – `phaseWindow`).
 
 ## Nhắc theo ca có âm thanh (web 4.14.0 / máy chủ 4.9.0, 12/2026)
-- Mốc: `D` vào ca, `G` +60 phút, `C` +300 phút (mở đầu ca / giữa ca / cuối ca); `K` còn 60 phút, `R` còn 20 phút hết ca. Phiếu đã nộp thì không nhắc. Hai nơi tính mốc phải khớp: `NHAC.marks` (`js/lib/nhac_ca.js`) và `shiftRemindKinds_` (`90_cai_dat.gs`); test so mọi mã ca.
+- Mốc (4.18.0 / 4.16.0, chủ app chọn bốn lần): `D` vào ca; `C` +300 phút, đến lượt buổi chiều, chỉ SAG; `K` còn 60 phút; `R` còn 30 phút hết ca (trước đó 20). Đã bỏ `G` +60 phút. Phiếu đã nộp thì không nhắc. Hai nơi tính mốc phải khớp: `NHAC.marks` (`js/lib/nhac_ca.js`) và `shiftRemindKinds_` (`90_cai_dat.gs`); test so mọi mã ca.
 - App đang mở: tự tính giờ trên máy (chạy cả khi mất mạng, cả với máy chủ 4.6.0), tiếng gõ gỗ `go.mp3`, riêng `R` dùng `gap.mp3` và thẻ đỏ giữ đến khi bấm. Trình duyệt chỉ cho phát tiếng sau khi người dùng đã chạm vào trang; chưa chạm thì kêu ở lần chạm đầu. Đang ghi âm finding thì chỉ rung. iPhone không có rung từ trang web.
 - App đã đóng: cần máy chủ 4.9.0. Thông báo đẩy của web **không chọn được âm thanh, màu nền hay kiểu rung** (Android 8 trở lên bỏ qua `vibrate`/`silent`); máy kêu tiếng thông báo của máy. `R` có 🔴 ở tiêu đề và biểu tượng đỏ `icons/gap-192.png`. Muốn tiếng riêng khi app đóng thì phải làm app Android/iOS thật.
 - Chống trùng: khóa `<ngày>|<loại>` ở localStorage `nhac_da`; sw.js hỏi app (`askApp`), người dùng đang nhìn app thì không hiện thêm thông báo của máy (trừ Safari, bắt buộc phải hiện).
@@ -315,7 +314,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Máy chủ 4.10.2: P0 đổi mật khẩu được trong màn Tài khoản (trước đó lỗi `pw_salt`); đổi xong thì máy khác đang đăng nhập P0 phải đăng nhập lại (`V3_P0_VER`). Trong app và sổ, P0 mang mã giả `P0_CODE` (VAE + số) để báo nhanh / ảnh finding nhận được và mã đăng nhập thật không lộ. Đăng nhập vẫn phải gõ mã thật. Thêm chức năng mới tìm người theo `findUser_(me.vaeco_id)` thì nhớ P0 không có dòng trong USERS.
 - `90_cai_dat.gs` bản 4.9.0 và 4.10.0 trong repo bị mất `mgrPinMap_`, `applyPhanCap_`, `apDungPhanCap`, `installTriggers`, và `datLichNhacCa` tự gọi chính nó. **Không dán hai bản đó**; 4.10.1 đã khôi phục.
 - Trước khi dán máy chủ: chạy `node tests/may_chu_du_ham.test.js` (hàm bị mất, khai báo trùng, lịch nhắc ca).
-- Máy chủ thật chạy 4.10.2 từ 26/12/2026 (phiên bản triển khai 30, cùng địa chỉ). `apDungChecklistMoi()` chưa chạy.
+- Máy chủ thật chạy 4.10.2 từ 26/12/2026 (phiên bản triển khai 30, cùng địa chỉ).
 - `datLichNhacCa` chỉ xóa được lịch do chính tài khoản đang chạy nó tạo. Hiện có hai lịch `shiftReminder`: 15 phút (tài khoản chủ hệ thống) và 5 phút (tài khoản triển khai); `V3_SHIFT_SENT` dùng chung nên không nhắc hai lần. Muốn gọn thì chủ hệ thống xóa lịch 15 phút ở trang Kích hoạt.
 
 ## Đội theo file danh sách lao động, quét 0h (máy chủ 4.12.0, 12/2026)
@@ -389,7 +388,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 ## Checklist mẫu giống checklist thật (web 4.17.8, 12/2026)
 - Chủ app yêu cầu: bản mẫu có cấu trúc và thao tác y như checklist thật, chỉ không lưu. Bản mẫu dùng thẳng `renderChecklist` với phiếu giả `ph.mau = true` (mã `MAU_…`), nên sửa màn chấm thật là bản mẫu đổi theo.
 - Kết quả nằm trong `TPL` (bộ nhớ trang): không ghi IndexedDB, không gửi máy chủ, thoát là mất. Ghi dữ liệu trong màn chấm phải qua `ckPut`; chỗ nào gọi máy chủ thì kiểm tra `ph.mau`.
-- Khác phiếu thật: mở sẵn cả ba phần, không khóa theo giờ ca (`phaseWindow`); có khung báo, nhãn "BẢN MẪU" (cả khi in, cả trong báo cáo Zalo), nút "Làm lại"; P1 đổi được đội. Nút chụp ảnh ở thanh điều hướng bị chặn khi đang ở bản mẫu vì nó báo finding thật.
+- Khác phiếu thật: không khóa theo ngày, giờ (`phaseWindow`); có khung báo, nhãn "BẢN MẪU" (cả khi in, cả trong báo cáo Zalo), nút "Làm lại"; P1 đổi được đội. Nút chụp ảnh ở thanh điều hướng bị chặn khi đang ở bản mẫu vì nó báo finding thật.
 - Vào / thoát chỉ qua `go('deploy', { mau: true })` và `go(màn khác)`: `tplStart` / `tplStop`. Bản mẫu là một bước riêng trong lịch sử (`history.state.mau`) nên nút Quay lại của máy thoát đúng về màn trước.
 - 4.17.7 và 4.17.8 phát hành lên Netlify cùng một lần ngày 30/12/2026, máy chủ giữ 4.15.2.
 
@@ -400,3 +399,16 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Test: `node tests/the_nguoi.test.js`.
 - 4.17.9 phát hành lên Netlify ngày 30/12/2026, máy chủ giữ 4.15.2.
 - 4.17.10 thử thêm dòng zone chữ đen dưới tên (chủ app hỏi), xem hình xong chủ app bảo bỏ. 4.17.11 giống hệt 4.17.9: thẻ người **không ghi zone**, xem khi rê chuột hoặc bấm vào thẻ. Hai bản này gộp vào `main` ngày 30/12/2026 với `[skip netlify]`, Netlify vẫn 4.17.9.
+
+## Quay lại checklist trước 4.9, cách dùng mới (web 4.18.0 / máy chủ 4.16.0, 12/2026)
+- Chủ app yêu cầu (30/12/2026): lấy lại checklist trước đây nhưng giữ phong cách và cách dùng của checklist mới, một mục ghi được nhiều finding. Chủ app chọn "Sáng và chiều như cũ" cho cách chia, và bốn lần nhắc bỏ giữa ca, lần cuối 30 phút trước khi hết ca.
+- Mỗi dòng HANG_MUC là một mục = một thẻ (`itemHtml` trong checklist.js): số, tên, nội dung, phương pháp, thời lượng lấy nguyên từ HANG_MUC, chữ trong `[[ ]]` hiện đỏ (`rich`). Sửa chữ ở Quản trị → Hạng mục là app đổi theo.
+- SAG: 9 mục, chấm buổi sáng `S` và buổi chiều `C` (18 lần). ATVSLĐ: 6 mục, một lần trong ngày `X`; mục 7–9 (`section` = `extra`) thu gọn, chỉ chấm khi có, không tính vào tiến độ. Mở cả ngày, không khóa theo giờ ca. Mã kết quả như trước 4.9: `<phieu_id>_SAG04_S`.
+- Cách dùng: chạm thẻ = đạt, vuốt phải hoặc nút cờ = không đạt → bảng chụp ảnh + mô tả. Nhiều finding: nút "＋ Thêm finding" hoặc vuốt tiếp thẻ đỏ, tối đa 10 mỗi mục mỗi buổi. Khung khắc phục thu gọn một dòng (`fixHtml`). Chấm đủ thì tự mở bảng ký; phải ký mới nộp.
+- Phiếu đã có kết quả kiểu 4.9 – 4.17 (`SAG04_2` ở `D`/`G`/`K`/`P`): `kieuCu` nhận ra, app vẽ và cho làm nốt theo kiểu đó. Vì vậy `CHECKLIST` trong hang_muc.js phải giữ nguyên từng chữ (test giữ mã băm).
+- `buildModel` (checklist.js) là chỗ duy nhất quyết định cách chia, dùng chung cho màn chấm, xem phiếu (info.js), báo nhanh, bản in, bản mẫu, Zalo. `model.one` = mỗi mục một thẻ.
+- Báo nhanh vào phiếu SAG: chọn sẵn buổi đang diễn ra (`buoiNow`: 5 giờ đầu ca là sáng, sau đó là chiều), đổi được.
+- Bản in: mỗi mục một dòng, SAG có cột sáng và cột chiều; phiếu không có finding vừa một trang A4 ngang.
+- Phát hành: dán `00`, `51`, `60`, `90` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào, sổ không đổi. Bản đang chạy của `90_cai_dat.gs` có thêm hàm tạm ở cuối: giữ lại khi dán.
+- Test: `node tests/checklist_theo_ca.test.js` (hạng mục hai bên, giờ điền phiếu, nhắc ca so mọi mã ca), `node tests/checklist_mot_muc.test.js` (thẻ một mục, nhiều finding, phiếu kiểu cũ, ghi và đọc lại qua máy chủ).
+- Đã gộp vào `main` ngày 30/12/2026 với `[skip netlify]` (chủ app chọn): web Squad 5 và GitHub Pages nhận 4.18.0, Netlify vẫn 4.17.9, máy chủ thật vẫn 4.15.2 nên thông báo khi đã đóng app còn theo mốc cũ. Hai bản web mở được phiếu của nhau. Lần gộp sau không ghi `[skip netlify]` thì Netlify lên luôn bản này: lên máy chủ 4.16.0 trước.

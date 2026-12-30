@@ -5,8 +5,9 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-/** bỏ dấu [[ ]] của nội dung checklist bản cũ */
-const plain = (s) => String(s ?? '').replace(/\[\[(.+?)\]\]/g, '$1');
+/** Nội dung checklist: chữ trong [[ ]] là chữ nhấn (màu đỏ, đậm). rich: ra HTML; plain: bỏ dấu */
+const rich = (s) => esc(s).replace(/\[\[([\s\S]+?)\]\]/g, '<em class="hl">$1</em>');
+const plain = (s) => String(s ?? '').replace(/\[\[([\s\S]+?)\]\]/g, '$1');
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };

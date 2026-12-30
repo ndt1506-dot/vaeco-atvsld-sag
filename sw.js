@@ -1,5 +1,5 @@
 /* Service Worker – lưu giao diện để mở app khi mất mạng */
-const VERSION = 'vaeco-sag-atvsld-v4.17.11';
+const VERSION = 'vaeco-sag-atvsld-v4.18.0';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/config.js', './js/lib/db.js', './js/core/quyen.js', './js/core/tien_ich.js', './js/core/ma_ca.js', './js/core/hang_muc.js', './js/core/api.js', './js/core/web_doi.js', './js/core/giao_dien.js', './js/core/dang_nhap.js', './js/core/dieu_huong.js', './js/core/dong_bo.js', './js/core/tai_khoan.js', './js/lib/photo.js', './js/lib/push.js', './js/lib/nhac_ca.js', './js/am-thanh/go.mp3', './js/am-thanh/gap.mp3', './js/lib/giong_noi.js', './js/lib/nghe_offline.js', './js/lib/nghe_worker.js', './js/lib/nghe_may.js', './js/lib/nghe_chon.js', './js/lib/cau_finding.txt', './js/views/info.js', './js/views/deploy.js', './js/views/checklist.js', './js/views/assign.js', './js/views/bieu_do.js', './js/views/reports.js', './js/views/admin.js', './js/views/quick.js', './js/lib/doc_xlsx.js', './js/views/phan_lich.js', './js/main.js',
@@ -36,7 +36,7 @@ self.addEventListener('push', (e) => {
 });
 /* silent chỉ có tác dụng trên máy tính; Android và iPhone luôn kêu tiếng thông báo của máy. */
 function showNote(d, silent) {
-  const red = d.kind === 'R'; // v4.14: còn 20 phút hết ca → chấm đỏ + biểu tượng đỏ (web không đổi được màu nền thông báo)
+  const red = d.kind === 'R'; // còn 30 phút hết ca → chấm đỏ + biểu tượng đỏ (web không đổi được màu nền thông báo)
   return self.registration.showNotification((red ? '🔴 ' : '') + (d.title || 'VAECO · SAG & ATVSLĐ'), {
     body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag && !silent, silent, requireInteraction: red,
     // v4.4.2: ô bên phải thông báo (Chrome Android luôn để dành; không có icon thì tự vẽ vòng xám chữ "V") → ảnh trong suốt cho trống

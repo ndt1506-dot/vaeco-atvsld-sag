@@ -398,3 +398,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - "n vấn đề", "n báo nhanh" luôn ở các dòng bên dưới, căn phải, đỏ trước xanh sau.
 - "ATVSLĐ" và "Không phân công" vừa khít một dòng ở cột 184px, nên cột ngày trên điện thoại cũng rộng 184px (trước 168px). Đổi cỡ chữ hay độ rộng cột thì đo lại dòng này.
 - Test: `node tests/the_nguoi.test.js`.
+- 4.17.9 phát hành lên Netlify ngày 30/12/2026, máy chủ giữ 4.15.2.

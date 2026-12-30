@@ -55,10 +55,10 @@ function enablePKT_() {
 }
 /** Lịch chạy 5 phút một lần. Mỗi phân công nhắc mỗi loại đúng một lần (khóa ở V3_SHIFT_SENT):
  *  - T: 30 phút trước giờ vào ca (ca bắt đầu từ 7:30 trở xuống đã có nhắc 7:00 sáng);
- *  - D / G / C (v4.9): đến giờ mở phần đầu ca / giữa ca (+60 phút) / cuối ca (+300 phút);
- *  - K / R (v4.9): còn 60 phút / 20 phút hết ca mà phiếu chưa nộp. Xét cả ca đêm bắt đầu từ hôm qua.
+ *  - D (v4.9): vào ca; C (v4.16): đến lượt buổi chiều của SAG, 300 phút sau khi vào ca;
+ *  - K / R (v4.9): còn 60 phút / 30 phút (trước 4.16: 20 phút) hết ca mà phiếu chưa nộp. Xét cả ca đêm bắt đầu từ hôm qua.
  *  App đang mở thì tự kêu tiếng riêng theo cùng các mốc này (js/lib/nhac_ca.js). */
-const SHIFT_KINDS = 'TDGCKR'; // trùng lúc thì chỉ gửi loại đứng sau
+const SHIFT_KINDS = 'TDCKR'; // trùng lúc thì chỉ gửi loại đứng sau
 function shiftReminder() {
   const today = ymd_(), yest = addDays_(today, -1), now = Date.now();
   const pr = props_();
@@ -84,14 +84,14 @@ function shiftReminder() {
   return msgs.length ? pushSend_(msgs) : { sent: 0 };
 }
 function uniqMonths_(days) { const o = {}; days.forEach((d) => { o[ymOf_(d)] = 1; }); return Object.keys(o); }
-/** Lúc này cần nhắc loại nào cho phân công này, theo thứ tự SHIFT_KINDS. Các mốc phải khớp NHAC.marks (js/lib/nhac_ca.js) và PHASE_AFTER (js/core/hang_muc.js). */
+/** Lúc này cần nhắc loại nào cho phân công này, theo thứ tự SHIFT_KINDS. Các mốc phải khớp NHAC.marks (js/lib/nhac_ca.js). */
 function shiftRemindKinds_(a, nowMs) {
   const s = shiftSpan_(a.work_code);
   if (!s) return []; // mã không có giờ ca (trực oncall…): chỉ có nhắc 7:00 sáng
   const m = (nowMs - dayStart_(a.shift_date)) / 60000;
   const at = (x, to) => x < s[1] && m >= x && m < to;
-  const on = { T: s[0] > PUSH_MORNING_HOUR * 60 + 30 && at(s[0] - 30, s[0]), D: at(s[0], s[0] + 40), G: at(s[0] + 60, Math.min(s[0] + 100, s[1])),
-    C: at(s[0] + 300, Math.min(s[0] + 340, s[1])), K: at(s[1] - 60, s[1] - 20), R: at(s[1] - 20, s[1]) };
+  const on = { T: s[0] > PUSH_MORNING_HOUR * 60 + 30 && at(s[0] - 30, s[0]), D: at(s[0], s[0] + 40),
+    C: a.branch === 'SAG' && at(s[0] + 300, Math.min(s[0] + 340, s[1])), K: at(s[1] - 60, s[1] - 30), R: at(s[1] - 30, s[1]) };
   return SHIFT_KINDS.split('').filter((k) => on[k]);
 }
 function shiftRemindMsg_(k, to, list, nowMs) {
@@ -99,9 +99,9 @@ function shiftRemindMsg_(k, to, list, nowMs) {
   const o = { to: to, url: './?date=' + a.shift_date };
   if (k === 'T') return Object.assign(o, { tag: 'shift-' + a.shift_date, title: 'Sắp vào ca ' + a.work_code + ' – ' + brs,
     body: 'Bạn có lịch kiểm tra ' + brs + ' ca ' + a.work_code + ' hôm nay\n' + line + '\nĐiền checklist trong giờ ca.' });
-  Object.assign(o, { kind: k, date: a.shift_date, tag: 'nhac-' + a.shift_date + '-' + k, ttl: k === 'R' ? 1200 : 2400 }); // máy tắt mạng lâu quá thì bỏ, không báo muộn
-  const open = { D: 'đầu ca', G: 'giữa ca', C: 'cuối ca' }[k];
-  if (open) return Object.assign(o, { title: 'Đã mở checklist ' + open, body: 'Kiểm tra ' + brs + ' phần ' + open + '\n' + line });
+  Object.assign(o, { kind: k, date: a.shift_date, tag: 'nhac-' + a.shift_date + '-' + k, ttl: k === 'K' || k === 'R' ? 1800 : 2400 }); // máy tắt mạng lâu quá thì bỏ, không báo muộn
+  if (k === 'D') return Object.assign(o, { title: 'Đã vào ca, mở checklist ' + brs, body: line });
+  if (k === 'C') return Object.assign(o, { title: 'Đến lượt 2 của checklist SAG', body: 'Chấm phần Buổi chiều\n' + line });
   const left = Math.max(1, Math.ceil(shiftSpan_(a.work_code)[1] - (nowMs - dayStart_(a.shift_date)) / 60000));
   return Object.assign(o, { title: 'Còn ' + left + ' phút hết ca', body: (k === 'R' ? 'Chưa nộp' : 'Kiểm tra lại') + ' checklist ' + brs + '. Làm nốt và ký xác nhận.\n' + line });
 }
@@ -212,7 +212,7 @@ function installTriggers() {
   ScriptApp.getProjectTriggers().filter((t) => ['hourlyRefresh', 'weeklyRefresh', 'newMonthCheck', 'monthClose', 'pushMorning', 'pushSchedule', 'periodClose', 'yearClose'].indexOf(t.getHandlerFunction()) >= 0)
     .forEach((t) => ScriptApp.deleteTrigger(t));
   datLichQuet(); // quét lịch đi làm một lần mỗi ngày lúc 0h
-  datLichNhacCa(); // nhắc mở từng phần, 60 và 20 phút trước khi hết ca
+  datLichNhacCa(); // nhắc trong ca
   ScriptApp.newTrigger('pushSchedule').timeBased().everyDays(1).atHour(4).inTimezone(TZ).create();
   if (!setting_('scan_teams')) setSetting_('scan_teams', SCAN_TEAMS_DEFAULT.join(', '), 'Các đội quét bảng chấm công (cách nhau dấu phẩy). BGĐ không quét.');
   enablePKT_();
@@ -281,4 +281,4 @@ function xoaTaiKhoanP0() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.14.0'; }
+function ver_90_cai_dat_() { return '4.16.0'; }

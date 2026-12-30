@@ -168,12 +168,12 @@ async function exportCsv(kind, f) {
     downloadCsv(`phieu_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
       ['work_code', 'Ca'], [(r) => (r.status === 'submitted' ? 'Đã nộp' : 'Chưa nộp'), 'Trạng thái'], ['done', 'Đã chấm'], ['total', 'Tổng mục'], ['nil', 'NIL'], ['finding', 'FINDING'], ['open_findings', 'Finding mở'], [(r) => fmtTime(r.submitted_at), 'Nộp lúc']], j.rows);
   } else if (kind === 'findings') {
-    downloadCsv(`finding_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], [(r) => buoiLabel(r.buoi), 'Phần của ca'],
+    downloadCsv(`finding_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], [(r) => buoiLabel(r.buoi), 'Buổi'],
       ['item_group', 'Hạng mục'], ['note', 'Mô tả'], ['reported_name', 'Người báo'], [(r) => fmtTime(r.reported_at), 'Thời điểm'], [(r) => (r.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'), 'Khắc phục'], ['fix_note', 'Nội dung khắc phục'],
       [(r) => finPhotos(r).length || '', 'Số ảnh'], [(r) => finPhotos(r).map((p) => driveLink(p.file_id)).join('\n'), 'Ảnh (link Drive)'], [(r) => (r.phieu_id ? 'Checklist' : 'Báo nhanh'), 'Nguồn']], j.rows);
   } else {
     downloadCsv(`ket_qua_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
-      ['item_id', 'Mã mục'], ['item_group', 'Hạng mục'], [(r) => buoiLabel(r.buoi), 'Phần của ca'], ['status', 'Kết quả'], ['note', 'Ghi chú'], [(r) => fmtTime(r.updated_at), 'Cập nhật']], j.rows);
+      ['item_id', 'Mã mục'], ['item_group', 'Hạng mục'], [(r) => buoiLabel(r.buoi), 'Buổi'], ['status', 'Kết quả'], ['note', 'Ghi chú'], [(r) => fmtTime(r.updated_at), 'Cập nhật']], j.rows);
   }
   toast(`Đã xuất ${j.rows.length} dòng`, 'ok');
 }

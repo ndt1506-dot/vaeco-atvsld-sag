@@ -405,3 +405,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Lấy theo phân công, rồi báo nhanh; cả hai để trống thì lấy tổ/zone của tài khoản nếu tài khoản còn ở đúng đội đó. Vẫn không có (PVBD) thì không có dòng này, không thay bằng tên đội.
 - `zoneLabel` chỉ thêm chữ "Zone" cho số và AVI; FM-PPC, CB+FM, Mod ghế giữ nguyên (trước đó ghi nhầm "Zone FM-PPC" ở mọi màn).
 - Test: `node tests/the_nguoi.test.js`.
+- 4.17.10 gộp vào `main` ngày 30/12/2026 với `[skip netlify]` (chủ app chọn): web Squad 5 nhận bản mới, Netlify vẫn 4.17.9.

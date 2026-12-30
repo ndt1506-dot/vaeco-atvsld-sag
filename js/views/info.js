@@ -313,15 +313,13 @@ function dayPeople(ps) {
     const st = tileState(p), nm = bareName(p.name);
     const say = [];
     const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
-    // nhánh nào có phiếu cũng ghi %: đang làm n%, đã nộp 100%, chưa làm 0% (v4.17.5, ý chủ app); cả thẻ chưa bắt đầu thì không ghi
-    const coPct = brs.some((o) => o.x.a) && brs.some((o) => o.s !== 'st-todo');
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
       say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : ''].filter(Boolean).join(', '));
       const mo = openSrc(x), xong = fixSrc(x), nhom = (c, l) => `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>`;
-      const right = !coPct ? '' : x.a ? pctOf(x.a) + '%' : '<i>không có phiếu</i>'; // chỉ báo nhanh, không được phân công nhánh này thì không có % để ghi
-      const nguon = [mo.length ? nhom('mo', mo) : '', xong.length ? nhom('xong', xong) : ''].filter(Boolean); // bên phải, mỗi màu một dòng: đang mở rồi đã khắc phục (v4.17.5, ý chủ app)
-      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span>${right ? `<em>${right}</em>` : ''}${nguon.map((h, i) => `<em class="src${right || i ? ' duoi' : ''}">${h}</em>`).join('')}</span>`;
+      const right = x.a ? pctOf(x.a) + '%' : '<i>Không phân công</i>'; // cùng dòng với tên nhánh luôn có tiến trình: chưa làm 0%, đã nộp 100%; không được phân mà có báo nhanh thì ghi rõ (v4.17.9, ý chủ app)
+      const nguon = [mo.length ? nhom('mo', mo) : '', xong.length ? nhom('xong', xong) : ''].filter(Boolean); // dưới dòng tiến trình, bên phải, mỗi màu một dòng: đang mở rồi đã khắc phục
+      return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${right}</em>${nguon.map((h) => `<em class="src">${h}</em>`).join('')}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
     const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');

@@ -1112,15 +1112,14 @@ textarea, select, input { font-family: inherit; }
 .psn:hover { border-color: #6E93D6; box-shadow: 0 3px 10px rgba(20, 50, 110, .16); }
 .psn-n { display: flex; align-items: flex-start; gap: 5px; }
 .psn-n b { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; line-height: 17px; overflow-wrap: anywhere; }
-.psn-b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin-top: 2px; padding-left: 22px; font-size: 12px; color: #3A4A75; }
+.psn-b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; margin-top: 2px; padding-left: 22px; font-size: 12px; color: #3A4A75; }
 .psn-b .sag { color: var(--sag); font-weight: 700; }
 .psn-b .atv { color: #66717A; font-weight: 700; }
 .psn-b em { margin-left: auto; font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.psn-b em i { font-style: normal; color: #5B678A; }
-.psn-b em.src { font-weight: 600; } /* v4.16.2: finding từ phiếu (vấn đề) hay báo nhanh; v4.17.3: đang mở chữ đỏ, đã khắc phục chữ xanh */
+.psn-b em i { font-style: normal; font-size: 11px; letter-spacing: -.1px; color: #5B678A; } /* "Không phân công" phải đứng cùng dòng với ATVSLĐ */
+.psn-b em.src { flex: 0 0 100%; font-weight: 600; text-align: right; white-space: normal; } /* v4.16.2: finding từ phiếu (vấn đề) hay báo nhanh; v4.17.3: đang mở chữ đỏ, đã khắc phục chữ xanh */
 .psn-b em.src .mo { color: #A3201B; }
 .psn-b em.src .xong { color: #176A26; }
-.psn-b em.src.duoi { flex: 0 0 100%; white-space: normal; text-align: right; } /* dòng thứ hai trở đi vẫn nằm bên phải (v4.17.5, ý chủ app) */
 .psn-b + .psn-b { margin-top: 4px; padding-top: 3px; border-top: 1px solid rgba(15, 33, 82, .18); } /* đường mảnh ngăn hai nhánh (v4.17.5) */
 .psn-b em.src span span { white-space: nowrap; }
 .psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }
@@ -1220,7 +1219,7 @@ textarea, select, input { font-family: inherit; }
 .tabbar .tab.cam .cam-ring svg { width: 28px; height: 28px; }
 /* cột ngày đủ rộng cho họ tên một dòng */
 .mx.mx-month { width: calc(112px + var(--mx-days) * 184px); }
-@media (max-width: 700px) { .mx.mx-month { width: calc(76px + var(--mx-days) * 168px); } }
+@media (max-width: 700px) { .mx.mx-month { width: calc(76px + var(--mx-days) * 184px); } } /* v4.17.9: rộng bằng máy tính để "ATVSLĐ  Không phân công" vừa một dòng */
 
 /* Ô trống trên lịch: "Chưa phân" / "Không áp dụng" (v4.5; hình thức theo mẫu ở khối v4.16.0) */
 .un-day { display: block; width: 100%; padding: 0; margin-bottom: 5px; text-align: left; border-radius: 10px; }

@@ -354,7 +354,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 ## Lịch Thông tin chung theo mẫu chủ app (web 4.16.0, 12/2026)
 - Chủ app thấy lịch hơi loạn và gửi hình mẫu (29/12/2026): thẻ trắng từng người, cột đội xanh đậm có máy bay mờ, ô "Chưa phân" cam và "Không áp dụng" xanh / xám có hình. Yêu cầu kèm theo: **giữ font Roboto, giữ nguyên hàng ngày như bản cũ** (4.16.2: thứ và ngày căn giữa ô), phiếu đang làm hiện % bằng vòng tròn đầy dần, không có dấu V nhỏ ở dòng nhánh, SAG chữ xanh dương (4.17.5, trước đó xanh lá), ATVSLĐ chữ xám; **nền ô và thẻ trắng hết, kể cả cột hôm nay** (chỉ ô "Chưa phân", "Không áp dụng" và thẻ còn finding có màu).
 - Code: js/views/info.js `dayPeople` (thẻ người), `stIcon`, `teamDays`, `naBar`, `emptyDay`, `fillBox`; hình vẽ tay nằm trong `LICH_SVG` (`<symbol>`, gọi bằng `svgIc('tên')`), không thêm file ảnh. CSS: khối "v4.16.0" trong styles.css.
-- Bên phải dòng nhánh không ghi tổ/zone (4.16.1: chủ app bảo bỏ, xem khi rê chuột hoặc bấm vào thẻ), chỉ ghi % (luật mới nhất: 4.17.9, cuối file). Vòng tròn của người làm hai nhánh là trung bình % hai phiếu (`donePct`).
+- Bên phải dòng nhánh không ghi tổ/zone (4.16.1: chủ app bảo bỏ; từ 4.17.10 zone có dòng riêng dưới tên), chỉ ghi % (luật mới nhất: 4.17.9, cuối file). Vòng tròn của người làm hai nhánh là trung bình % hai phiếu (`donePct`).
 - Finding đang mở (4.16.2, `openSrc`): vòng đỏ ghi tổng, dòng nhánh ghi nguồn bằng chữ đỏ: trong phiếu "2 vấn đề", ngoài phiếu "1 báo nhanh", có cả hai "2 vấn đề + 1 báo nhanh" (chữ do chủ app chọn).
 - Cột đội (4.16.2, ý chủ app): tên ở giữa ô, nền xanh của theme (`--brand`), không còn hình máy bay. Tên trượt theo khi cuộn dọc ở hàng cao (`.tm` sticky). Đốm sáng bay trong ô chỉ có ở 4.16.2, chủ app bảo bỏ ở 4.17.0.
 - Đuôi nghề trong tên ("- MECH", "- ME567") bị bỏ trên lịch, trừ khi trong ô có hai người trùng tên (`bareName`).
@@ -399,3 +399,10 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - "ATVSLĐ" và "Không phân công" vừa khít một dòng ở cột 184px, nên cột ngày trên điện thoại cũng rộng 184px (trước 168px). Đổi cỡ chữ hay độ rộng cột thì đo lại dòng này.
 - Test: `node tests/the_nguoi.test.js`.
 - 4.17.9 phát hành lên Netlify ngày 30/12/2026, máy chủ giữ 4.15.2.
+
+## Thẻ người: hiện zone chữ đen dưới tên (web 4.17.10, 12/2026)
+- Chủ app yêu cầu (đổi lại ý bỏ zone ở 4.16.1): mỗi thẻ người trên lịch Thông tin chung có một dòng chữ đen ghi zone, ngay dưới tên (`.psn-z`, `p.zone` trong `personTiles`). Đội chia theo tổ thì ghi "Tổ 2".
+- Lấy theo phân công, rồi báo nhanh; cả hai để trống thì lấy tổ/zone của tài khoản nếu tài khoản còn ở đúng đội đó. Vẫn không có (PVBD) thì không có dòng này, không thay bằng tên đội.
+- `zoneLabel` chỉ thêm chữ "Zone" cho số và AVI; FM-PPC, CB+FM, Mod ghế giữ nguyên (trước đó ghi nhầm "Zone FM-PPC" ở mọi màn).
+- Test: `node tests/the_nguoi.test.js`.
+- 4.17.10 gộp vào `main` ngày 30/12/2026 với `[skip netlify]` (chủ app chọn): web Squad 5 nhận bản mới, Netlify vẫn 4.17.9.

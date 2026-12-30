@@ -13,7 +13,7 @@ function shiftText(code) {
   return rr.map((r) => { const d = (((r[1] - r[0]) % 1440) + 1440) % 1440 || 1440; return `${hmText(r[0])}-${hmText(r[1])} <${d / 60}h>`; }).join(' + ');
 }
 /** Nhãn trực: máy chủ v3 trả sẵn 'Zone 128' / 'Tổ 2' */
-const zoneLabel = (to) => (!to ? '' : /^(Zone|Tổ)\s/.test(to) ? to : `Zone ${to}`);
+const zoneLabel = (to) => (/^\s*(\d+|AVI)\s*$/i.test(to || '') ? `Zone ${String(to).trim()}` : String(to || '')); // "34" → "Zone 34"; "Tổ 2", FM-PPC, CB+FM, Mod ghế không phải zone: giữ nguyên
 const zoneKey = (z) => String(z || '').replace(/^(Zone|Tổ)\s+/, '');
 const TO_LIST = { zone: ['128', '34', '567', 'AVI'], to2: ['1', '2'], to7: ['1', '2', '3', '4', '5', '6', '7'], all: [] };
 const teamInfo = (code) => (S.master.teams || []).find((t) => t.code === code) || { code, name: code, sag: false, atvsld: false, to_rule: 'all', to_list: [] };

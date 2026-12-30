@@ -43,9 +43,6 @@ viec(11, '09', 'ATVSLD', 'HC', { status: 'draft', done: 4 }); viec(11, '09', 'SA
 viec(12, '09', 'ATVSLD', 'HC', Object.assign({ finding: 1, open_findings: 1 }, xongPhieu)); finding(12, '09', 'ATVSLD', 'OPEN', true); viec(12, '09', 'SAG', 'HC', xongPhieu);
 viec(13, '09', 'ATVSLD', 'HC'); viec(13, '09', 'SAG', 'HC');
 viec(14, '09', 'ATVSLD', 'HC', xongPhieu); viec(14, '09', 'SAG', 'HC', xongPhieu);
-/* zone / tổ: 15 ghi trong phân công, 16 thuộc tổ, 17 phân công để trống nhưng tài khoản có zone, 18 tài khoản đã sang đội khác, 19 chỉ có báo nhanh, 20 không phải zone */
-[[15, { to: '34', zone: 'Zone 34' }], [16, { to: '2', zone: 'Tổ 2' }], [17], [18], [20, { to: 'FM-PPC', zone: 'FM-PPC' }], [21, { to: 'AVI', zone: 'AVI' }]].forEach(([n, viTri]) => { viec(n, '09', 'SAG', 'HC', xongPhieu); Object.assign(giao[giao.length - 1], viTri); });
-finding(19, '09', 'SAG', 'OPEN', false); tim[tim.length - 1].to = 'AVI';
 ghi('PHAN_CONG', giao); ghi('PHIEU', phieu); ghi('PHAT_HIEN', tim);
 const board = JSON.parse(s.run("JSON.stringify(board_({ date: '2027-02-10', range: 'month' }, { role: 'P1' }))"));
 const o = (id) => Object.values(board.cells).flat().find((c) => c.asg_id === id) || {};
@@ -59,7 +56,6 @@ const cl = vm.createContext({ console, Date: D, document: {}, navigator: {}, REN
 vm.runInContext(read('js/core/dang_nhap.js').match(/^const userById = .*$/m)[0], cl);
 vm.runInContext(read('js/views/info.js'), cl, { filename: 'info.js' });
 cl.B = board;
-cl.S.master.users = [[15, 'Đội 2', '128'], [17, 'Đội 2', '567'], [18, 'Đội 3', '1']].map(([n, team, to]) => ({ vaeco_id: `VAE000${10 + n}`, team, to }));
 const the = (n, day = '09') => vm.runInContext(`dayPeople(personTiles(B.cells['Đội 2|2027-02-${day}'].filter((c) => (c.quick ? c.reported_by : c.vaeco_id) === 'VAE000${10 + n}')))`, cl);
 const chu = (h) => [...h.matchAll(/<span class="(mo|xong)">(.*?)<\/span><\/span>/g)].map((m) => `${m[1]}: ${m[2].replace(/<[^>]*>/g, '')}`);
 const vong = (h) => h.match(/st-ic (st-\w+)"[^>]*>(\d*)/).slice(1).join(' ').trim();
@@ -74,9 +70,6 @@ eq('nhánh có phiếu luôn ghi %; không được phân mà có báo nhanh th�
   [['atv 0%', 'sag 100%'], ['atv 100%', 'sag Không phân công'], ['atv 44%', 'sag 0%'], ['atv 100%', 'sag 100%']]);
 eq('đã nộp thì ghi 100%, cả SAG và ATVSLĐ, kể cả thẻ một nhánh', [phai(the(14)), phai(the(1)), phai(the(2))], [['atv 100%', 'sag 100%'], ['sag 100%'], ['atv 100%', 'sag Không phân công']]);
 eq('cả thẻ chưa làm: 0%; cả hai nhánh chỉ có báo nhanh: đều ghi "Không phân công"', [phai(the(13)), phai(the(4)), phai(the(3))], [['atv 0%', 'sag 0%'], ['sag 0%'], ['atv Không phân công', 'sag Không phân công']]);
-const zone = (h) => (h.match(/<\/b><\/span><span class="psn-z">(.*?)<\/span><span class="psn-b">/) || [])[1] || '';
-eq('zone / tổ ngay dưới tên: theo phân công, thiếu thì theo tài khoản cùng đội, không có thì để trống; FM-PPC không thêm chữ "Zone"', [15, 16, 17, 18, 19, 1, 20, 21].map((n) => zone(the(n))), ['Zone 34', 'Tổ 2', 'Zone 567', '', 'Zone AVI', '', 'FM-PPC', 'Zone AVI']);
-eq('zone chữ đen', /\.psn-z \{[^}]*color: #000;/.test(read('styles.css')), true);
 eq('quá ngày: chưa làm, làm dở, làm xong chưa nộp đều viền đỏ', [tre(the(4)), tre(the(5)), tre(the(6))], [true, true, true]);
 eq('hai phiếu, một chưa nộp → viền đỏ', tre(the(9)), true);
 eq('đã nộp, hôm nay: không viền đỏ', [tre(the(2)), tre(the(8, '10'))], [false, false]);

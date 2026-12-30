@@ -243,15 +243,13 @@ function personTiles(cards) {
   const list = [...by.values()];
   list.forEach((p) => {
     p.key = `${p.team}|${p.date}|${p.id}`;
-    const u = userById(p.id), src = [...p.asg, ...p.quick, u && u.team === p.team ? u : null].find(viTriLabel) || {}; // phiếu không ghi zone thì lấy zone của người đó trong Quản trị
-    p.to = src.to || '';
-    p.zone = viTriLabel(src);
-    p.vt = p.zone || teamName(p.team);
+    const src = p.asg[0] || p.quick[0] || {};
+    p.vt = viTriLabel(src) || teamName(p.team);
     p.code = (p.asg.find((a) => a.work_code) || {}).work_code || '';
     (INFO.tiles = INFO.tiles || {})[p.key] = p;
   });
   const rule = (p) => teamInfo(p.team).to_rule;
-  return list.sort((x, y) => toOrder(rule(x), x.to) - toOrder(rule(y), y.to)
+  return list.sort((x, y) => toOrder(rule(x), (x.asg[0] || x.quick[0] || {}).to) - toOrder(rule(y), (y.asg[0] || y.quick[0] || {}).to)
     || x.vt.localeCompare(y.vt, 'vi', { numeric: true }) || nameCmp(x.name, y.name));
 }
 /** Số liệu 1 nhánh của 1 người: phiếu (nếu được phân công) + báo nhanh */
@@ -326,7 +324,7 @@ function dayPeople(ps) {
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
     const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
     return `<button class="psn ${st}${late ? ' tre' : ''}${line ? ' goc-' + line.toLowerCase() : ''}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
-      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${p.zone ? `<span class="psn-z">${esc(p.zone)}</span>` : ''}${rows}</button>`;
+      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${rows}</button>`;
   }).join('');
 }
 /** Bảng chi tiết 1 người trong 1 ngày: từng nhánh – phiếu (finding + ảnh tải từ máy chủ) và báo nhanh */

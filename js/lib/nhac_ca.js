@@ -1,12 +1,12 @@
 /* lib/nhac_ca.js – Nhắc theo ca khi app đang mở (v4.14): âm thanh riêng + rung + thẻ báo trên đầu màn hình.
- *  D vào ca · C đến lượt buổi chiều (chỉ SAG, 5 giờ sau khi vào ca) · K còn 60 phút hết ca · R còn 30 phút hết ca (đỏ, tiếng gấp).
+ *  D/G/C đến giờ mở phần đầu ca / giữa ca / cuối ca · K còn 60 phút hết ca · R còn 20 phút hết ca (đỏ, tiếng gấp).
  *  App tự tính giờ từ phân công của mình nên chạy được cả khi mất mạng và khi máy chủ chưa gửi loại nhắc này.
  *  App đã đóng: máy chủ gửi thông báo đẩy (shiftReminder, 90_cai_dat.gs). Trình duyệt không cho thông báo đẩy dùng âm thanh riêng, máy tự kêu tiếng của máy.
  *  Hai đường trùng nhau thì chỉ kêu một lần: khóa "<ngày>|<loại>" ở localStorage, sw.js hỏi app trước khi hiện thông báo. */
 'use strict';
 
 const NHAC = {
-  ORDER: 'DCKR', // trùng giờ thì chỉ báo loại đứng sau
+  ORDER: 'DGCKR', // trùng giờ thì chỉ báo loại đứng sau
   SOUND: { go: './js/am-thanh/go.mp3', gap: './js/am-thanh/gap.mp3' },
   LATE: 10 * 60000, // mở app trễ hơn mốc quá 10 phút thì thôi (riêng R báo đến lúc hết ca)
   buf: {}, ctx: null, src: null, wait: null, hideT: 0, busy: false,
@@ -17,10 +17,11 @@ const NHAC = {
     const day0 = w.open.D, end = w.span ? day0 + w.span[1] * 60000 : null;
     const add = (kind, at, to) => { if (at && (!end || at < end) && at < w.close) out.push({ kind, at, to: Math.min(to, end || to, w.close) }); };
     if (w.span) add('D', day0 + w.span[0] * 60000, day0 + w.span[0] * 60000 + this.LATE);
-    if (asg.branch === 'SAG') add('C', w.open.K, w.open.K + this.LATE);
+    add('G', w.open.G, w.open.G + this.LATE);
+    add('C', w.open.K, w.open.K + this.LATE);
     if (end) {
       add('K', end - 60 * 60000, end - 60 * 60000 + this.LATE);
-      add('R', end - 30 * 60000, end);
+      add('R', end - 20 * 60000, end);
     }
     return out;
   },
@@ -31,8 +32,7 @@ const NHAC = {
       const w = phaseWindow(a), left = Math.max(1, Math.ceil((w.open.D + w.span[1] * 60000 - now) / 60000));
       return { title: `Còn ${left} phút hết ca`, body: `${kind === 'R' ? 'Chưa nộp' : 'Kiểm tra lại'} checklist ${brs}. Làm nốt và ký xác nhận.` };
     }
-    if (kind === 'C') return { title: 'Đến lượt 2 của checklist SAG', body: `Chấm phần ${BUOI.C} · ${body}` };
-    return { title: `Đã vào ca, mở checklist ${brs}`, body };
+    return { title: `Đã mở checklist ${PHASES[kind === 'C' ? 'K' : kind].toLowerCase()}`, body: `${brs} · ${body}` };
   },
 
   done(key) { try { return !!JSON.parse(localStorage.getItem('nhac_da') || '{}')[key]; } catch (e) { return false; } },

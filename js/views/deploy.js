@@ -1,5 +1,5 @@
 /* TRIỂN KHAI: việc của tôi + checklist SAG / ATVSLĐ (chạy offline) + theo dõi triển khai (P1/P2)
- * Màn chấm checklist ở views/checklist.js, mục checklist và khung giờ điền phiếu ở core/hang_muc.js */
+ * Màn chấm checklist ở views/checklist.js, danh mục và giờ mở từng phần ở core/hang_muc.js (v4.9) */
 'use strict';
 
 const DP = { phieus: [], recs: {}, mon: { date: null, team: null } };
@@ -122,7 +122,7 @@ async function renderMonitor(fresh) {
   } catch (e) { if ($('#monList')) $('#monList').innerHTML = `<p class="muted">${e.kind === 'OFFLINE' ? 'Cần có mạng để xem tiến độ.' : esc(e.message)}</p>`; }
 }
 
-/* Hết giờ điền phiếu (phiếu kiểu 4.9 – 4.17: cả lúc đến giờ mở phần tiếp theo) thì tự vẽ lại màn chấm */
+/* Đến giờ mở phần tiếp theo (hoặc hết giờ điền phiếu) thì tự vẽ lại màn chấm */
 const lockSig = () => dayState(DP.ph.asg) + '|' + DP.model.phases.map(phaseState).join();
 setInterval(() => {
   if (S.view !== 'deploy' || TPL.on || !S.dep.date || !$('#ckxTop') || DP.sig === lockSig()) return;

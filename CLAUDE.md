@@ -432,3 +432,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 ## Màn mở đầu bỏ thanh loading (web 4.18.2, 12/2026)
 - Chủ app yêu cầu (31/12/2026): bỏ thanh loading dưới tên app ở `js/lib/intro.js` và khoảng chờ dành cho nó. Logo, tên app và các hiệu ứng khác giữ nguyên. Màn mở đầu còn khoảng 7,3 giây (trước 8,6).
 - Thanh đó chỉ để trang trí, không đo việc tải dữ liệu.
+- Phát hành lên Netlify ngày 31/12/2026 (chủ app chọn), máy chủ không đổi.

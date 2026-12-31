@@ -9,9 +9,9 @@
  *    Link ở tab LINKBCC của file Tổng hợp bảng chấm công, khớp tên đội không phân biệt dấu/hoa (PVBĐ = PVBD):
  *    cột Tháng lẻ = tháng 1,3,5,7,9,11 · cột Tháng chẵn = 2,4,6,8,10,12; ô B1 = tháng, B2 = năm của bảng).
  *    Ai thuộc đội nào: theo file danh sách lao động (SETTINGS nhan_su_id, v4.12); chưa khai báo file thì suy từ bảng chấm công.
- *  - 0:15 ngày 1 hằng tháng: đọc lần cuối + đóng sổ tháng cũ (chỉ đọc, chuyển vào Luu_tru/<năm>), chuyển ảnh tháng cũ vào lưu trữ,
+ *  - 0:15 ngày 1 hằng tháng: đọc lần cuối + đóng sổ tháng cũ (chỉ đọc),
  *    tạo sổ tháng mới. Trong tháng, quét lại mỗi ngày một lần lúc 0h.
- *  - Ảnh finding: Google Drive của chủ sở hữu, thư mục Anh_Finding/<YYYY-MM>/<đội>/<nhánh>, để riêng tư (không chia sẻ link).
+ *  - Ảnh finding: Google Drive của chủ sở hữu, thư mục <năm>/<tháng>/<năm>/Ảnh finding và Ảnh khắc phục/<đội>/<nhánh> (v4.19), để riêng tư (không chia sẻ link).
  *    Sheet chỉ ghi mã file + link (chỉ người có quyền Drive mở được); app xem ảnh qua máy chủ sau khi kiểm tra đăng nhập.
  * Phân quyền: P1 toàn trung tâm · P2 đội mình · P3 thành viên.
  * Cài lần đầu: chạy setupV3() từ trình soạn thảo.
@@ -20,7 +20,7 @@
  * Mọi file dùng chung tên hàm/hằng số. File này phải đứng đầu (hằng số dùng chung). Lệnh ping trả `files` = phiên bản từng file.
  */
 
-const VERSION = '4.17.2';
+const VERSION = '4.19.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -98,4 +98,4 @@ const MON = {
 };
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_00_cau_hinh_() { return '4.17.2'; }
+function ver_00_cau_hinh_() { return '4.19.0'; }

@@ -528,7 +528,7 @@ function syncUsers_(ym, rows) {
 }
 
 /* ---------- Hẹn giờ tự động ----------
- *  0:15 ngày 1 hằng tháng  monthClose  : đóng sổ tháng cũ (lưu trữ), TẠO SỔ THÁNG MỚI trong thư mục Drive mới của tháng.
+ *  0:15 ngày 1 hằng tháng  monthClose  : đóng sổ tháng cũ (chỉ đọc), TẠO SỔ THÁNG MỚI trong thư mục Drive mới của tháng.
  *                                        Đội nào bảng chưa sang tháng → tạm lấy danh sách người + tổ tháng trước; cấp (P1/P2/P3) giữ từ tháng trước.
  *  0h hằng ngày (0:00–0:30)  dailyRefresh: đọc file danh sách lao động + bảng chấm công các đội, MỘT lần mỗi ngày → cập nhật sổ tháng app đang dùng, rồi đọc trước tháng kế tiếp;
  *                                        người đã phân công mà nay nghỉ → ô đỏ, báo P2 của đội chọn người thay.
@@ -618,7 +618,7 @@ function notifyNeedReplace_() {
 }
 /** Giữ tên cũ để chạy tay trong trình soạn thảo: đọc lại ngay bảng chấm công tháng này. */
 function hourlyRefresh() { return refreshMonth_('manualRefresh'); }
-/** 0:15 ngày 1: đóng sổ tháng cũ, chuyển ảnh tháng cũ vào lưu trữ, mở sổ tháng mới. */
+/** 0:15 ngày 1: đóng sổ tháng cũ, mở sổ tháng mới. */
 function monthClose() {
   const today = ymd_();
   try {
@@ -642,15 +642,13 @@ function closeMonth_(ym) {
     try { p.addEditor(me); p.removeEditors(p.getEditors().filter((u) => u.getEmail() !== me.getEmail())); if (p.canDomainEdit()) p.setDomainEdit(false); } catch (e) { /* bỏ qua */ }
   });
   ss.rename('VAECO_SAG_ATVSLD_' + ym.slice(5, 7) + '-' + ym.slice(0, 4) + ' (Đã đóng)');
-  const arch = child_(child_(rootFolder_(), 'Luu_tru'), ym.slice(0, 4));
-  DriveApp.getFileById(ss.getId()).moveTo(arch);
-  const pf = child_(rootFolder_(), 'Anh_Finding').getFoldersByName(ym);
-  if (pf.hasNext()) { const f = pf.next(); f.setName('Anh_' + ym); f.moveTo(arch); }
+  // v4.19: sổ đã đóng và ảnh ở nguyên trong thư mục tháng, không chuyển sang Luu_tru nữa
+  try { DriveApp.getFileById(ss.getId()).moveTo(monthTree_(ym)); } catch (e) { Logger.log('Xếp sổ tháng vào thư mục lỗi: ' + e); }
   props_().setProperty(P + 'CLOSED_' + ym, now_());
   const t = cfg_('THANG');
   const r = t.rows.find((x) => x.month === ym);
   if (r) { r.status = 'Đã đóng'; r.closed_at = now_(); r._dirty = true; save_(t); }
-  audit_(SYS, 'closeMonth', ym, 'Đã đóng sổ và chuyển ảnh vào lưu trữ');
+  audit_(SYS, 'closeMonth', ym, 'Đã đóng sổ');
   return 'OK';
 }
 /** Hẹn đúng 0:15 ngày 1 tháng sau (trigger một lần), luôn được hẹn lại sau mỗi lần chạy. */
@@ -663,4 +661,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.17.2'; }
+function ver_21_cham_cong_() { return '4.19.0'; }

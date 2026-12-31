@@ -21,7 +21,7 @@ function uploadPhoto_(b, me) {
   const mime = /^image\/(jpeg|webp|png)$/.test(b.mime) ? b.mime : 'image/jpeg';
   const ext = mime.split('/')[1].replace('jpeg', 'jpg');
   const team = String(b.team || m[4]).replace(/[\\/:*?"<>|]/g, '');
-  const folder = child_(child_(child_(child_(rootFolder_(), 'Anh_Finding'), ym), team), m[5]);
+  const folder = photoFolder_(ym, ANH_FINDING, team, m[5]);
   const name = fid + '_' + (Number(b.slot) || 1) + '.' + ext;
   const it = folder.getFilesByName(name);
   let file = it.hasNext() ? it.next() : null;
@@ -53,4 +53,4 @@ function getPhoto_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_34_anh_() { return '4.7.0'; }
+function ver_34_anh_() { return '4.19.0'; }

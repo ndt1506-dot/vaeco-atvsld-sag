@@ -120,7 +120,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 **Mã chấm công** → hằng `SHIFT_CODES` trong `00_cau_hinh.gs` (mã → [1 đi làm/0 nghỉ, [[phút bắt đầu, phút kết thúc]], diễn giải]). Gửi về máy trong `master.shifts`. `isWorking_`/`workCode` quyết định ai phân công được; `shiftText_`/`shiftText` ra "20h-4h <8h>". Thêm mã mới: thêm vào `SHIFT_CODES`.
 
-**Ảnh**: Drive riêng của chủ hệ thống, thư mục `Anh_Finding/<YYYY-MM>/<đội>/<nhánh>`; app xem ảnh qua máy chủ (`getPhoto`).
+**Ảnh**: Drive riêng của chủ hệ thống, trong thư mục của tháng (xem "Drive theo tháng" ở cuối file); app xem ảnh qua máy chủ (`getPhoto`).
 
 ## 5. Phân cấp (v4) – luật quan trọng nhất
 
@@ -213,7 +213,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Test nạp code thật hai bên, so ~480 tổ hợp: canTake, canSetRole/rolesBelow, rankOf, myTeams, sửa tài khoản, đóng finding, menu ↔ lệnh. Thoát mã 1 nếu có chỗ lệch chưa ghi lý do trong DA_BIET.
 
 ## Sổ phân tích (v4.2.2, apps-script/70_phan_tich.gs)
-- Sổ riêng mỗi năm VAECO_SAG_ATVSLD_PHAN_TICH_<năm> (thư mục gốc), chỉ ĐỌC sổ tháng. Bảng F_PHIEU, F_HANG_MUC_NGAY, F_PHAT_HIEN, F_CHAM_CONG (cột thang ghi dạng chữ) + D_NGAY, D_DOI, D_HANG_MUC, D_NHAN_SU (không mật khẩu / SĐT), D_MA_CONG.
+- Sổ riêng mỗi năm VAECO_SAG_ATVSLD_PHAN_TICH_<năm> (thư mục của năm), chỉ ĐỌC sổ tháng. Bảng F_PHIEU, F_HANG_MUC_NGAY, F_PHAT_HIEN, F_CHAM_CONG (cột thang ghi dạng chữ) + D_NGAY, D_DOI, D_HANG_MUC, D_NHAN_SU (không mật khẩu / SĐT), D_MA_CONG.
 - Cài một lần: caiKhoPhanTich() (dựng mọi tháng + lịch 01:00). Chạy tay: xayKhoPhanTich() (tháng này, + tháng trước nếu ngày 1–3), xayKhoPhanTichTatCa().
 - Thêm cột: thêm vào PT_SHEETS + factsThang_, rồi chạy xayKhoPhanTichTatCa() (tiêu đề cũ phải sửa tay hoặc xóa tab để tạo lại).
 
@@ -457,3 +457,9 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Ô ngày: `x` làm check; `E` kéo dài, ngày kết thúc lấy ở "Ext to". Dòng PHASE CHECK CA3 không ghi số tàu: chỉ giữ điểm từng đội để khớp dòng tổng, không lên lịch. Dòng WO, nhân lực: bỏ.
 - Tàu BQDB (gửi bảo quản dài hạn) lưu và xem được ở màn Nạp phân lịch nhưng **không vẽ dải** trên Thông tin chung (`tauRow`), không thì đội có tàu BQDB sẽ kín dải cả tháng.
 - Test: `node tests/phan_lich.test.js`. Không đưa file thật vào repo.
+
+## Drive theo tháng (máy chủ 4.19.0, 1/2027)
+- Mọi thứ của một tháng nằm trong một thư mục: `VAECO_SAG_ATVSLD/<năm>/<tháng>/<năm>` (ví dụ `2027` → `1/2027`), gồm sổ tháng, `Ảnh finding/<đội>/<nhánh>`, `Ảnh khắc phục/<đội>/<nhánh>`. Sổ phân tích năm ở thư mục năm; sổ hệ thống ở thư mục gốc.
+- Tháng mới tự tạo đủ cấu trúc khi tạo sổ (`monthTree_`). Đóng sổ chỉ khóa và đổi tên, không chuyển sang `Luu_tru` nữa. Lấy nơi cất ảnh bằng `photoFolder_`; thư mục đội phải nằm ngay trên thư mục nhánh vì `getPhoto_` xét quyền theo tên đó.
+- Dữ liệu cũ (`Thang`, `Anh_Finding`, `Luu_tru`): chạy tay `gomDriveTheoThang()` một lần sau khi triển khai; chỉ chuyển chỗ, mã tệp giữ nguyên; `con_nua: true` thì chạy lại. Không chạy trong khoảng 0:00–1:30 (lượt quét, đóng sổ, sổ phân tích).
+- Test: `node tests/drive_theo_thang.test.js`.

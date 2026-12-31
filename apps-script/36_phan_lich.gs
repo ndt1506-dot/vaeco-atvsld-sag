@@ -40,7 +40,7 @@ function tauGop_() {
 }
 /** Lịch tàu cho Thông tin chung: {months: các tháng đã nạp, rows: gói công việc của những đội được xem}. Tháng không có trong months = chưa nạp file, không phải là không có tàu. */
 function tauBetween_(from, to, teams) {
-  const gop0 = tauGop_(), gop = gop0.filter((g) => g.start <= to && g.end >= from);
+  const gop = tauGop_().filter((g) => g.start <= to && g.end >= from);
   const out = { months: [], rows: [], gop: {} };
   gop.forEach((g) => { out.gop[g.from] = g.to; });
   monthsBetween_(from, to).forEach((m) => {
@@ -58,37 +58,16 @@ function tauBetween_(from, to, teams) {
   });
   const sd = sanDo_();
   if (sd) { // vt: chỉ những tàu của đội người này được xem
-    out.do = { at: sd.at, vt: {}, cho: sd.cho || [], lich: lichCho_(sd.cho || [], gop0) }; // cho, lich: cả sân đỗ, để vẽ sơ đồ (js/views/san_do.js)
+    out.do = { at: sd.at, vt: {}, cho: sd.cho || [], lich: sd.lich || [], doc: sd.doc || null }; // cho, lich, doc: cả sân đỗ, để vẽ sơ đồ (js/views/san_do.js)
     out.rows.forEach((r) => { const k = tauKey_(r.reg); if (sd.vt[k]) out.do.vt[k] = sd.vt[k]; });
   }
   return out;
 }
 
-/** Thời gian check và đội của những tàu đang trên sân đỗ, theo phân lịch tháng này và tháng sau: {số tàu: [[đội, bắt đầu, kết thúc]…]}, chỉ đợt chưa xong.
- *  Các gói cùng tàu, cùng đội liền hoặc trùng ngày gộp thành một đợt. Không phụ thuộc khoảng ngày đang xem. */
-function lichCho_(cho, gop) {
-  const nay = now_().slice(0, 10), co = {}, out = {};
-  cho.forEach((c) => String(c[1]).split(/[\s,;\/]+/).map(tauKey_).filter(Boolean).forEach((k) => { co[k] = 1; }));
-  const m = nay.slice(0, 7), sau = m.slice(5) === '12' ? (Number(m.slice(0, 4)) + 1) + '-01' : m.slice(0, 5) + String(Number(m.slice(5)) + 1).padStart(2, '0');
-  [m, sau].forEach((t) => (plThang_(t) || []).forEach((r) => {
-    const k = tauKey_(r.reg), a = r.start || r.days[0], b = r.end || r.days[r.days.length - 1];
-    if (!co[k] || b < nay) return;
-    const luc = a > nay ? a : nay, g = gop.find((x) => x.from === r.team && luc >= x.start && luc <= x.end);
-    (out[k] = out[k] || []).push([g ? g.to : r.team, a, b]);
-  }));
-  Object.keys(out).forEach((k) => {
-    out[k] = out[k].sort((x, y) => (x[0] + x[1] < y[0] + y[1] ? -1 : 1)).reduce((ds, x) => {
-      const c = ds[ds.length - 1];
-      if (c && c[0] === x[0] && x[1] <= addDays_(c[2], 1)) { if (x[2] > c[2]) c[2] = x[2]; } else ds.push(x.slice());
-      return ds;
-    }, []).sort((x, y) => (x[1] < y[1] ? -1 : 1));
-  });
-  return out;
-}
-
 /* ======================= VỊ TRÍ ĐỖ HIỆN TẠI (v4.17.1) =======================
  * Đọc tab "PSM - Details" của bảng SÂN ĐỖ (SETTINGS `san_do_id`, để trống = tắt), mỗi giờ một lần trong khung `san_do_gio` (trống = 5-24: từ lượt 5 giờ sáng đến lượt 0 giờ đêm; 24 = 0 giờ).
- * Chỉ giữ lần đọc gần nhất, ở Script Properties V3_SAN_DO = {at, vt: {số tàu: vị trí}, cho: [[vị trí, số tàu, đơn vị quản lý, giờ đến, ghi chú]…]}. Đọc lỗi thì giữ bản cũ; quá 24 giờ không đọc được thì app thôi hiện. */
+ * Chỉ giữ lần đọc gần nhất, ở Script Properties V3_SAN_DO = {at, vt: {số tàu: vị trí}, cho: [[vị trí, số tàu, đơn vị quản lý, giờ đến, ghi chú]…],
+ * lich: [[số tàu, đội, ngày bắt đầu, ngày kết thúc, loại check, giờ bắt đầu, giờ kết thúc]…], doc: {trai, phai, duoi: đội có phòng DOC ở cạnh đó của Hangar 2}} (lich, doc ở tab "PSM - Drawing"). Đọc lỗi thì giữ bản cũ; quá 24 giờ không đọc được thì app thôi hiện. */
 /** Số tàu để so hai file: bỏ dấu cách, gạch nối, tiền tố VN- (VN-A662 = A662). Phải khớp tauKey trong js/views/info.js. */
 function tauKey_(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^VN(?=A\d)/, ''); }
 function sanDo_() {
@@ -117,14 +96,49 @@ function sanDoFrom_(vals) {
   if (!Object.keys(out).length) throw new Error('Không đọc được tàu nào');
   return { vt: out, cho: cho };
 }
+/** Bảng "List of A/C HAN Base Maintenance Check" bên phải tab PSM - Drawing và chỗ đặt nhãn "Squad n" quanh Hangar 2 → {lich, doc}.
+ *  Một ô có thể ghi hai đợt, mỗi đợt một dòng (loại check dòng 1 đi với ngày thứ nhất…). BQDB (bảo quản) thường không có ngày kết thúc. */
+function sanDoCheck_(vals) {
+  const s = (v) => String(v === null || v === undefined ? '' : v).trim(), cot = (r, re) => r.findIndex((c) => re.test(s(c)));
+  const h = vals.findIndex((r) => cot(r, /^CHECK DURATION$/i) >= 0 && cot(r, /^SQUAD$/i) >= 0);
+  if (h < 0) throw new Error('Không thấy bảng CHECK DURATION / SQUAD ở tab PSM - Drawing');
+  const cr = cot(vals[h], /^A\/C REG/i), ct = cot(vals[h], /^CHECK TYPE/i), ca = cot(vals[h], /^CHECK DURATION$/i), cs = cot(vals[h], /^SQUAD$/i);
+  if (cr < 0) throw new Error('Không thấy cột A/C REG. ở tab PSM - Drawing');
+  const ngay = (v) => (s(v).match(/\d{1,2}\/\d{1,2}\/\d{2,4}/g) || []).map((x) => { const p = x.split('/'); return (p[2].length === 2 ? '20' + p[2] : p[2]) + '-' + p[1].padStart(2, '0') + '-' + p[0].padStart(2, '0'); });
+  const gio = (v) => (s(v).match(/\d{1,2}:\d{2}/) || [''])[0], lich = [];
+  vals.slice(h + 1).forEach((r) => {
+    const reg = s(r[cr]), doi = s(r[cs]).replace(/^Squad\s*/i, 'Đội ');
+    if (!/\d|^D-/.test(reg) || !doi) return;
+    const a = ngay(r[ca]), b = ngay(r[ca + 1]), loai = ct < 0 ? [] : s(r[ct]).split(/\n/).map(s).filter(String);
+    for (let k = 0; k < Math.max(a.length, b.length, 1); k++) lich.push([reg.slice(0, 12), doi.slice(0, 20), a[k] || '', b[k] || '', (loai[k] || '').slice(0, 40), a[k] ? gio(r[ca]) : '', b[k] ? gio(r[ca + 1]) : '']);
+  });
+  const doc = { trai: [], phai: [], duoi: [] };
+  const hr = vals.findIndex((r) => cot(r, /^HANGAR 2$/i) >= 0);
+  if (hr >= 0) {
+    const hc = cot(vals[hr], /^HANGAR 2$/i);
+    for (let r = Math.max(0, hr - 12); r < vals.length; r++) for (let c = 0; c < ca - 5; c++) {
+      const m = s(vals[r][c]).match(/^Squad\s*(\d+)$/i);
+      if (!m || c < hc - 20) continue; // xa bên trái là DOC của Hangar 1
+      doc[r > hr ? 'duoi' : c < hc ? 'trai' : 'phai'].push([r > hr ? c : r, 'Đội ' + m[1]]);
+    }
+  }
+  Object.keys(doc).forEach((k) => { doc[k] = doc[k].sort((x, y) => x[0] - y[0]).map((x) => x[1]); });
+  return { lich: lich, doc: doc };
+}
 function docSanDo_() {
   const id = String(setting_('san_do_id') || '').trim();
   if (!id) return { skipped: 'Chưa có SETTINGS san_do_id' };
   try {
-    const sh = SpreadsheetApp.openById(id).getSheetByName('PSM - Details');
+    const ss = SpreadsheetApp.openById(id), sh = ss.getSheetByName('PSM - Details');
     if (!sh) throw new Error('Không có tab PSM - Details');
     const doc = sanDoFrom_(sh.getRange(1, 1, Math.min(sh.getLastRow(), 200), 9).getDisplayValues());
-    props_().setProperty(P + 'SAN_DO', JSON.stringify({ at: now_(), vt: doc.vt, cho: doc.cho }));
+    let ck = sanDo_() || {}; // tab PSM - Drawing lỗi thì vẫn cập nhật vị trí, thời gian check và DOC giữ bản cũ
+    try {
+      const ve = ss.getSheetByName('PSM - Drawing');
+      if (!ve) throw new Error('Không có tab PSM - Drawing');
+      ck = sanDoCheck_(ve.getRange(1, 1, Math.min(ve.getLastRow(), 80), ve.getLastColumn()).getDisplayValues());
+    } catch (e) { audit_(null, 'docSanDoLoi', '', String(e && e.message || e)); }
+    props_().setProperty(P + 'SAN_DO', JSON.stringify({ at: now_(), vt: doc.vt, cho: doc.cho, lich: ck.lich || [], doc: ck.doc || null }));
     return { ok: true, tau: Object.keys(doc.vt).length };
   } catch (e) {
     audit_(null, 'docSanDoLoi', '', String(e && e.message || e));

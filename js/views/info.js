@@ -336,7 +336,7 @@ async function openPersonDay(p) {
     return `<section class="pd-sec"><div class="pd-h"><span class="tag ${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><b>${esc(x.st)}</b>
         ${x.a ? `<button class="btn ghost small" data-ph-open="${esc(x.a.asg_id)}" type="button">Xem cả phiếu</button>` : ''}</div>
       ${x.a && x.fin ? `<div class="pd-fin" data-load="${esc(x.a.asg_id)}"><p class="muted small">Đang tải finding…</p></div>` : x.a ? '<p class="muted small">Không có finding trong phiếu.</p>' : ''}
-      ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f, true)).join('')}` : ''}</section>`;
+      ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f)).join('')}` : ''}</section>`;
   }).join('');
   openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)}${lineOf(p) ? ' · Line ' + lineOf(p) : ''} · ${p.vt}${shift}`, body, wide: true });
   const n = sheetN;
@@ -347,19 +347,20 @@ async function openPersonDay(p) {
   };
   wire(sb);
   $$('[data-ph-open]', sb).forEach((bt) => bt.addEventListener('click', () => openPhieuSheet(bt.dataset.phOpen)));
-  $$('[data-qf]', sb).forEach((bt) => bt.addEventListener('click', () => { const f = p.quick.find((x) => x.finding_id === bt.dataset.qf); if (f) openQuickFinding(f); }));
+  const wireFix = (root, list) => $$('[data-qf]', root).forEach((bt) => bt.addEventListener('click', () => { const f = list.find((x) => x.finding_id === bt.dataset.qf); if (f) openQuickFinding(f); }));
+  wireFix(sb, p.quick);
   for (const box of $$('[data-load]', sb)) {
     try {
       const j = await api('phieuDetail', { phieu_id: box.dataset.load });
       if (sheetN !== n) return;
       const fs = j.findings || [];
-      box.innerHTML = fs.length ? fs.map((f) => finBox(f, false)).join('') : '<p class="muted small">Không có finding.</p>';
-      wire(box);
+      box.innerHTML = fs.length ? fs.map((f) => finBox(f)).join('') : '<p class="muted small">Không có finding.</p>';
+      wire(box); wireFix(box, fs);
     } catch (e) { if (sheetN === n) box.innerHTML = `<p class="bad small">${esc(e.message)}</p>`; }
   }
 }
-/** Khung 1 finding (chỉ xem): hạng mục, mô tả, ảnh, khắc phục */
-function finBox(f, quick) {
+/** Khung 1 finding (checklist hoặc báo nhanh): hạng mục, mô tả, ảnh, khắc phục; nút mở bảng khắc phục */
+function finBox(f) {
   const ph = finPhotos(f), fp = parseFixPhotos(f.fix_photos_json);
   const th = (list, alt) => (list.length ? `<div class="thumbs">${list.map((x) => `<img class="thumb" data-fid="${esc(x.file_id)}" data-ph='${esc(JSON.stringify(x))}' alt="${alt}">`).join('')}</div>` : '');
   return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
@@ -367,7 +368,7 @@ function finBox(f, quick) {
       <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span><span class="muted small">${fmtTime(f.reported_at)}</span></div>
     <p>${esc(f.note || '(không mô tả)')}</p>${th(ph, 'Ảnh finding')}
     ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)}` : ''}</p>` : ''}${fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div>${th(fp, 'Ảnh khắc phục')}` : ''}
-    ${quick ? `<div class="row-btns"><button class="btn ghost small" data-qf="${esc(f.finding_id)}" type="button">Chi tiết / khắc phục</button></div>` : ''}</div>`;
+    <div class="row-btns"><button class="btn ghost small" data-qf="${esc(f.finding_id)}" type="button">Chi tiết / khắc phục</button></div></div>`;
 }
 
 /* ================= v4.4.0 – KÉO NGANG BẰNG CHUỘT (máy tính) =================
@@ -423,7 +424,7 @@ function drawPhieuSheet(pid, j) {
   const items = itemsOf(a.branch, a.team);
   const R = {};
   (j.records || []).forEach((r) => { r.buoi = r.buoi || 'X'; R[r.item_id + '_' + r.buoi] = r; });
-  // phiếu theo ca (D/G/K/P) hoặc phiếu cũ theo buổi (S/C/X) – dùng chung mô hình với màn chấm (checklist.js)
+  // dùng chung mô hình với màn chấm (checklist.js): mỗi mục một dòng, cột sáng / chiều; phiếu 4.9 – 4.17 thì từng việc theo phần của ca
   const model = buildModel({ asg: a, started_at: a.started_at }, items, R);
   const known = new Set(model.phases.flatMap(linesOf).map((l) => l.id + '_' + l.b));
   const gone = Object.keys(R).filter((k) => R[k].status && !known.has(k)).map((k) => R[k]); // việc đã bỏ khỏi danh mục
@@ -432,6 +433,8 @@ function drawPhieuSheet(pid, j) {
   // v4.2.2: đóng / mở lại finding – P1, P2, P3 của đội (như canManageTeam_ máy chủ); mở lại phiếu vẫn chỉ P1/P2 (canMgr)
   const canFix = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(a.team));
   const cell = (r) => { const st = r ? r.status : ''; return `<td class="${st === 'FINDING' ? 'c-f' : st === 'NIL' ? 'c-n' : 'c-e'}">${st === 'FINDING' ? 'Không đạt' : st === 'NIL' ? 'Đạt' : '–'}</td>`; };
+  const ses = mainPhases(model), ex = model.phases.filter((p) => p.extra).flatMap((p) => p.groups).filter((g) => g.lines.some((l) => recOf(l, R).status));
+  const mucRow = (it, ls) => `<tr><td>${it.stt ? it.stt + '. ' : ''}${esc(it.group)}</td>${ses.map((_, k) => (ls[k] ? cell(recOf(ls[k], R)) : '<td></td>')).join('')}</tr>`;
   const finHtml = (j.findings || []).map((f) => {
     const can = canFix || f.reported_by === S.user.vaeco_id;
     const photos = finPhotos(f);
@@ -459,10 +462,12 @@ function drawPhieuSheet(pid, j) {
     ${a.co && a.co.length ? `<p class="small">Cùng kiểm tra: ${a.co.map((x) => esc(x.full_name)).join(', ')}</p>` : ''}
     ${finHtml ? `<h3>Finding</h3>${finHtml}` : ''}
     <h3>Kết quả từng mục</h3>
-    <div class="tbl-wrap"><table class="tbl res-tbl"><thead><tr><th>Việc kiểm tra</th><th>Kết quả</th></tr></thead>
+    <div class="tbl-wrap"><table class="tbl res-tbl">${model.one ? `<thead><tr><th>Mục kiểm tra</th>${ses.map((p) => `<th>${BUOI_COT[p.key] || 'Kết quả'}</th>`).join('')}</tr></thead>
+      <tbody>${ses.length ? ses[0].groups.map((g, i) => mucRow(g.it, ses.map((p) => p.groups[i].lines[0]))).join('') : ''}${ex.length ? `<tr class="res-ph"><th colspan="${ses.length + 1}">${PHASES.P}</th></tr>${ex.map((g) => mucRow(g.it, g.lines)).join('')}` : ''}</tbody>`
+    : `<thead><tr><th>Việc kiểm tra</th><th>Kết quả</th></tr></thead>
       ${model.phases.filter((p) => !p.extra || linesOf(p).some((l) => (recOf(l, R)).status)).map((p) => `<tbody><tr class="res-ph"><th>${esc(p.name)}</th><th>${countOf(linesOf(p), R).done}/${linesOf(p).length}</th></tr>
-        ${p.groups.map((g) => `${model.legacy ? '' : `<tr class="res-g"><td colspan="2">${g.it.stt ? g.it.stt + '. ' : ''}${esc(g.it.group)}</td></tr>`}${g.lines.map((l) => `<tr><td>${model.legacy ? `${g.it.stt ? g.it.stt + '. ' : ''}${esc(g.it.group)}` : esc(l.text)}</td>${cell(recOf(l, R))}</tr>`).join('')}`).join('')}</tbody>`).join('')}
-      ${gone.length ? `<tbody><tr class="res-ph"><th colspan="2">Mục khác</th></tr>${gone.map((r) => `<tr><td>${esc(r.item_group || r.item_id)}${buoiLabel(r.buoi) ? ' · ' + esc(buoiLabel(r.buoi)) : ''}</td>${cell(r)}</tr>`).join('')}</tbody>` : ''}</table></div>`;
+        ${p.groups.map((g) => `<tr class="res-g"><td colspan="2">${g.it.stt ? g.it.stt + '. ' : ''}${esc(g.it.group)}</td></tr>${g.lines.map((l) => `<tr><td>${esc(l.text)}</td>${cell(recOf(l, R))}</tr>`).join('')}`).join('')}</tbody>`).join('')}`}
+      ${gone.length ? `<tbody><tr class="res-ph"><th colspan="${model.one ? ses.length + 1 : 2}">Mục khác</th></tr>${gone.map((r) => `<tr><td>${esc(r.item_group || r.item_id)}${buoiLabel(r.buoi) ? ' · ' + esc(buoiLabel(r.buoi)) : ''}</td>${cell(r)}${model.one && ses.length > 1 ? '<td></td>' : ''}</tr>`).join('')}</tbody>` : ''}</table></div>`;
   $('#sheetFoot').innerHTML = [
     isMine ? '<button class="btn primary" id="psOpen" type="button">Mở checklist</button>' : '',
     canMgr && a.status === 'submitted' && !dayState(a) ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu cho sửa</button>' : '',

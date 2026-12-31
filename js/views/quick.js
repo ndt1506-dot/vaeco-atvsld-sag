@@ -174,14 +174,14 @@ function quickListHtml(list) {
   }).join('')}</div>`;
 }
 
-/** Chi tiết 1 finding báo nhanh (từ Thông tin chung / Thống kê) */
+/** Chi tiết và khắc phục 1 finding: báo nhanh, hoặc finding trong checklist (v4.18.1, có phieu_id) */
 function openQuickFinding(f) {
   // v4.2.2: P1, P2, P3 của đội đóng / mở lại được (như canManageTeam_ máy chủ)
   const canMgr = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(f.team));
   const can = canMgr || f.reported_by === S.user.vaeco_id;
-  const photos = finPhotos(f);
+  const photos = finPhotos(f), fp = parseFixPhotos(f.fix_photos_json);
   openSheet({
-    title: `Báo nhanh · ${f.item_group || f.item_id}`,
+    title: `${f.phieu_id ? 'Checklist' : 'Báo nhanh'} · ${f.item_group || f.item_id}`,
     meta: `${DOW[isoDow(f.shift_date)]} ${fmtDate(f.shift_date)} · ${teamName(f.team)}${viTriLabel(f) ? ' · ' + viTriLabel(f) : ''}`,
     wide: true,
     body: `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
@@ -192,6 +192,7 @@ function openQuickFinding(f) {
       <p class="small muted">Người báo: ${esc(f.reported_name || f.reported_by)} (${esc(f.reported_by)}) · ${fmtTime(f.reported_at)}</p>
       ${photos.length ? `<div class="thumbs big">${photos.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh finding">`).join('')}</div>` : ''}
       ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)}` : ''}</p>` : ''}
+      ${fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div><div class="thumbs">${fp.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh khắc phục">`).join('')}</div>` : ''}
       ${can ? `<div class="row-btns">${f.fix_status === 'CLOSED' ? '<button class="btn ghost small" data-fx="OPEN" type="button">Mở lại finding</button>'
         : micWrap('<textarea class="input fx-note" rows="2" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)"></textarea>') + '<button class="btn primary small" data-fx="CLOSED" type="button">Đã khắc phục</button>'}</div>` : ''}
     </div>`,

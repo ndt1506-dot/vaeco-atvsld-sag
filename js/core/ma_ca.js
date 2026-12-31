@@ -107,30 +107,3 @@ function zoneOf(who, team, to) {
 const zoneTip = (v) => (v === 'N/A' ? 'Chưa có zone' : /^Tổ /.test(v) ? v : 'Zone ' + v);
 /** Vòng zone: 128, 567, AVI, Tổ 1 nền đen chữ trắng; N/A viền xám (chưa có zone) */
 const zoneBadge = (z, cls = '') => (z && z.v ? `<i class="zb${z.v === 'N/A' ? ' na' : ''}${/^Tổ /.test(z.v) ? ' to' : ''}${cls ? ' ' + cls : ''}" title="${esc(zoneTip(z.v))}">${esc(z.v)}</i>` : '');
-/** Ai sửa được zone người của đội này: P1 mọi đội; P2, P3 đội mình. Máy chủ dưới 4.18.0 chưa có lệnh setZone. */
-const canZone = (team) => !!S.user && !ZONE_KHONG.includes(team) && verGte(S.master && S.master.version, '4.18.0')
-  && (isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(team)));
-/** Bảng chọn zone cho một người (o = { id, name, team, to }); lưu xong gọi done() để vẽ lại màn đang mở */
-function openZone(o, done) {
-  const team = o.team, cur = zoneOf(o.id, team, o.to);
-  const u = (S.master.users || []).find((x) => x.vaeco_id === String(o.id).toUpperCase());
-  const bcc = zoneOf({ to: (u && u.to) || o.to }, team, '');
-  const ten = (v) => (v === 'N/A' ? 'N/A' : /^Tổ /.test(v) ? v : 'Zone ' + v);
-  const ops = zoneCho(team).map((v) => `<button class="zb-op${cur.tay && cur.v === v ? ' on' : ''}" data-z="${esc(v)}" type="button">${zoneBadge({ v })}<span>${esc(ten(v))}</span></button>`).join('');
-  const theo = `<button class="zb-op wide${cur.tay ? '' : ' on'}" data-z="" type="button">${zoneBadge(bcc) || '<i class="zb na">–</i>'}<span>Theo bảng chấm công${bcc.v && bcc.v !== 'N/A' ? '' : team === 'SCCT' ? ' (chưa ghi tổ)' : ' (chưa ghi zone)'}</span></button>`;
-  openSheet({ title: `Zone · ${o.name || o.id}`, meta: `${teamName(team)} · hiện là ${cur.v ? zoneTip(cur.v) : 'chưa có'}${cur.tay ? ' (đặt tay)' : ' (theo bảng chấm công)'}`,
-    body: `<div class="zb-grid">${ops}${theo}</div><p class="small muted">Zone đặt ở đây giữ nguyên khi bảng chấm công được đọc lại mỗi đêm. Chọn "Theo bảng chấm công" để bỏ zone đặt tay.</p>`,
-    foot: '<button class="btn ghost" data-zx type="button">Đóng</button>' });
-  $('#sheetFoot [data-zx]').addEventListener('click', closeSheet);
-  $$('#sheetBody [data-z]').forEach((b) => b.addEventListener('click', async () => {
-    $$('#sheetBody [data-z]').forEach((x) => { x.disabled = true; });
-    try {
-      const j = await api('setZone', { vaeco_id: o.id, zone: b.dataset.z });
-      if (u) u.zone = j.zone; else (S.master.users = S.master.users || []).push({ vaeco_id: j.vaeco_id, team: j.team, zone: j.zone, to: o.to || '', full_name: o.name || '' });
-      closeSheet();
-      const z = zoneOf(o.id, team, o.to);
-      toast(`Đã lưu: ${o.name || o.id} · ${z.v ? zoneTip(z.v) : 'chưa có'}`, 'ok');
-      if (done) done(j);
-    } catch (e) { toast(e.message, 'err'); $$('#sheetBody [data-z]').forEach((x) => { x.disabled = false; }); }
-  }));
-}

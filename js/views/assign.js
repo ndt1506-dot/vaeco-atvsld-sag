@@ -14,12 +14,12 @@ const toText = (rule, k) => (k === '_' ? 'Khác' : rule === 'zone' ? 'Zone ' + k
 /** ô Tổ/Zone trong lưới: "Zone" / "128" hai dòng cho gọn cột */
 const toCell = (rule, to) => { const l = toLabel(rule, to); const m = l.match(/^(Zone|Tổ)\s+(.+)$/); return m ? `<span class="to-k">${m[1]}</span><b class="to-v">${esc(m[2])}</b>` : `<b class="to-v">${esc(l)}</b>`; };
 /** v4.19.0: cột Tổ / Zone là vòng zone của người (đặt tay hoặc theo bảng chấm công, chưa có thì N/A); bảng chấm công ghi tổ khác thì ghi nhỏ bên dưới.
- *  P1, P2, P3 của đội bấm vòng để sửa. PVBD, PKT không có zone: giữ cách ghi tổ cũ. */
+ *  Sửa zone ở Quản trị. PVBD, PKT không có zone: giữ cách ghi tổ cũ. */
 function zoneCell(team, rule, p) {
   const z = zoneOf(p.id, team, p.to);
   if (!z.v) return toCell(rule, p.to);
   const l = toLabel(rule, p.to), khac = l && !ZONES.includes(toNorm(p.to)) && toLabel(rule, z.v) !== l ? `<small class="zb-bcc" title="Bảng chấm công ghi">${esc(l)}</small>` : '';
-  return canZone(team) ? `<button class="zb-btn" data-zn="${esc(p.id)}" type="button" title="${esc(zoneTip(z.v) + (z.tay ? ' (đặt tay)' : ' (theo bảng chấm công)') + ' – bấm để sửa')}">${zoneBadge(z)}</button>${khac}` : zoneBadge(z) + khac;
+  return zoneBadge(z) + khac;
 }
 const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ', DEL: 'Xóa' };
 /** P2 xếp theo chức vụ: Đội trưởng → Đội phó → Foreman → PPC → Zone manager → khác */
@@ -242,11 +242,6 @@ function drawGrid() {
   const tc = $('th.today', box);
   if (tc && !AS.scrolled) { AS.scrolled = true; const st = $('thead .s.to', box); box.scrollLeft = Math.max(0, tc.offsetLeft - (st ? st.offsetLeft + st.offsetWidth : 300) - 2 * tc.offsetWidth); }
   $('tbody', box) && $('tbody', box).addEventListener('click', onCellClick);
-  $$('[data-zn]', box).forEach((b) => b.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const p = g.people.find((x) => x.id === b.dataset.zn);
-    if (p) openZone({ id: p.id, name: p.name, team: AS.team, to: p.to }, () => { const x = box.scrollLeft, y = box.scrollTop; drawGrid(); box.scrollLeft = x; box.scrollTop = y; });
-  }));
 }
 
 function onCellClick(e) {

@@ -459,11 +459,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Test: `node tests/phan_lich.test.js`. Không đưa file thật vào repo.
 
 ## Zone của từng người (web 4.19.0 / máy chủ 4.18.0, 1/2027)
-- Chủ app yêu cầu (31/12/2026): mỗi người có một zone, hiện bằng vòng đen chữ trắng cạnh tên (hình mẫu: 128, 567, 34, Tổ 1), sửa được ở từng màn; ai chưa có zone ghi N/A, trừ PVBD, SCCT, PKT; SCCT ghi tổ. Cùng lúc: tên người trên thẻ Thông tin chung màu đen.
+- Chủ app yêu cầu (31/12/2026): mỗi người có một zone, hiện bằng vòng đen chữ trắng cạnh tên (hình mẫu: 128, 567, 34, Tổ 1); ai chưa có zone ghi N/A, trừ PVBD, SCCT, PKT; SCCT ghi tổ. Cùng lúc: tên người trên thẻ Thông tin chung màu đen.
 - Lưu ở cột mới `USERS.zone` (tự thêm khi lưu lần đầu), bảng chấm công không ghi đè. Giá trị: `128`, `34`, `567`, `AVI`, `N/A`; SCCT `Tổ 1` … `Tổ 7`; PVBD, PKT luôn trống. Trống = theo cột Tổ của bảng chấm công.
 - App lấy zone theo thứ tự (`zoneOf` trong ma_ca.js): zone đặt tay → zone ở cột Tổ (USERS.to rồi `to` của phân công / quân số) → N/A. Đội 2, 3 ghi Tổ 1 / Tổ 2 là tổ, không phải zone, nên hiện N/A đến khi đặt zone. SCCT chưa ghi tổ thì không có vòng. PVBD, PKT không có vòng.
-- Hiện ở: thẻ người Thông tin chung (sau tên) và bảng chi tiết một người (nút "Sửa zone"); cột Tổ / Zone của Phân công (bấm vòng để sửa; bảng chấm công ghi tổ khác thì ghi nhỏ bên dưới); danh sách Quản trị và ô Zone trong form tài khoản.
-- Sửa: lệnh `setZone` {vaeco_id, zone} (P1 mọi đội; P2, P3 người trong `myTeams_`), ghi AUDIT_LOG `setZone`. `saveUser_` cũng nhận `zone`. Máy chủ dưới 4.18.0: app vẫn hiện vòng theo bảng chấm công, chỉ không có nút sửa (`canZone` xem `S.master.version`).
+- Hiện ở: thẻ người Thông tin chung (sau tên); cột Tổ / Zone của Phân công (bảng chấm công ghi tổ khác thì ghi nhỏ bên dưới); danh sách Quản trị.
+- Sửa: chỉ ở ô Zone trong form tài khoản (Quản trị, P1 và P2 như mọi trường khác), qua `saveUser_`. Bản thử đầu có bảng chọn zone bấm từ Thông tin chung / Phân công và lệnh `setZone`; chủ app bảo bỏ cả bảng (31/12/2026). Máy chủ dưới 4.18.0: app vẫn hiện vòng theo bảng chấm công, form không có ô Zone.
 - Chưa đổi: sắp xếp, bộ lọc Zone/Tổ ở Phân công và nhãn vị trí của phân công / finding vẫn theo cột Tổ của bảng chấm công.
-- Phát hành: dán `00`, `01`, `30`, `50` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
+- Phát hành: dán `00`, `30`, `50` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/zone_ca_nhan.test.js`.

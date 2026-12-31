@@ -351,12 +351,9 @@ async function openPersonDay(p) {
       ${x.a && x.fin ? `<div class="pd-fin" data-load="${esc(x.a.asg_id)}"><p class="muted small">Đang tải finding…</p></div>` : x.a ? '<p class="muted small">Không có finding trong phiếu.</p>' : ''}
       ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f)).join('')}` : ''}</section>`;
   }).join('');
-  const z = zoneOf(p.id, p.team, p.to);
-  const zRow = z.v || canZone(p.team) ? `<div class="pd-zone"><span class="muted small">${p.team === 'SCCT' ? 'Tổ' : 'Zone'}</span>${zoneBadge(z) || '<span class="muted small">chưa có</span>'}<span class="muted small">${z.v ? (z.tay ? 'đặt tay' : z.v === 'N/A' ? 'bảng chấm công chưa ghi' : 'theo bảng chấm công') : ''}</span>${canZone(p.team) ? '<button class="btn ghost small" data-zone type="button">Sửa zone</button>' : ''}</div>` : '';
-  openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)}${lineOf(p) ? ' · Line ' + lineOf(p) : ''} · ${p.vt}${shift}`, body: zRow + body, wide: true });
+  openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)}${lineOf(p) ? ' · Line ' + lineOf(p) : ''} · ${p.vt}${shift}`, body, wide: true });
   const n = sheetN;
   const sb = $('#sheetBody');
-  $$('[data-zone]', sb).forEach((zb) => zb.addEventListener('click', () => openZone({ id: p.id, name: p.name, team: p.team, to: p.to }, () => { const w = $('.mx-wrap'), x = w ? w.scrollLeft : 0; if (INFO.data) drawBoard(INFO.data); if ($('.mx-wrap')) $('.mx-wrap').scrollLeft = x; })));
   const wire = (root) => {
     hydrateThumbs(root);
     $$('img[data-ph]', root).forEach((img) => img.addEventListener('click', () => openViewer(JSON.parse(img.dataset.ph))));

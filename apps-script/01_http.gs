@@ -69,7 +69,6 @@ function routes_() {
     exportData: { fn: exportData_ },
     listUsers: { fn: listUsers_, roles: ['P1', 'P2'] },
     saveUser: { fn: saveUser_, roles: ['P1', 'P2'] },
-    setZone: { fn: setZone_, roles: ['P1', 'P2', 'P3'] }, // 4.18.0: sửa zone một người ở Thông tin chung / Phân công
     setRoles: { fn: setRoles_, roles: ['P1', 'P2'] },
     userCandidates: { fn: userCandidates_, roles: ['P1', 'P2'] },
     addUsers: { fn: addUsers_, roles: ['P1', 'P2'] },
@@ -116,4 +115,4 @@ function filesInfo_() {
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.18.0'; }
+function ver_01_http_() { return '4.13.0'; }

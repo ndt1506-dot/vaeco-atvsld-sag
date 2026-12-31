@@ -219,23 +219,4 @@ function zoneVal_(team, v) {
   if (['128', '34', '567', 'AVI'].indexOf(s) >= 0) return s;
   throw new Error('Zone chỉ nhận 128, 34, 567, AVI hoặc N/A');
 }
-/** Sửa zone một người: P1 mọi đội; P2, P3 người trong đội mình (đội chính + mgr_teams). */
-function setZone_(b, me) {
-  const id = normId_(b.vaeco_id);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const t = cfg_('USERS');
-    const u = t.rows.find((r) => normId_(r.vaeco_id) === id);
-    if (!u) throw new Error('Không thấy tài khoản ' + id);
-    if (me.role !== 'P1' && myTeams_(me).indexOf(u.team) < 0) throw new Error('FORBIDDEN: Chỉ sửa zone của người trong đội mình');
-    const z = zoneVal_(u.team, b.zone);
-    if (String(u.zone || '') !== z) {
-      u.zone = z; u.updated_by = me.vaeco_id; u.updated_at = now_(); u._dirty = true;
-      save_(t);
-      audit_(me, 'setZone', id, { team: u.team, zone: z });
-    }
-    return { ok: true, vaeco_id: u.vaeco_id, team: u.team, zone: z };
-  } finally { lock.releaseLock(); }
-}
 function ver_50_tai_khoan_() { return '4.18.0'; }

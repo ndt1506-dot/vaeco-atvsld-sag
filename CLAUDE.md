@@ -417,6 +417,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chủ app yêu cầu (31/12/2026): bảng chi tiết một người ở Thông tin chung (`openPersonDay`) trước đây chỉ có nút "Chi tiết / khắc phục" ở finding báo nhanh. Nay finding trong checklist cũng có, mở cùng bảng `openQuickFinding` (tiêu đề "Checklist · …"). Quyền không đổi: người báo, P1, P2/P3 của đội mới thấy ô khắc phục.
 - Bảng đó hiện thêm ảnh khắc phục đã gửi. Máy chủ không đổi. Test: `node tests/khac_phuc_checklist.test.js`.
 - Phát hành lên Netlify ngày 31/12/2026: Netlify đi từ 4.17.9 lên 4.18.1 (gồm cả checklist mới của 4.18.0). Chủ app bảo cập nhật luôn, không chờ máy chủ, nên máy chủ thật vẫn 4.15.2: chấm, nộp, khắc phục không ảnh hưởng, chỉ thông báo khi đã đóng app còn theo mốc và lời cũ (có "giữa ca", còn 20 phút). Khi vào được Apps Script: dán `00`, `51`, `60`, `90` rồi triển khai phiên bản mới.
+- Cùng ngày, chủ app bảo lùi lại: Netlify về 4.17.9 lúc 10:26, lên lại 4.18.1 lúc 17:00. Web Đội 5 và GitHub Pages giữ 4.18.1. Lúc 17:00 máy chủ thật là 4.17.0 nhưng `51`, `60`, `90` vẫn bản cũ (4.7.0, 4.9.0, 4.14.0): còn phải dán ba file này thì lời nhắc ca mới đúng.
 
 ## Đọc trước tháng sau, không đổi đội tài khoản (máy chủ 4.17.0, 12/2026)
 - Vì sao: 31/12/2026 có người mở tháng 12/2027 ở Phân công, `grid_` dựng sổ tháng đó rồi `syncUsers_` ghi đội của tháng 12/2027 vào USERS, 25 tài khoản nhảy sai đội. Ngoài ra lưới tháng sau chỉ tự đọc chấm công ở lần mở đầu tiên, nên tháng 1/2027 trống.

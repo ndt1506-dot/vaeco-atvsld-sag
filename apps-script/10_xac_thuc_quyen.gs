@@ -193,6 +193,12 @@ function changePassword_(b, me) {
 /* ============================ PHẠM VI THEO VAI TRÒ ============================ */
 
 function canManageTeam_(me, team) { return me.role === 'P1' || ((me.role === 'P2' || me.role === 'P3') && myTeams_(me).indexOf(team) >= 0); }
+/** Khắc phục finding (v4.18): người báo và P1/P2/P3 của đội làm được mọi thao tác. Người khác trong đội (P4) ghi nhận khắc phục
+ *  cho finding đang mở, và chỉ mở lại hay sửa cái chính mình đã đóng. Khớp canFixFinding trong js/core/quyen.js. */
+function canFixFinding_(me, f) {
+  if (normId_(f.reported_by) === normId_(me.vaeco_id) || canManageTeam_(me, f.team)) return true;
+  return myTeams_(me).indexOf(f.team) >= 0 && (f.fix_status !== 'CLOSED' || normId_(f.closed_by) === normId_(me.vaeco_id));
+}
 /** Đội được xem: P1 → đội chọn (hoặc mọi đội); P2/P3 → đội mình. */
 function viewTeams_(me, team) {
   if (me.role === 'P1') return team && team !== 'ALL' ? [team] : null;
@@ -203,4 +209,4 @@ function inTeams_(teams, t) { return !teams || teams.indexOf(t) >= 0; }
 function assertTeam_(me, team) { if (me.role !== 'P1' && myTeams_(me).indexOf(team) < 0) throw new Error('FORBIDDEN: Chỉ được thao tác trong ' + (me.team || 'đội của mình')); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_10_xac_thuc_quyen_() { return '4.13.0'; }
+function ver_10_xac_thuc_quyen_() { return '4.18.0'; }

@@ -43,7 +43,7 @@ RENDER.deploy = async function () {
     // Mở thẳng checklist hôm nay (chờ tải phân công lần đầu trong phiên nếu máy chưa có)
     // (ca đêm chưa hết giờ điền thì ưu tiên phiếu hôm qua còn dở)
     const today = ymd();
-    const night = list.find((p) => p.asg.shift_date === addDays(today, -1) && p.status !== 'submitted' && !dayState(p.asg));
+    const night = list.find((p) => p.asg.shift_date === addDays(today, -1) && p.status !== 'submitted' && !dayState(p.asg) && !moLaiQuaNgay(p.asg));
     if (night) { S.dep.date = night.asg.shift_date; S.dep.auto = false; }
     else if (list.some((p) => p.asg.shift_date === today)) { S.dep.date = today; S.dep.auto = false; }
     else if (S.pulledOnce || !navigator.onLine) S.dep.auto = false;
@@ -92,6 +92,8 @@ function renderMyWork(list) {
 function phieuPill(p) {
   const st = dayState(p.asg);
   if (p.status !== 'submitted' && st === 'future') return '<span class="pill gray">Chưa đến ngày</span>';
+  if (p.status !== 'submitted' && !st && dangMoLai(p.asg)) return `<span class="pill warn">Mở lại · nộp trước ${fmtTime(p.asg.reopen_until)}</span>`;
+  if (p.status !== 'submitted' && st === 'past' && p.asg.reopened_at) return '<span class="pill bad">Hết hạn mở lại – chưa nộp lại</span>';
   if (p.status !== 'submitted' && st === 'past') return `<span class="pill bad">Quá ngày${Number(p.done) ? ` · ${p.done}/${p.total}` : ''} – không nộp</span>`;
   if (p.status === 'submitted') return `<span class="pill ${p.asg.finding || p.finding ? 'bad' : 'ok'}">Đã nộp${p.submitted_at ? ' ' + fmtHM(p.submitted_at) : ''}</span>`;
   if (Number(p.done) > 0) return `<span class="pill warn">Đang làm ${p.done}/${p.total}</span>`;

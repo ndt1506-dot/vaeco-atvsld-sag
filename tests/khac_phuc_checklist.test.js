@@ -47,7 +47,12 @@ Object.assign(cl, {
   const oKP = async (...u) => { await mo(...u); tai.nut[0].bam(); return [bang.at(-1).title, /data-fx="CLOSED"/.test(bang.at(-1).body)]; };
   eq('P3 cùng đội khắc phục được', await oKP('P3', 'VAE00099', 'Đội 2'), ['Checklist · Mục', true]);
   eq('người báo (P4) khắc phục được', await oKP('P4_SAG', 'VAE00011', 'Đội 2'), ['Checklist · Mục', true]);
-  eq('P4 khác chỉ xem', await oKP('P4_SAG', 'VAE00012', 'Đội 2'), ['Checklist · Mục', false]);
+  eq('máy chủ cũ: P4 khác chỉ xem', await oKP('P4_SAG', 'VAE00012', 'Đội 2'), ['Checklist · Mục', false]);
+  cl.S.master.version = '4.18.0';
+  eq('P4 khác cùng đội khắc phục được', await oKP('P4_SAG', 'VAE00012', 'Đội 2'), ['Checklist · Mục', true]);
+  tai.nut[1].bam();
+  eq('P4 không mở lại finding người khác đã khắc phục', /data-fx=/.test(bang.at(-1).body), false);
+  eq('P4 đội khác chỉ xem', await oKP('P4_SAG', 'VAE00013', 'Đội 3'), ['Checklist · Mục', false]);
   eq('P2 đội khác chỉ xem', await oKP('P2', 'VAE00098', 'Đội 3'), ['Checklist · Mục', false]);
   console.log(sai ? `${sai} chỗ sai` : `Khắc phục finding checklist: ${dung} kiểm tra đúng`);
   process.exit(sai ? 1 : 0);

@@ -59,7 +59,7 @@ function routes_() {
     phieuDetail: { fn: phieuDetail_ },
     saveBatch: { fn: saveBatch_ },
     saveQuick: { fn: saveQuick_ },
-    reopenPhieu: { fn: reopenPhieu_, roles: ['P1', 'P2'] },
+    reopenPhieu: { fn: reopenPhieu_, roles: ['P1', 'P2', 'P3'] },
     uploadPhoto: { fn: uploadPhoto_ },
     getPhoto: { fn: getPhoto_ },
     nghe: { fn: (b) => nghe_(b) }, // 35_giong_noi.gs; gọi qua hàm để chưa dán file đó thì các lệnh khác vẫn chạy
@@ -115,4 +115,4 @@ function filesInfo_() {
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.13.0'; }
+function ver_01_http_() { return '4.18.0'; }

@@ -176,6 +176,8 @@ function bannersHtml(ph, lock) {
   } else if (moTamPhieu(date) && Date.now() >= phaseWindow(ph.asg).close) {
     h += `<div class="sub-banner info"><b>Mở tạm để nộp phiếu cũ đến ${fmtHM(new Date(MO_TAM_PHIEU.dong).toISOString())} hôm nay</b><span>Chấm xong và nộp trước giờ này, sau đó phiếu tự khóa lại.</span></div>`;
   }
+  const giu = Object.values(DP.recs).filter((r) => r.sync === 'error').length;
+  if (ph.status === 'submitted' && giu) h += `<div class="sub-banner bad"><b>${giu} finding trên máy này chưa gửi được</b><span>Phiếu đã nộp trước khi gửi. Nhờ mở lại phiếu thì máy tự gửi, hoặc ghi lại bằng Báo nhanh.</span></div>`;
   if (ph.sync === 'error') h += `<div class="sub-banner bad"><b>Máy chủ từ chối</b><span>${esc(ph.error || '')}</span></div>`;
   return h;
 }

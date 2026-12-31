@@ -19,6 +19,15 @@ const fmtDate = (s) => { if (!s) return ''; const [y, m, d] = String(s).slice(0,
 const fmtDM = (s) => { if (!s) return ''; const [, m, d] = String(s).slice(0, 10).split('-'); return `${d}/${m}`; };
 const fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return String(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)}`; };
 const fmtHM = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+/** Ô chọn ngày (date) / tháng (month): ô của trình duyệt ghi ngày theo ngôn ngữ của máy (máy tiếng Anh ra mm/dd/yyyy), nên che chữ đó và tự ghi dd/mm/yy, mm/yyyy.
+ *  value của ô vẫn là yyyy-mm-dd. Đặt value bằng code thì dùng setDt() để chữ đổi theo. Sự kiện ở giao_dien.js. */
+const dtText = (type, v) => (type === 'month' ? (v ? `${v.slice(5, 7)}/${v.slice(0, 4)}` : 'mm/yyyy') : fmtDate(v) || 'dd/mm/yy');
+const dtIn = (type, id, v, cls = '', attr = '') => {
+  const t = document.createElement('input'); t.type = type; // Firefox, Safari máy tính không có ô chọn tháng: giữ ô gõ chữ như cũ
+  const inp = `<input class="input ${cls}" type="${type}" id="${id}" value="${esc(v || '')}" ${attr}>`;
+  return t.type === type ? `<div class="dt">${inp}<b class="dt-v" aria-hidden="true">${dtText(type, v)}</b></div>` : inp;
+};
+const setDt = (el, v) => { el.value = v; const b = el.parentElement.querySelector('.dt-v'); if (b) b.textContent = dtText(el.type, el.value); };
 const pct = (v) => (v === null || v === undefined || isNaN(v) ? '—' : `${Math.round(v * 1000) / 10}%`);
 const nowIso = () => new Date().toISOString();
 const uniq = (a) => [...new Set(a.filter((x) => x !== undefined && x !== null && x !== ''))];

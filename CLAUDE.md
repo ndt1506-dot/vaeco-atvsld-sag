@@ -433,3 +433,18 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chủ app yêu cầu (31/12/2026): bỏ thanh loading dưới tên app ở `js/lib/intro.js` và khoảng chờ dành cho nó. Logo, tên app và các hiệu ứng khác giữ nguyên. Màn mở đầu còn khoảng 7,3 giây (trước 8,6).
 - Thanh đó chỉ để trang trí, không đo việc tải dữ liệu.
 - Phát hành lên Netlify ngày 31/12/2026 (chủ app chọn), máy chủ không đổi.
+
+## Vị trí đỗ hiện tại của tàu trên dải tàu (web 4.18.3 / máy chủ 4.17.1, 12/2026)
+- Chủ app yêu cầu (31/12/2026): sau tên tàu có logo P (hình chủ app gửi, vẽ lại thành `lv-do` trong `LICH_SVG`) và vị trí đỗ, ví dụ "A662 P L3". Quét mỗi giờ một lần từ 5 giờ sáng đến 12 giờ đêm (chủ app xác nhận là đêm).
+- Nguồn: tab "PSM - Details" của bảng "SÂN ĐỖ" (chỉ đọc). ID ở SETTINGS `san_do_id` (không đưa vào repo), trống = tắt. Khung giờ ở SETTINGS `san_do_gio`, trống = `5-24` (24 = lượt 0 giờ).
+- Máy chủ (36_phan_lich.gs): `quetSanDo` (lịch mỗi giờ, ngoài khung thì bỏ qua) → `sanDoFrom_` → Script Properties `V3_SAN_DO`, chỉ giữ lần đọc gần nhất. `tauBetween_` gửi kèm `do: {at, vt}`, chỉ những tàu của đội được xem. Đọc lỗi thì giữ bản cũ và ghi AUDIT_LOG `docSanDoLoi`; quá 24 giờ thì thôi hiện.
+- Chỉ lấy dòng có STT; phần cuối tab là tàu đã kéo ra khai thác. Ô "INOP" bỏ qua. So số tàu bằng `tauKey_` = `tauKey`.
+- App: chỉ dải có ngày hôm nay mới ghi vị trí. Logo P nằm sát vị trí, cách xa mã tàu hơn (chủ app). Bấm dải thấy vị trí và giờ cập nhật. Tàu không có trong bảng sân đỗ thì chỉ ghi tên như cũ.
+- Nút "Sơ đồ sân đỗ" trên Thông tin chung (chủ app): `js/views/san_do.js`, bố trí theo tab "PSM - Drawing", toạ độ ở `SD_CHO`. Dữ liệu `do.cho` là cả sân đỗ nên ai đăng nhập cũng thấy mọi tàu. Bấm một tàu thì hiện bắt đầu, kết thúc, đội và loại check (`do.lich`, `sanDoCheck_`: bảng "List of A/C HAN Base Maintenance Check" ở các cột ngoài cùng bên phải tab "PSM - Drawing"; một ô có thể ghi hai đợt; mọi người xem được cho mọi tàu trên sân). L3 – L6 dài suốt Hangar 2 (chủ app). Phòng DOC các đội quanh Hangar 2 (`do.doc`) theo chỗ đặt nhãn "Squad n" trên tab đó, tàu của đội lấy ở bảng check; DOC Hangar 1 theo đội của tàu đang đỗ. Tàu đang check hôm nay viền xanh lá. Mở ra thấy trọn sân đỗ; phóng to bằng hai ngón tay, lăn chuột hoặc nút + − (`sdZoom`, đổi viewBox). Không có danh sách tàu bên dưới (chủ app bỏ), chỉ chỗ đỗ lạ chưa có trong `SD_CHO` mới liệt kê ở đó. Máy chủ chưa gửi `cho` thì không có nút.
+- Sửa lỗi báo đỏ "Có 1 mục bị máy chủ từ chối: Phiếu đã nộp" lặp mãi (chủ app gửi ảnh): phiếu đã nộp ở máy khác hay web khác, hoặc nộp rồi mất mạng lúc nhận trả lời, thì máy còn mục chờ gửi không bao giờ gửi được. Nay `theoPhieuDaNop` (dong_bo.js) lấy theo bản đã nộp; finding máy chủ chưa có thì giữ lại, mở lại phiếu là tự gửi. Lỗi cũ không báo lại mỗi lần tự đồng bộ. Test: `node tests/phieu_da_nop.test.js`.
+- Mọi ô chọn ngày ghi dd/mm/yy, ô chọn tháng ghi mm/yyyy, không theo ngôn ngữ của máy (chủ app): vẽ ô bằng `dtIn`, đặt giá trị bằng `setDt` (tien_ich.js), sự kiện ở cuối giao_dien.js. Không viết thẳng `<input type="date">`. File CSV cũng ghi dd/mm/yy.
+- Hàng chú thích trên Thông tin chung thu gọn thành nút "Chú thích" (`#mxLg`), mặc định đóng, bấm mới mở (chủ app).
+- Phát hành: dán `00`, `36` → thêm SETTINGS `san_do_id` → chạy `datLichSanDo()` một lần → triển khai phiên bản mới → gộp web. Web và máy chủ lên trước sau đều được.
+- Test: `node tests/san_do.test.js`.
+- Nhãn "Hôm nay" ở hàng ngày nằm trên cùng, giữa ô (chủ app).
+- Máy chủ thật chạy 4.17.1 từ 31/12/2026 (phiên bản triển khai 42, cùng địa chỉ), `san_do_id` và lịch quét mỗi giờ đã đặt; web 4.18.3 lên Netlify cùng ngày. `51`, `60`, `90` trên máy chủ thật vẫn bản cũ.

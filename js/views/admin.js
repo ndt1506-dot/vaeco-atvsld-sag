@@ -364,7 +364,7 @@ function userForm(u) {
 async function syncFromRoster() {
   openSheet({
     title: 'Đọc lại bảng chấm công', meta: 'Đọc "Bảng chấm công" của đủ 9 đơn vị: Đội 1–6, SCCT, PVBD, PKT (file tháng lẻ / tháng chẵn theo LINKBCC), dựng lại danh sách nhân viên tháng. Không xóa ai.',
-    body: `<label class="field"><span>Tháng</span><input class="input" type="month" id="srMonth" value="${ymd().slice(0, 7)}"></label><div id="srRes"></div>`,
+    body: `<label class="field"><span>Tháng</span>${dtIn('month', 'srMonth', ymd().slice(0, 7))}</label><div id="srRes"></div>`,
     foot: '<button class="btn ghost" data-sr="0" type="button">Đóng</button><button class="btn primary" id="srGo" type="button">Đọc lại</button>',
   });
   $('#sheetFoot [data-sr]').addEventListener('click', closeSheet);

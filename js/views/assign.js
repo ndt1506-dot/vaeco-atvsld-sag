@@ -62,7 +62,7 @@ RENDER.assign = async function () {
   v.innerHTML = `
     <div class="ag-bar">
       <div class="ag-left">
-        <label class="field"><span>Tháng</span><input class="input" type="month" id="asMonth" value="${AS.month}"></label>
+        <label class="field"><span>Tháng</span>${dtIn('month', 'asMonth', AS.month)}</label>
         <label class="field"><span>Đội</span>${teamPick}</label>
         <label class="field ag-line hidden" id="asLineWrap"><span>Line</span><select class="input" id="asLine"></select></label>
         <label class="field ag-to" id="asToWrap"><span>Zone/Tổ</span><select class="input" id="asTo"></select></label>
@@ -73,7 +73,7 @@ RENDER.assign = async function () {
     </div>
     <div id="asInfo" class="ag-info small"></div>
     <div id="asGrid" class="ag-wrap"><p class="muted pad">Đang tải…</p></div>`;
-  $('#asMonth').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.month; return; } AS.month = e.target.value || ymd().slice(0, 7); loadGrid(); });
+  $('#asMonth').addEventListener('change', (e) => { if (!leaveOk()) { setDt(e.target, AS.month); return; } AS.month = e.target.value || ymd().slice(0, 7); loadGrid(); });
   if ($('#asTeam')) $('#asTeam').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.team; return; } AS.team = e.target.value; AS.line = ''; loadGrid(); });
   $('#asQ').addEventListener('input', (e) => { AS.q = e.target.value; drawGrid(); });
   $('#asTo').addEventListener('change', (e) => { AS.to = e.target.value; drawGrid(); });

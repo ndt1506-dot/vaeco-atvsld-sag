@@ -23,8 +23,8 @@ RENDER.lookup = function () {
     <div class="page-head"><div><h1>Tra cứu</h1><p class="muted small">Tìm phiếu kiểm tra theo ngày, đội, tổ, nhánh, trạng thái hoặc người kiểm tra.</p></div></div>
     <form id="lkForm" class="card">
       <div class="grid3">
-        <label class="field"><span>Từ ngày</span><input type="date" class="input" id="lkFrom" value="${L.date_from}"></label>
-        <label class="field"><span>Đến ngày</span><input type="date" class="input" id="lkTo" value="${L.date_to}"></label>
+        <label class="field"><span>Từ ngày</span>${dtIn('date', 'lkFrom', L.date_from)}</label>
+        <label class="field"><span>Đến ngày</span>${dtIn('date', 'lkTo', L.date_to)}</label>
         <label class="field"><span>Đội</span>${teamSelect('lkTeam', L.team)}</label>
         <label class="field"><span>Tổ / Zone</span><select class="input" id="lkZone">${toOptions(L.team, L.to)}</select></label>
         <label class="field"><span>Nhánh</span><select class="input" id="lkBr">${branchOptions(L.branch)}</select></label>
@@ -75,8 +75,8 @@ RENDER.stats = function () {
     <div class="page-head"><div><h1>Thống kê</h1><p class="muted small">Tỉ lệ NIL / FINDING, tiến độ nộp phiếu và khắc phục finding.</p></div></div>
     <form id="stForm" class="card">
       <div class="grid3">
-        <label class="field"><span>Từ ngày</span><input type="date" class="input" id="stFrom" value="${F.date_from}"></label>
-        <label class="field"><span>Đến ngày</span><input type="date" class="input" id="stTo" value="${F.date_to}"></label>
+        <label class="field"><span>Từ ngày</span>${dtIn('date', 'stFrom', F.date_from)}</label>
+        <label class="field"><span>Đến ngày</span>${dtIn('date', 'stTo', F.date_to)}</label>
         <label class="field"><span>Đội</span>${teamSelect('stTeam', F.team)}</label>
         <label class="field"><span>Tổ / Zone</span><select class="input" id="stZone">${toOptions(F.team, F.to)}</select></label>
         <label class="field"><span>Nhánh</span><select class="input" id="stBr">${branchOptions(F.branch)}</select></label>
@@ -93,9 +93,9 @@ RENDER.stats = function () {
   $('#stForm').addEventListener('submit', (e) => { e.preventDefault(); readStatsForm(); runStats(); });
   $$('#stForm [data-q]').forEach((b) => b.addEventListener('click', () => {
     const t = ymd();
-    if (b.dataset.q === '7') { $('#stFrom').value = addDays(t, -6); $('#stTo').value = t; }
-    else if (b.dataset.q === 'm') { $('#stFrom').value = t.slice(0, 8) + '01'; $('#stTo').value = t; }
-    else { const d = new Date(t.slice(0, 8) + '01T12:00:00'); d.setDate(0); $('#stTo').value = ymd(d); $('#stFrom').value = ymd(d).slice(0, 8) + '01'; }
+    if (b.dataset.q === '7') { setDt($('#stFrom'), addDays(t, -6)); setDt($('#stTo'), t); }
+    else if (b.dataset.q === 'm') { setDt($('#stFrom'), t.slice(0, 8) + '01'); setDt($('#stTo'), t); }
+    else { const d = new Date(t.slice(0, 8) + '01T12:00:00'); d.setDate(0); setDt($('#stTo'), ymd(d)); setDt($('#stFrom'), ymd(d).slice(0, 8) + '01'); }
     readStatsForm(); runStats();
   }));
   readStatsForm();
@@ -165,14 +165,14 @@ async function exportCsv(kind, f) {
   try { j = await api('exportData', Object.assign({}, f, { kind })); } catch (e) { toast(netMsg(e), 'err'); return; }
   const tag = `${f.date_from}_${f.date_to}`;
   if (kind === 'phieu') {
-    downloadCsv(`phieu_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
+    downloadCsv(`phieu_${tag}.csv`, [[(x) => fmtDate(x.shift_date), 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
       ['work_code', 'Ca'], [(r) => (r.status === 'submitted' ? 'Đã nộp' : 'Chưa nộp'), 'Trạng thái'], ['done', 'Đã chấm'], ['total', 'Tổng mục'], ['nil', 'NIL'], ['finding', 'FINDING'], ['open_findings', 'Finding mở'], [(r) => fmtTime(r.submitted_at), 'Nộp lúc']], j.rows);
   } else if (kind === 'findings') {
-    downloadCsv(`finding_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], [(r) => buoiLabel(r.buoi), 'Buổi'],
+    downloadCsv(`finding_${tag}.csv`, [[(x) => fmtDate(x.shift_date), 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], [(r) => buoiLabel(r.buoi), 'Buổi'],
       ['item_group', 'Hạng mục'], ['note', 'Mô tả'], ['reported_name', 'Người báo'], [(r) => fmtTime(r.reported_at), 'Thời điểm'], [(r) => (r.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'), 'Khắc phục'], ['fix_note', 'Nội dung khắc phục'],
       [(r) => finPhotos(r).length || '', 'Số ảnh'], [(r) => finPhotos(r).map((p) => driveLink(p.file_id)).join('\n'), 'Ảnh (link Drive)'], [(r) => (r.phieu_id ? 'Checklist' : 'Báo nhanh'), 'Nguồn']], j.rows);
   } else {
-    downloadCsv(`ket_qua_${tag}.csv`, [['shift_date', 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
+    downloadCsv(`ket_qua_${tag}.csv`, [[(x) => fmtDate(x.shift_date), 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
       ['item_id', 'Mã mục'], ['item_group', 'Hạng mục'], [(r) => buoiLabel(r.buoi), 'Buổi'], ['status', 'Kết quả'], ['note', 'Ghi chú'], [(r) => fmtTime(r.updated_at), 'Cập nhật']], j.rows);
   }
   toast(`Đã xuất ${j.rows.length} dòng`, 'ok');

@@ -15,7 +15,7 @@ class Sheet {
     const get = () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => { const x = (me.v[r - 1 + i] || [])[c - 1 + j]; return x == null ? '' : x; }));
     ['setFontWeight', 'setBackground', 'setFontColor', 'setNumberFormat'].forEach((k) => { o[k] = () => o; });
     return Object.assign(o, { getValues: get, getDisplayValues: () => get().map((x) => x.map(String)),
-      setValues(a) { a.forEach((row, i) => { const t = me.v[r - 1 + i] = me.v[r - 1 + i] || []; row.forEach((x, j) => { t[c - 1 + j] = String(x == null ? '' : x).replace(/^'/, ''); }); }); return o; },
+      setValues(a) { const le = a.find((x) => x.length !== w); if (le || a.length !== h) throw new Error(`Số cột trong dữ liệu không khớp với số cột trong dải ô. Dữ liệu có ${le ? le.length : a.length} nhưng dải ô có ${le ? w : h}.`); a.forEach((row, i) => { const t = me.v[r - 1 + i] = me.v[r - 1 + i] || []; row.forEach((x, j) => { t[c - 1 + j] = String(x == null ? '' : x).replace(/^'/, ''); }); }); return o; },
       clearContent() { for (let i = 0; i < h; i++) if (me.v[r - 1 + i]) for (let j = 0; j < w; j++) me.v[r - 1 + i][c - 1 + j] = ''; return o; } });
   }
   getDataRange() { return this.getRange(1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }

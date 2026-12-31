@@ -430,7 +430,7 @@ function writeNhanVien_(ym, rows) {
   sh.setFrozenColumns(3);
   if (rows.length) {
     sh.getRange(2, 1, rows.length, head.length).setNumberFormat('@').setValues(rows.map((p) => [p.id, p.name, p.team, p.to, p.phone,
-      p.total === '' ? '' : String(p.total).replace('.', ','), p.lack === '' ? '' : String(p.lack).replace('.', ','), p.others, p.role || 'Chính', p.home || p.team, p.cur || p.team].concat(p.codes.slice(0, n))));
+      p.total === '' ? '' : String(p.total).replace('.', ','), p.lack === '' ? '' : String(p.lack).replace('.', ','), p.others, p.role || 'Chính', p.home || p.team, p.cur || p.team].concat(Array.from({ length: n }, (_, i) => p.codes[i] || '')))); // đội chưa chuyển bảng: codes rỗng, vẫn phải đủ n cột không thì Google báo lỗi và cả tháng trống
   }
 }
 /** Đọc NHAN_VIEN (đệm 10 phút): {id: dòng ở đội hiện tại + teams: {đội: dòng}} – dòng = {id,name,team,to,phone,total,lack,others,role,home,cur,codes[]}.
@@ -663,4 +663,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.17.0'; }
+function ver_21_cham_cong_() { return '4.17.1'; }

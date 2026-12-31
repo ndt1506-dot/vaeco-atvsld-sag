@@ -427,3 +427,5 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Tài khoản đã nhảy sai đội: đọc lại bảng chấm công ở **tháng hiện tại** là về đúng.
 - Phát hành: dán `00`, `21`, `31` → triển khai phiên bản mới. Không phải chạy hàm nào, web không đổi. Nếu máy chủ thật còn 4.15.2 thì dán luôn `51`, `60`, `90` của 4.16.0.
 - Test: `node tests/thang_sau.test.js`.
+- 4.17.1: nguyên nhân thật làm tháng 1/2027 trống là `writeNhanVien_`. Đội chưa chuyển bảng thì người của đội chưa có mã công, dòng chỉ có 11 cột trong khi Google đòi 42, nên cả lượt đọc dừng giữa chừng (từ trước 4.17, `monthClose` cũng dính). Nay luôn ghi đủ cột. Sheets giả trong test đã báo lỗi giống Google.
+- Máy chủ thật chạy 4.17.0 từ 31/12/2026 (phiên bản triển khai 41): chỉ dán `00`, `21`, `31`; `51`, `60`, `90` vẫn là bản của 4.15.2 vì Netlify đang ở web 4.17.9.

@@ -56,7 +56,70 @@ function tauBetween_(from, to, teams) {
       Object.keys(by).filter((t) => inTeams_(teams, t)).forEach((t) => out.rows.push(Object.assign({}, r, { team: t, days: by[t] }, t === r.team ? {} : { src: r.team })));
     });
   });
+  const sd = sanDo_();
+  if (sd) { // chỉ gửi vị trí của những tàu người này được xem
+    out.do = { at: sd.at, vt: {} };
+    out.rows.forEach((r) => { const k = tauKey_(r.reg); if (sd.vt[k]) out.do.vt[k] = sd.vt[k]; });
+  }
   return out;
+}
+
+/* ======================= VỊ TRÍ ĐỖ HIỆN TẠI (v4.17.1) =======================
+ * Đọc tab "PSM - Details" của bảng SÂN ĐỖ (SETTINGS `san_do_id`, để trống = tắt), mỗi giờ một lần trong khung `san_do_gio` (trống = 5-24: từ lượt 5 giờ sáng đến lượt 0 giờ đêm; 24 = 0 giờ).
+ * Chỉ giữ lần đọc gần nhất, ở Script Properties V3_SAN_DO = {at, vt: {số tàu: vị trí}}. Đọc lỗi thì giữ bản cũ; quá 24 giờ không đọc được thì app thôi hiện. */
+/** Số tàu để so hai file: bỏ dấu cách, gạch nối, tiền tố VN- (VN-A662 = A662). Phải khớp tauKey trong js/views/info.js. */
+function tauKey_(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^VN(?=A\d)/, ''); }
+function sanDo_() {
+  let o = null;
+  try { o = JSON.parse(props_().getProperty(P + 'SAN_DO') || 'null'); } catch (e) { return null; }
+  return o && o.vt && Date.now() - new Date(o.at).getTime() < 24 * 3600000 ? o : null;
+}
+/** Các dòng của tab → {số tàu: vị trí}. Chỉ lấy dòng có STT: phần dưới cùng là tàu đã kéo ra khai thác. */
+function sanDoFrom_(vals) {
+  const s = (v) => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
+  const h = vals.findIndex((r) => r.some((c) => /Parking Position/i.test(s(c))) && r.some((c) => /Aircraft Reg/i.test(s(c))));
+  if (h < 0) throw new Error('Không thấy cột Parking Position / Aircraft Reg');
+  const cot = (re) => vals[h].findIndex((c) => re.test(s(c)));
+  const cv = cot(/Parking Position/i), cr = cot(/Aircraft Reg/i), out = {};
+  vals.slice(h + 1).forEach((r) => {
+    if (!/^\d+$/.test(s(r[0]))) return;
+    // cột vị trí gồm khu (Hangar 2, ghi một lần cho cả khu) và chỗ đỗ; không có chỗ đỗ thì lấy khu
+    const vt = (r.slice(cv + 1, cr).map(s).filter(String).pop() || s(r[cv])).replace(/ ?\/ ?/g, '/');
+    if (!vt) return;
+    s(r[cr]).split(/[\s,;\/]+/).map(tauKey_).filter((k) => /\d/.test(k) || /^D[A-Z]{4}$/.test(k)).forEach((k) => { // bỏ "INOP" và chữ khác
+      out[k] = out[k] && out[k] !== vt ? out[k] + ', ' + vt : vt;
+    });
+  });
+  if (!Object.keys(out).length) throw new Error('Không đọc được tàu nào');
+  return out;
+}
+function docSanDo_() {
+  const id = String(setting_('san_do_id') || '').trim();
+  if (!id) return { skipped: 'Chưa có SETTINGS san_do_id' };
+  try {
+    const sh = SpreadsheetApp.openById(id).getSheetByName('PSM - Details');
+    if (!sh) throw new Error('Không có tab PSM - Details');
+    const vt = sanDoFrom_(sh.getRange(1, 1, Math.min(sh.getLastRow(), 200), 8).getDisplayValues());
+    props_().setProperty(P + 'SAN_DO', JSON.stringify({ at: now_(), vt: vt }));
+    return { ok: true, tau: Object.keys(vt).length };
+  } catch (e) {
+    audit_(null, 'docSanDoLoi', '', String(e && e.message || e));
+    return { error: String(e && e.message || e) };
+  }
+}
+/** Lịch chạy mỗi giờ; ngoài khung giờ thì bỏ qua. */
+function quetSanDo() {
+  const g = String(setting_('san_do_gio') || '').match(/^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$/) || [0, 5, 24];
+  let h = Number(now_().slice(11, 13));
+  if (h < Number(g[1])) h += 24; // 0 giờ đêm là giờ 24 của ngày trước
+  if (h > Number(g[2])) return { skipped: 'Ngoài giờ' };
+  return docSanDo_();
+}
+/** Chạy tay một lần khi cài: đọc ngay rồi đặt lịch mỗi giờ. */
+function datLichSanDo() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'quetSanDo').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('quetSanDo').timeBased().everyHours(1).create();
+  Logger.log(JSON.stringify(docSanDo_()));
 }
 /** {month, file_name, title, note, rows:[{reg, wp, desc, start, end, ca, opr, squad, points, days:[[dd, ký hiệu]…]}…]} */
 function savePhanLich_(b, me) {
@@ -100,4 +163,4 @@ function savePhanLich_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_36_phan_lich_() { return '4.15.1'; }
+function ver_36_phan_lich_() { return '4.17.1'; }

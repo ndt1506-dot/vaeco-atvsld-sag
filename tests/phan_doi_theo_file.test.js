@@ -40,7 +40,7 @@ function mayChu(books, now) {
     SpreadsheetApp: { openById: (id) => { if (!ss[id]) throw new Error('Không mở được ' + id); return ss[id]; } },
     Utilities: { formatDate: (d, tz, f) => f.replace("'T'", 'T').replace('yyyy', d.getFullYear()).replace('MM', p2(d.getMonth() + 1)).replace('dd', p2(d.getDate())).replace('HH', p2(d.getHours())).replace('mm', p2(d.getMinutes())).replace('ss', p2(d.getSeconds())).replace('XXX', '+07:00') },
     ScriptApp: { getProjectTriggers: () => trig.map((o) => ({ o, getHandlerFunction: () => o.fn })), deleteTrigger: (t) => trig.splice(trig.indexOf(t.o), 1),
-      newTrigger: (fn) => { const o = { fn }, b = {}; ['timeBased', 'everyDays', 'atHour', 'nearMinute', 'inTimezone', 'everyMinutes', 'at'].forEach((k) => { b[k] = (x) => { if (x !== undefined) o[k] = x; return b; }; }); b.create = () => trig.push(o); return b; } } });
+      newTrigger: (fn) => { const o = { fn }, b = {}; ['timeBased', 'everyDays', 'atHour', 'nearMinute', 'inTimezone', 'everyMinutes', 'everyHours', 'at'].forEach((k) => { b[k] = (x) => { if (x !== undefined) o[k] = x; return b; }; }); b.create = () => trig.push(o); return b; } } });
   const dir = path.join(ROOT, 'apps-script');
   fs.readdirSync(dir).filter((f) => f.endsWith('.gs')).sort().forEach((f) => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f }));
   const run = (e) => { vm.runInContext("Object.keys(MEMO).forEach((k) => { delete MEMO[k]; })", ctx); return vm.runInContext(e, ctx); };

@@ -433,3 +433,12 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chủ app yêu cầu (31/12/2026): bỏ thanh loading dưới tên app ở `js/lib/intro.js` và khoảng chờ dành cho nó. Logo, tên app và các hiệu ứng khác giữ nguyên. Màn mở đầu còn khoảng 7,3 giây (trước 8,6).
 - Thanh đó chỉ để trang trí, không đo việc tải dữ liệu.
 - Phát hành lên Netlify ngày 31/12/2026 (chủ app chọn), máy chủ không đổi.
+
+## Vị trí đỗ hiện tại của tàu trên dải tàu (web 4.18.3 / máy chủ 4.17.1, 12/2026)
+- Chủ app yêu cầu (31/12/2026): sau tên tàu có logo P (hình chủ app gửi, vẽ lại thành `lv-do` trong `LICH_SVG`) và vị trí đỗ, ví dụ "A662 P L3". Quét mỗi giờ một lần từ 5 giờ sáng đến 12 giờ đêm (chủ app xác nhận là đêm).
+- Nguồn: tab "PSM - Details" của bảng "SÂN ĐỖ" (chỉ đọc). ID ở SETTINGS `san_do_id` (không đưa vào repo), trống = tắt. Khung giờ ở SETTINGS `san_do_gio`, trống = `5-24` (24 = lượt 0 giờ).
+- Máy chủ (36_phan_lich.gs): `quetSanDo` (lịch mỗi giờ, ngoài khung thì bỏ qua) → `sanDoFrom_` → Script Properties `V3_SAN_DO`, chỉ giữ lần đọc gần nhất. `tauBetween_` gửi kèm `do: {at, vt}`, chỉ những tàu của đội được xem. Đọc lỗi thì giữ bản cũ và ghi AUDIT_LOG `docSanDoLoi`; quá 24 giờ thì thôi hiện.
+- Chỉ lấy dòng có STT; phần cuối tab là tàu đã kéo ra khai thác. Ô "INOP" bỏ qua. So số tàu bằng `tauKey_` = `tauKey`.
+- App: chỉ dải có ngày hôm nay mới ghi vị trí. Bấm dải thấy vị trí và giờ cập nhật. Tàu không có trong bảng sân đỗ thì chỉ ghi tên như cũ.
+- Phát hành: dán `00`, `36` → thêm SETTINGS `san_do_id` → chạy `datLichSanDo()` một lần → triển khai phiên bản mới → gộp web. Web và máy chủ lên trước sau đều được.
+- Test: `node tests/san_do.test.js`.

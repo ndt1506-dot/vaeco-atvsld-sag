@@ -439,6 +439,6 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Nguồn: tab "PSM - Details" của bảng "SÂN ĐỖ" (chỉ đọc). ID ở SETTINGS `san_do_id` (không đưa vào repo), trống = tắt. Khung giờ ở SETTINGS `san_do_gio`, trống = `5-24` (24 = lượt 0 giờ).
 - Máy chủ (36_phan_lich.gs): `quetSanDo` (lịch mỗi giờ, ngoài khung thì bỏ qua) → `sanDoFrom_` → Script Properties `V3_SAN_DO`, chỉ giữ lần đọc gần nhất. `tauBetween_` gửi kèm `do: {at, vt}`, chỉ những tàu của đội được xem. Đọc lỗi thì giữ bản cũ và ghi AUDIT_LOG `docSanDoLoi`; quá 24 giờ thì thôi hiện.
 - Chỉ lấy dòng có STT; phần cuối tab là tàu đã kéo ra khai thác. Ô "INOP" bỏ qua. So số tàu bằng `tauKey_` = `tauKey`.
-- App: chỉ dải có ngày hôm nay mới ghi vị trí. Bấm dải thấy vị trí và giờ cập nhật. Tàu không có trong bảng sân đỗ thì chỉ ghi tên như cũ.
+- App: chỉ dải có ngày hôm nay mới ghi vị trí. Logo P nằm sát vị trí, cách xa mã tàu hơn (chủ app). Bấm dải thấy vị trí và giờ cập nhật. Tàu không có trong bảng sân đỗ thì chỉ ghi tên như cũ.
 - Phát hành: dán `00`, `36` → thêm SETTINGS `san_do_id` → chạy `datLichSanDo()` một lần → triển khai phiên bản mới → gộp web. Web và máy chủ lên trước sau đều được.
 - Test: `node tests/san_do.test.js`.

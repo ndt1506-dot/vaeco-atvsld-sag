@@ -362,7 +362,7 @@ function buildMonth_(ym) {
   const okT = {}; src.forEach((s) => { if (s.status === 'OK') okT[s.team] = 1; });
   const byTeam = {};
   Object.keys(all).forEach((id) => all[id].forEach((p) => { if (okT[p.team]) (byTeam[p.team] = byTeam[p.team] || []).push(p.to); }));
-  const ruleChanges = autoToRules_(byTeam);
+  const ruleChanges = ym > ymOf_(ymd_()) ? [] : autoToRules_(byTeam); // tháng sau chưa tới: chưa đổi cách chia tổ / zone đang dùng
   const order = {};
   teamsCfg_().forEach((t, i) => { order[t.code] = i; });
   const ord = (t) => (order[t] === undefined ? 99 : order[t]);
@@ -485,7 +485,7 @@ function syncUsers_(ym, rows) {
   t.rows.forEach((u) => { if (u.vaeco_id) map[normId_(u.vaeco_id)] = u; });
   let added = 0, moved = 0;
   const list = [];
-  const cur = ym >= ymOf_(ymd_());
+  const cur = ym >= ymOf_(ymd_()), later = ym > ymOf_(ymd_());
   const dm = mgrPinMap_(); // P1/P2/P3 theo bảng PHAN_CAP – giữ đội ghi trong bảng, không kéo theo bảng chấm công
   rows.forEach((p) => {
     let u = map[p.id];
@@ -494,6 +494,7 @@ function syncUsers_(ym, rows) {
       u = { vaeco_id: p.id, full_name: p.name, team: p.team, to: p.to, phone: p.phone, role: 'P4_SAG', active: true, manual: false, month_seen: ym, updated_by: 'HE_THONG', updated_at: now_(), _dirty: true };
       t.rows.push(u); map[p.id] = u; added++; return;
     }
+    if (later) return; // v4.17: đọc trước tháng sau chỉ ghi sổ tháng đó, tài khoản đang dùng giữ nguyên đội cho đến khi sang tháng
     if (!cur && String(u.month_seen || '') > ym) return; // không ghi đè bằng tháng cũ
     const temp = p.base && p.base !== p.team; // đang là quân số tạm thời ở đội khác
     // v4.1: P1/P2/P3 không bị bảng chấm công kéo đi đội khác. v4.12: đội lấy từ file danh sách lao động (p.file) thì mọi cấp đều theo file, giữ nguyên cấp.
@@ -529,7 +530,7 @@ function syncUsers_(ym, rows) {
 /* ---------- Hẹn giờ tự động ----------
  *  0:15 ngày 1 hằng tháng  monthClose  : đóng sổ tháng cũ (lưu trữ), TẠO SỔ THÁNG MỚI trong thư mục Drive mới của tháng.
  *                                        Đội nào bảng chưa sang tháng → tạm lấy danh sách người + tổ tháng trước; cấp (P1/P2/P3) giữ từ tháng trước.
- *  0h hằng ngày (0:00–0:30)  dailyRefresh: đọc file danh sách lao động + bảng chấm công các đội, MỘT lần mỗi ngày → cập nhật sổ tháng app đang dùng;
+ *  0h hằng ngày (0:00–0:30)  dailyRefresh: đọc file danh sách lao động + bảng chấm công các đội, MỘT lần mỗi ngày → cập nhật sổ tháng app đang dùng, rồi đọc trước tháng kế tiếp;
  *                                        người đã phân công mà nay nghỉ → ô đỏ, báo P2 của đội chọn người thay.
  *  Quét 9 đơn vị: Đội 1–6, SCCT, PVBD, PKT (SETTINGS scan_teams).
  *  Cần ngay: Quản trị / Phân công → "Đọc lại bảng chấm công". */
@@ -542,6 +543,16 @@ function refreshMonth_(why) {
     return r;
   } catch (e) { Logger.log('Đọc bảng chấm công lỗi: ' + e); return null; }
 }
+/** v4.17: đọc trước tháng kế tiếp mỗi đêm, để đội vừa chuyển bảng sang tháng mới là hôm sau phân công được. Không đụng tài khoản (syncUsers_). */
+function refreshNext_() {
+  const ym = addMonths_(ymOf_(ymd_()), 1);
+  try {
+    monthBook_(ym, true);
+    const r = buildMonth_(ym);
+    audit_(SYS, 'docThangSau', ym, r.people + ' người · ' + r.sources.filter((x) => x.status !== 'OK').map((x) => x.team + ': ' + x.status).join('; '));
+    return r;
+  } catch (e) { audit_(SYS, 'docThangSauLoi', ym, String(e.message || e).slice(0, 200)); return null; }
+}
 function dailyRefresh() {
   // v4.12: một ngày quét một lần. Lượt chạy thêm trong ngày (lịch cũ 12:00, 23:30 của tài khoản khác) chỉ quét khi lượt 0h bị lỗi.
   const today = ymd_();
@@ -550,6 +561,7 @@ function dailyRefresh() {
   const r = refreshMonth_('dailyRefresh');
   if (r) props_().setProperty(P + 'SCAN_DAY', today);
   try { nhanLuc_(); } catch (e) { Logger.log('Đọc file nhân lực lỗi: ' + e); }
+  refreshNext_();
   try { notifyNeedReplace_(); } catch (e) { Logger.log('Báo cần người thay lỗi: ' + e); }
   return r;
 }
@@ -651,4 +663,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.14.0'; }
+function ver_21_cham_cong_() { return '4.17.0'; }

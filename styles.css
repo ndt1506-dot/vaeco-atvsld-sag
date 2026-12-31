@@ -1647,3 +1647,16 @@ details.ffix[open] > summary::after { transform: translateY(4px) rotate(225deg);
   .sd-reg { font-size: 22px; } .sd-ten { font-size: 15px; } .sd-doc text { font-size: 15px; } .sd-doc .ten { font-size: 14px; }
   .sd-o .sd-bay { opacity: .45; }
 }
+
+/* v4.19.0 – Vòng zone của từng người (ý chủ app): nền đen chữ trắng như hình mẫu; N/A viền xám = chưa có zone */
+.zb { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #000; color: #fff; font: 500 10px/1 Roboto, system-ui, sans-serif; font-style: normal; letter-spacing: -.3px; white-space: nowrap; vertical-align: middle; }
+.zb.to { font-size: 9px; letter-spacing: -.4px; }
+.zb.na { background: #fff; color: #7B8794; box-shadow: inset 0 0 0 1.5px #AEB7C0; font-size: 8.5px; }
+.psn-n .zb { margin-top: -4px; }
+.psn-n b { color: #000; } /* v4.19.0: tên người màu đen (chủ app) */
+.u-main b .zb { width: 22px; height: 22px; margin-left: 6px; font-size: 9px; }
+.u-main b .zb.to, .u-main b .zb.na { font-size: 8px; }
+.ag .s.to .zb { width: 28px; height: 28px; font-size: 10.5px; }
+.ag .s.to .zb.to, .ag .s.to .zb.na { font-size: 9px; }
+.zb-bcc { display: block; margin-top: 2px; font-size: 9px; color: var(--ink-2); white-space: nowrap; }
+@media (max-width: 640px) { .ag .s.to .zb { width: 26px; height: 26px; font-size: 9.5px; } .ag .s.to .zb.to, .ag .s.to .zb.na { font-size: 8.5px; } }

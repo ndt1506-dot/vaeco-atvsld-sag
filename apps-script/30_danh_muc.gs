@@ -36,7 +36,7 @@ function master_(b, me) {
   const today = ymd_();
   const users = cfg_('USERS').rows.filter((u) => u.vaeco_id && truthy_(u.active))
     .filter((u) => u.team !== 'BGĐ' && (me.role === 'P1' || myTeams_(me).indexOf(u.team) >= 0 || roleOf_(u.role) === 'P1'))
-    .map((u) => ({ vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', role: roleOf_(u.role), line: u.line || '' }));
+    .map((u) => ({ vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', role: roleOf_(u.role), line: u.line || '', zone: u.zone || '' }));
   const settings = {};
   cfg_('SETTINGS').rows.forEach((r) => { if (r.key && r.key !== 'linkbcc_id') settings[r.key] = r.value; });
   const from = addDays_(today, -7), to = addDays_(today, 30);
@@ -124,4 +124,4 @@ function setNA_(b, me) {
 function uniqDates_(a) { const o = []; (Array.isArray(a) ? a : []).forEach((d) => { d = String(d || ''); if (isYmd_(d) && o.indexOf(d) < 0) o.push(d); }); return o.sort(); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_30_danh_muc_() { return '4.15.2'; }
+function ver_30_danh_muc_() { return '4.18.0'; }

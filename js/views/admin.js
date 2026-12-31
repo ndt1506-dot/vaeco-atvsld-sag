@@ -63,7 +63,7 @@ async function adUsers(reload) {
     <div class="u-list ${AD.multi ? 'multi' : ''}">${list.map((u) => `<button class="u-row ${u.active ? '' : 'off'} ${AD.sel.has(u.vaeco_id) ? 'sel' : ''}" data-u="${esc(u.vaeco_id)}" type="button" ${AD.multi && !selectable(u) ? 'disabled' : ''}>
       ${AD.multi ? `<span class="u-check" aria-hidden="true">${AD.sel.has(u.vaeco_id) ? '✓' : ''}</span>` : ''}
       <span class="avatar">${esc(firstName(u.full_name).charAt(0))}</span>
-      <span class="u-main"><b>${esc(u.full_name)}</b><small>${esc(u.vaeco_id)} · ${esc(teamName(u.team))}${u.to ? ' · ' + esc(toLabel(teamInfo(u.team).to_rule, u.to)) : ''}${u.line ? ' · Line ' + esc(u.line) : ''}${u.chuc_vu ? ' · ' + esc(u.chuc_vu) : u.job_title ? ' · ' + esc(u.job_title) : ''}</small></span>
+      <span class="u-main"><b>${esc(u.full_name)}${zoneBadge(zoneOf(u, u.team, ''))}</b><small>${esc(u.vaeco_id)} · ${esc(teamName(u.team))}${u.to ? ' · ' + esc(toLabel(teamInfo(u.team).to_rule, u.to)) : ''}${u.line ? ' · Line ' + esc(u.line) : ''}${u.chuc_vu ? ' · ' + esc(u.chuc_vu) : u.job_title ? ' · ' + esc(u.job_title) : ''}</small></span>
       <span class="role-pill r-${esc(u.role)}">${esc(ROLE_SHORT[u.role] || u.role)}</span>
       ${u.roster === 'none' && u.active ? '<span class="pill warn" title="Không có tên trong bảng chấm công tháng này – có thể đã rời đi. Kiểm tra rồi chuyển Ngưng nếu cần.">Không có trong BCC</span>' : ''}
       ${u.roster === 'other' ? `<span class="pill info" title="Bảng chấm công tháng này ghi ở ${esc(teamName(u.roster_team))}">Ở ${esc(teamName(u.roster_team))}</span>` : ''}
@@ -298,6 +298,8 @@ function userForm(u) {
   const v = u || { vaeco_id: '', full_name: '', team: isP1() ? (AD.team || me.team) : me.team, to: '', job_title: '', phone: '', note: '', role: 'P4_SAG', line: '', chuc_vu: '', active: true };
   const roles = roleChoices(u);
   const dis = canEdit ? '' : 'disabled';
+  // v4.19.0: zone đặt tay của từng người (máy chủ 4.18.0); PVBD, PKT không có ô này, SCCT chọn tổ
+  const zoneOk = verGte(S.master.version, '4.18.0') && zoneCho(v.team).length > 0;
   openSheet({
     title: isNew ? 'Thêm người dùng' : v.full_name, meta: isNew ? 'Mật khẩu ban đầu 123456' : `${v.vaeco_id}${v.last_login ? ' · đăng nhập ' + fmtTime(v.last_login) : ''}`, wide: true,
     body: `<div class="grid2">
@@ -306,6 +308,7 @@ function userForm(u) {
       <label class="field"><span>Đội / phòng</span>${isP1() || myTeams().length > 1 ? `<select class="input" id="ufTeam" ${dis}>${(S.master.teams || []).filter((t) => t.code !== 'BGĐ' && (isP1() || myTeams().includes(t.code))).map((t) => `<option value="${esc(t.code)}" ${v.team === t.code ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="input ro-input">${esc(teamName(v.team))}</div>`}</label>
       <label class="field"><span>Tổ</span><select class="input" id="ufToSel" ${dis}></select>
         <input class="input hidden uf-to-other" id="ufTo" value="${esc(v.to || '')}" ${dis} placeholder="Nhập tên tổ"></label>
+      <label class="field uf-zone ${zoneOk ? '' : 'hidden'}"><span id="ufZoneL">Zone</span><select class="input" id="ufZone" ${dis}></select></label>
       <label class="field"><span>Chức danh</span><input class="input" id="ufJob" value="${esc(v.job_title || '')}" ${dis}></label>
       <label class="field"><span>Chức vụ</span><input class="input" id="ufCv" value="${esc(v.chuc_vu || '')}" ${dis} placeholder="Đội trưởng, Zone manager, Foreman, PPC…"></label>
       <label class="field uf-line ${v.team === 'Đội 5' ? '' : 'hidden'}"><span>Line (Đội 5)</span><select class="input" id="ufLine" ${dis}>${[['', '— Chưa có —'], ['LUF', 'LUF'], ['VNA', 'VNA']].map(([x, l]) => `<option value="${x}" ${(v.line || '') === x ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -329,18 +332,29 @@ function userForm(u) {
     toInp.classList.toggle('hidden', toSel.value !== '__other');
   };
   fillTo(v.team, String(v.to || '').trim());
+  const zSel = $('#ufZone');
+  const fillZone = (team, cur) => {
+    const ok = verGte(S.master.version, '4.18.0') && zoneCho(team).length > 0;
+    $('.uf-zone').classList.toggle('hidden', !ok);
+    $('#ufZoneL').textContent = team === 'SCCT' ? 'Tổ (zone)' : 'Zone';
+    const bcc = zoneOf({ to: toInp.value || toSel.value }, team, '');
+    zSel.innerHTML = `<option value="">Theo bảng chấm công${bcc.v ? ' (' + esc(bcc.v) + ')' : ''}</option>` + zoneCho(team).map((x) => `<option value="${esc(x)}">${esc(x === 'N/A' ? 'N/A – chưa có zone' : x)}</option>`).join('');
+    zSel.value = zoneCho(team).includes(cur) ? cur : '';
+  };
+  fillZone(v.team, String(v.zone || '').trim());
   toSel.addEventListener('change', () => {
     const other = toSel.value === '__other';
     toInp.classList.toggle('hidden', !other);
     if (other) { toInp.value = ''; toInp.focus(); } else toInp.value = toSel.value;
   });
   const teamSel = $('#ufTeam');
-  if (teamSel) teamSel.addEventListener('change', () => { fillTo(teamSel.value, ''); toInp.value = ''; $('.uf-line').classList.toggle('hidden', teamSel.value !== 'Đội 5'); });
+  if (teamSel) teamSel.addEventListener('change', () => { fillTo(teamSel.value, ''); toInp.value = ''; fillZone(teamSel.value, ''); $('.uf-line').classList.toggle('hidden', teamSel.value !== 'Đội 5'); });
   const sv = $('#ufSave');
   if (sv) sv.addEventListener('click', async () => {
     const user = { vaeco_id: $('#ufId').value.trim().toUpperCase(), full_name: $('#ufName').value.trim(), team: $('#ufTeam') ? $('#ufTeam').value : v.team || me.team,
       to: ($('#ufToSel').value === '__other' ? $('#ufTo').value : $('#ufToSel').value).trim(), job_title: $('#ufJob').value.trim(), phone: $('#ufPhone').value.trim(), note: $('#ufNote').value.trim(),
       role: $('#ufRole').value, active: $('#ufActive').value === '1', chuc_vu: $('#ufCv').value.trim(), line: $('#ufLine').value };
+    if (!$('.uf-zone').classList.contains('hidden')) user.zone = zSel.value;
     if (u && user.role !== u.role && !(await confirmBox(`Đổi quyền ${u.full_name} từ ${u.role} thành ${user.role}? Người này sẽ phải đăng nhập lại.`, 'Đổi quyền'))) return;
     sv.disabled = true;
     try {

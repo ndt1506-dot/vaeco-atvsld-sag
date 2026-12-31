@@ -67,7 +67,7 @@ const ZONE_DAYS_DEFAULT = { '128': [1, 7], '34': [2, 3], '567': [4, 5], 'AVI': [
 const CFG = {
   USERS: ['vaeco_id', 'full_name', 'team', 'to', 'phone', 'role', 'active', 'manual', 'note', 'pw_salt', 'pw_hash', 'token_ver', 'failed',
     'locked_until', 'last_login', 'must_change', 'temp_password', 'month_seen', 'home_team', 'home_role', 'updated_by', 'updated_at',
-    'line', 'chuc_vu', 'mgr_teams', 'atv'],
+    'line', 'chuc_vu', 'mgr_teams', 'atv', 'zone'], // zone (4.18.0): zone đặt tay của từng người, bảng chấm công không ghi đè
   TEAMS: ['code', 'name', 'sag', 'atvsld', 'to_rule', 'sort', 'active'],
   HANG_MUC: ['item_id', 'branch', 'team', 'stt', 'group', 'content', 'method', 'duration', 'section', 'sessions', 'photo_required',
     'sort', 'active', 'updated_by', 'updated_at'],

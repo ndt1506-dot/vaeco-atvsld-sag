@@ -5,7 +5,7 @@
 function userPub_(u) {
   return { vaeco_id: u.vaeco_id, full_name: u.full_name, team: u.team || '', to: u.to || '', role: roleOf_(u.role), active: truthy_(u.active),
     phone: u.phone || '', note: u.note || '', manual: truthy_(u.manual), last_login: u.last_login || '',
-    home_team: u.home_team || '', home_role: u.home_role || '', line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '',
+    home_team: u.home_team || '', home_role: u.home_role || '', line: u.line || '', chuc_vu: u.chuc_vu || '', mgr_teams: u.mgr_teams || '', atv: u.atv || '', zone: u.zone || '',
     locked: !!(u.locked_until && new Date(u.locked_until).getTime() > Date.now()), updated_at: u.updated_at || '' };
 }
 function listUsers_(b, me) {
@@ -67,6 +67,7 @@ function saveUser_(b, me) {
     const wasActive = truthy_(u.active);
     ['full_name', 'to', 'phone', 'note', 'chuc_vu'].forEach((k) => { if (x[k] !== undefined) u[k] = String(x[k] || '').trim(); });
     if (x.line !== undefined) u.line = /^(LUF|VNA)$/.test(String(x.line)) ? String(x.line) : '';
+    if (ZONE_KHONG_.indexOf(team) >= 0) u.zone = ''; else if (x.zone !== undefined) u.zone = zoneVal_(team, x.zone);
     if (!isNew && team !== u.team) u.manual = true; // đổi đội bằng tay → không bị bảng chấm công ghi đè
     if (x.manual !== undefined && me.role === 'P1') u.manual = truthy_(x.manual);
     u.team = team;
@@ -205,4 +206,17 @@ function unlockUser_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_50_tai_khoan_() { return '4.2.0'; }
+/* ============================ ZONE TỪNG NGƯỜI (4.18.0, ý chủ app) ============================
+ * Cột USERS.zone: zone đặt tay, bảng chấm công không ghi đè. Trống = theo cột Tổ của bảng chấm công (app tự suy, không có thì ghi N/A).
+ * Giá trị: 128, 34, 567, AVI hoặc N/A. SCCT ghi tổ: "Tổ 1" … "Tổ 7". PVBD, PKT không ghi zone. */
+const ZONE_KHONG_ = ['PVBD', 'PKT', 'BGĐ'];
+function zoneVal_(team, v) {
+  const s = String(v === null || v === undefined ? '' : v).trim().toUpperCase().replace(/^(T[ỔO]|ZONE)\s*/, '').trim();
+  if (!s) return '';
+  if (ZONE_KHONG_.indexOf(team) >= 0) throw new Error(team + ' không ghi zone');
+  if (team === 'SCCT') { if (/^0?[1-7]$/.test(s)) return 'Tổ ' + Number(s); throw new Error('SCCT ghi tổ từ 1 đến 7'); }
+  if (s === 'N/A' || s === 'NA') return 'N/A';
+  if (['128', '34', '567', 'AVI'].indexOf(s) >= 0) return s;
+  throw new Error('Zone chỉ nhận 128, 34, 567, AVI hoặc N/A');
+}
+function ver_50_tai_khoan_() { return '4.18.0'; }

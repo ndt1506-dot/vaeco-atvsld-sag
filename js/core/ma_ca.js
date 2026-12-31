@@ -88,3 +88,22 @@ function viTriLabel(x) {
   return x.to ? toLabel(teamInfo(x.team).to_rule, x.to) : '';
 }
 const firstName = (n) => String(n || '?').trim().split(/\s+/).pop();
+
+/* ---------- v4.19.0 – Zone của từng người (ý chủ app, 31/12/2026): vòng đen chữ trắng cạnh tên ở Thông tin chung, Phân công, Quản trị.
+   Thứ tự lấy: zone đặt tay (USERS.zone, máy chủ 4.18.0, bảng chấm công không ghi đè) → zone ở cột Tổ của bảng chấm công → N/A.
+   PVBD, PKT không ghi zone (không có vòng). SCCT ghi tổ: "Tổ 1" … "Tổ 7", chưa có thì để trống, không ghi N/A. ---------- */
+const ZONE_KHONG = ['PVBD', 'PKT', 'BGĐ'];
+const zoneCho = (team) => (ZONE_KHONG.includes(team) ? [] : team === 'SCCT' ? ['1', '2', '3', '4', '5', '6', '7'].map((x) => 'Tổ ' + x) : ZONES.concat('N/A'));
+/** who: mã VAECO (tra trong S.master.users) hoặc chính dòng tài khoản; to: cột Tổ lấy kèm (phân công, quân số tháng). Trả { v, tay } – v trống = không có vòng. */
+function zoneOf(who, team, to) {
+  if (ZONE_KHONG.includes(team)) return { v: '', tay: false };
+  const u = (typeof who === 'object' ? who : typeof userById === 'function' ? userById(who) : null) || {};
+  const scct = team === 'SCCT';
+  const hop = (x) => { const s = toNorm(x); return scct ? (/^0?[1-7]$/.test(s) ? 'Tổ ' + Number(s) : '') : ZONES.includes(s) ? s : ''; };
+  const m = String(u.zone || '').trim();
+  if (m && (m === 'N/A' ? !scct : hop(m))) return { v: m === 'N/A' ? m : hop(m), tay: true };
+  return { v: hop(u.to) || hop(to) || (scct ? '' : 'N/A'), tay: false };
+}
+const zoneTip = (v) => (v === 'N/A' ? 'Chưa có zone' : /^Tổ /.test(v) ? v : 'Zone ' + v);
+/** Vòng zone: 128, 567, AVI, Tổ 1 nền đen chữ trắng; N/A viền xám (chưa có zone) */
+const zoneBadge = (z, cls = '') => (z && z.v ? `<i class="zb${z.v === 'N/A' ? ' na' : ''}${/^Tổ /.test(z.v) ? ' to' : ''}${cls ? ' ' + cls : ''}" title="${esc(zoneTip(z.v))}">${esc(z.v)}</i>` : '');

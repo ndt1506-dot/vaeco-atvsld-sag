@@ -257,6 +257,7 @@ function personTiles(cards) {
     const src = p.asg[0] || p.quick[0] || {};
     p.vt = viTriLabel(src) || teamName(p.team);
     p.code = (p.asg.find((a) => a.work_code) || {}).work_code || '';
+    p.to = src.to || '';
     (INFO.tiles = INFO.tiles || {})[p.key] = p;
   });
   const rule = (p) => teamInfo(p.team).to_rule;
@@ -333,9 +334,10 @@ function dayPeople(ps) {
       return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${right}</em>${nguon.map((h) => `<em class="src">${h}</em>`).join('')}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
-    const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
+    const z = zoneOf(p.id, p.team, p.to); // v4.19.0: vòng zone cạnh tên (N/A khi chưa có; PVBD, PKT không có; SCCT ghi tổ)
+    const tip = [p.name, line ? 'line ' + line : '', z.v ? zoneTip(z.v) : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
     return `<button class="psn ${st}${late ? ' tre' : ''}${line ? ' goc-' + line.toLowerCase() : ''}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
-      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${rows}</button>`;
+      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b>${zoneBadge(z)}</span>${rows}</button>`;
   }).join('');
 }
 /** Bảng chi tiết 1 người trong 1 ngày: từng nhánh – phiếu (finding + ảnh tải từ máy chủ) và báo nhanh */

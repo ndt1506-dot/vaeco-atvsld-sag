@@ -22,7 +22,7 @@ function plDraw() {
   const old = D && J && (J.months || []).find((m) => m.month === D.month);
   v.innerHTML = `
     <div class="page-head"><h1>Nạp phân lịch tháng</h1><p class="muted small">Chỉ tài khoản P0 thấy mục này. Nạp lại một tháng sẽ thay toàn bộ lịch của tháng đó.</p></div>
-    <button class="pl-drop" id="plDrop" type="button">${icon('upload')}<b>${PL.busy ? 'Đang đọc file…' : 'Kéo file Excel phân lịch vào đây'}</b><span>hoặc bấm để chọn file .xlsx</span></button>
+    <button class="pl-drop" id="plDrop" type="button">${icon('upload')}<b>${PL.busy ? 'Đang đọc file…' : 'Kéo file Excel phân lịch vào đây'}</b><span>hoặc bấm để chọn file .xlsx · nhận cả form “Phân lịch đội” và “Lịch khoán định kỳ”</span></button>
     <input type="file" id="plFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     ${D ? `<div class="card pl-draft">
       <h3>Xem trước: tháng ${ymVn(D.month)} · ${D.rows.length} gói công việc</h3>
@@ -54,11 +54,11 @@ function plTable(month, rows) {
   const line = (r) => {
     const by = Object.fromEntries(r.days);
     const dem = /^dem/.test(fold(r.ca));
-    return `<tr><th scope="row" title="${esc([r.wp, r.desc, r.opr, r.start && `${fmtDate(r.start)} – ${fmtDate(r.end)}`].filter(Boolean).join(' · '))}"><b>${esc(r.reg)}</b><small>${esc(r.desc || r.wp)}</small></th>
+    return `<tr><th scope="row" title="${esc([r.wp, r.desc, r.opr, r.start && `${fmtDate(r.start)} – ${fmtDate(r.end)}`].filter(Boolean).join(' · '))}"><b>${esc(r.reg || r.wp)}</b><small>${esc(r.desc || (r.reg ? r.wp : ''))}</small></th>
       <td class="pl-ca">${esc(r.ca)}</td>${days.map((d) => `<td class="${d.cls}">${by[d.d] ? `<i class="${/^X$/i.test(by[d.d]) ? (dem ? 'dem' : 'ngay') : 'khac'}">${esc(by[d.d])}</i>` : ''}</td>`).join('')}<td class="num">${r.points === '' ? '' : plNum(r.points)}</td></tr>`;
   };
   return `<div class="chips pl-teams"><button class="rc ${cur ? '' : 'on'}" data-plt="" type="button"><span class="pill info">Tất cả</span><b>${rows.length}</b></button>${teams.map((t) => `<button class="rc ${cur === t ? 'on' : ''}" data-plt="${esc(t)}" type="button"><span class="pill ${t === 'Chưa phân' ? 'warn' : 'gray'}">${esc(t)}</span><b>${of(t).length}</b></button>`).join('')}</div>
-    <div class="legend small pl-lg"><span><i class="ngay">X</i> Ca ngày</span><span><i class="dem">X</i> Ca đêm</span><span><i class="khac">X*</i> Ký hiệu khác trong file</span></div>
+    <div class="legend small pl-lg"><span><i class="ngay">X</i> Ca ngày</span><span><i class="dem">X</i> Ca đêm</span>${list.some((r) => r.days.some((d) => d[1] === 'E')) ? '<span><i class="khac">E</i> Kéo dài / BQDB</span>' : '<span><i class="khac">X*</i> Ký hiệu khác trong file</span>'}</div>
     <div class="pl-wrap"><table class="pl"><thead><tr><th class="pl-c">Tàu / công việc</th><th>Ca</th>${days.map((d) => `<th class="${d.cls}">${DOW_S[d.dow]}<b>${d.d}</b></th>`).join('')}<th>Điểm</th></tr>
       <tr class="pl-sum"><th class="pl-c">Số WP mỗi ngày</th><td></td>${days.map((d) => `<td class="${d.cls}">${cnt[d.d] || ''}</td>`).join('')}<td></td></tr></thead>
       ${(cur ? [cur] : teams).map((t) => { const l = of(t); return `<tbody><tr class="pl-g"><th scope="rowgroup">${esc(t)}</th><td colspan="${n + 1}"></td><td class="num">${plNum(l.reduce((s, r) => s + (Number(r.points) || 0), 0))}</td></tr>${l.map(line).join('')}</tbody>`; }).join('')}</table></div>`;

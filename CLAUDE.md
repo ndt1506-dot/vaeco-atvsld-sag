@@ -417,6 +417,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chủ app yêu cầu (31/12/2026): bảng chi tiết một người ở Thông tin chung (`openPersonDay`) trước đây chỉ có nút "Chi tiết / khắc phục" ở finding báo nhanh. Nay finding trong checklist cũng có, mở cùng bảng `openQuickFinding` (tiêu đề "Checklist · …"). Quyền không đổi: người báo, P1, P2/P3 của đội mới thấy ô khắc phục.
 - Bảng đó hiện thêm ảnh khắc phục đã gửi. Máy chủ không đổi. Test: `node tests/khac_phuc_checklist.test.js`.
 - Phát hành lên Netlify ngày 31/12/2026: Netlify đi từ 4.17.9 lên 4.18.1 (gồm cả checklist mới của 4.18.0). Chủ app bảo cập nhật luôn, không chờ máy chủ, nên máy chủ thật vẫn 4.15.2: chấm, nộp, khắc phục không ảnh hưởng, chỉ thông báo khi đã đóng app còn theo mốc và lời cũ (có "giữa ca", còn 20 phút). Khi vào được Apps Script: dán `00`, `51`, `60`, `90` rồi triển khai phiên bản mới.
+- Cùng ngày, chủ app bảo lùi lại: Netlify về 4.17.9 lúc 10:26, lên lại 4.18.1 lúc 17:00. Web Đội 5 và GitHub Pages giữ 4.18.1. Lúc 17:00 máy chủ thật là 4.17.0 nhưng `51`, `60`, `90` vẫn bản cũ (4.7.0, 4.9.0, 4.14.0): còn phải dán ba file này thì lời nhắc ca mới đúng.
 
 ## Đọc trước tháng sau, không đổi đội tài khoản (máy chủ 4.17.0, 12/2026)
 - Vì sao: 31/12/2026 có người mở tháng 12/2027 ở Phân công, `grid_` dựng sổ tháng đó rồi `syncUsers_` ghi đội của tháng 12/2027 vào USERS, 25 tài khoản nhảy sai đội. Ngoài ra lưới tháng sau chỉ tự đọc chấm công ở lần mở đầu tiên, nên tháng 1/2027 trống.
@@ -427,5 +428,25 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Tài khoản đã nhảy sai đội: đọc lại bảng chấm công ở **tháng hiện tại** là về đúng.
 - Phát hành: dán `00`, `21`, `31` → triển khai phiên bản mới. Không phải chạy hàm nào, web không đổi. Nếu máy chủ thật còn 4.15.2 thì dán luôn `51`, `60`, `90` của 4.16.0.
 - Test: `node tests/thang_sau.test.js`.
-- 4.17.1: nguyên nhân thật làm tháng 1/2027 trống là `writeNhanVien_`. Đội chưa chuyển bảng thì người của đội chưa có mã công, dòng chỉ có 11 cột trong khi Google đòi 42, nên cả lượt đọc dừng giữa chừng (từ trước 4.17, `monthClose` cũng dính). Nay luôn ghi đủ cột. Sheets giả trong test đã báo lỗi giống Google.
-- Máy chủ thật chạy 4.17.0 từ 31/12/2026 (phiên bản triển khai 41): chỉ dán `00`, `21`, `31`; `51`, `60`, `90` vẫn là bản của 4.15.2 vì Netlify đang ở web 4.17.9.
+- 4.17.2: nguyên nhân thật làm tháng 1/2027 trống là `writeNhanVien_`. Đội chưa chuyển bảng thì người của đội chưa có mã công, dòng chỉ có 11 cột trong khi Google đòi 42, nên cả lượt đọc dừng giữa chừng (từ trước 4.17, `monthClose` cũng dính). Nay luôn ghi đủ cột. Sheets giả trong test đã báo lỗi giống Google.
+- Máy chủ thật chạy 4.17.2 từ 31/12/2026 (phiên bản triển khai 43, cùng địa chỉ); `51`, `60`, `90` vẫn bản cũ.
+
+## Màn mở đầu bỏ thanh loading (web 4.18.2, 12/2026)
+- Chủ app yêu cầu (31/12/2026): bỏ thanh loading dưới tên app ở `js/lib/intro.js` và khoảng chờ dành cho nó. Logo, tên app và các hiệu ứng khác giữ nguyên. Màn mở đầu còn khoảng 7,3 giây (trước 8,6).
+- Thanh đó chỉ để trang trí, không đo việc tải dữ liệu.
+- Phát hành lên Netlify ngày 31/12/2026 (chủ app chọn), máy chủ không đổi.
+
+## Vị trí đỗ hiện tại của tàu trên dải tàu (web 4.18.3 / máy chủ 4.17.1, 12/2026)
+- Chủ app yêu cầu (31/12/2026): sau tên tàu có logo P (hình chủ app gửi, vẽ lại thành `lv-do` trong `LICH_SVG`) và vị trí đỗ, ví dụ "A662 P L3". Quét mỗi giờ một lần từ 5 giờ sáng đến 12 giờ đêm (chủ app xác nhận là đêm).
+- Nguồn: tab "PSM - Details" của bảng "SÂN ĐỖ" (chỉ đọc). ID ở SETTINGS `san_do_id` (không đưa vào repo), trống = tắt. Khung giờ ở SETTINGS `san_do_gio`, trống = `5-24` (24 = lượt 0 giờ).
+- Máy chủ (36_phan_lich.gs): `quetSanDo` (lịch mỗi giờ, ngoài khung thì bỏ qua) → `sanDoFrom_` → Script Properties `V3_SAN_DO`, chỉ giữ lần đọc gần nhất. `tauBetween_` gửi kèm `do: {at, vt}`, chỉ những tàu của đội được xem. Đọc lỗi thì giữ bản cũ và ghi AUDIT_LOG `docSanDoLoi`; quá 24 giờ thì thôi hiện.
+- Chỉ lấy dòng có STT; phần cuối tab là tàu đã kéo ra khai thác. Ô "INOP" bỏ qua. So số tàu bằng `tauKey_` = `tauKey`.
+- App: chỉ dải có ngày hôm nay mới ghi vị trí. Logo P nằm sát vị trí, cách xa mã tàu hơn (chủ app). Bấm dải thấy vị trí và giờ cập nhật. Tàu không có trong bảng sân đỗ thì chỉ ghi tên như cũ.
+- Nút "Sơ đồ sân đỗ" trên Thông tin chung (chủ app): `js/views/san_do.js`, bố trí theo tab "PSM - Drawing", toạ độ ở `SD_CHO`. Dữ liệu `do.cho` là cả sân đỗ nên ai đăng nhập cũng thấy mọi tàu. Bấm một tàu thì hiện bắt đầu, kết thúc, đội và loại check (`do.lich`, `sanDoCheck_`: bảng "List of A/C HAN Base Maintenance Check" ở các cột ngoài cùng bên phải tab "PSM - Drawing"; một ô có thể ghi hai đợt; mọi người xem được cho mọi tàu trên sân). L3 – L6 dài suốt Hangar 2 (chủ app). Phòng DOC các đội quanh Hangar 2 (`do.doc`) theo chỗ đặt nhãn "Squad n" trên tab đó, tàu của đội lấy ở bảng check; DOC Hangar 1 theo đội của tàu đang đỗ. Tàu đang check hôm nay viền xanh lá. Mở ra thấy trọn sân đỗ; phóng to bằng hai ngón tay, lăn chuột hoặc nút + − (`sdZoom`, đổi viewBox). Không có danh sách tàu bên dưới (chủ app bỏ), chỉ chỗ đỗ lạ chưa có trong `SD_CHO` mới liệt kê ở đó. Máy chủ chưa gửi `cho` thì không có nút.
+- Sửa lỗi báo đỏ "Có 1 mục bị máy chủ từ chối: Phiếu đã nộp" lặp mãi (chủ app gửi ảnh): phiếu đã nộp ở máy khác hay web khác, hoặc nộp rồi mất mạng lúc nhận trả lời, thì máy còn mục chờ gửi không bao giờ gửi được. Nay `theoPhieuDaNop` (dong_bo.js) lấy theo bản đã nộp; finding máy chủ chưa có thì giữ lại, mở lại phiếu là tự gửi. Lỗi cũ không báo lại mỗi lần tự đồng bộ. Test: `node tests/phieu_da_nop.test.js`.
+- Mọi ô chọn ngày ghi dd/mm/yy, ô chọn tháng ghi mm/yyyy, không theo ngôn ngữ của máy (chủ app): vẽ ô bằng `dtIn`, đặt giá trị bằng `setDt` (tien_ich.js), sự kiện ở cuối giao_dien.js. Không viết thẳng `<input type="date">`. File CSV cũng ghi dd/mm/yy.
+- Hàng chú thích trên Thông tin chung thu gọn thành nút "Chú thích" (`#mxLg`), mặc định đóng, bấm mới mở (chủ app).
+- Phát hành: dán `00`, `36` → thêm SETTINGS `san_do_id` → chạy `datLichSanDo()` một lần → triển khai phiên bản mới → gộp web. Web và máy chủ lên trước sau đều được.
+- Test: `node tests/san_do.test.js`.
+- Nhãn "Hôm nay" ở hàng ngày nằm trên cùng, giữa ô (chủ app).
+- Máy chủ thật chạy 4.17.1 từ 31/12/2026 (phiên bản triển khai 42, cùng địa chỉ), `san_do_id` và lịch quét mỗi giờ đã đặt; web 4.18.3 lên Netlify cùng ngày. `51`, `60`, `90` trên máy chủ thật vẫn bản cũ.

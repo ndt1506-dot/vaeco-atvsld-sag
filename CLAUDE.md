@@ -446,3 +446,5 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Hàng chú thích trên Thông tin chung thu gọn thành nút "Chú thích" (`#mxLg`), mặc định đóng, bấm mới mở (chủ app).
 - Phát hành: dán `00`, `36` → thêm SETTINGS `san_do_id` → chạy `datLichSanDo()` một lần → triển khai phiên bản mới → gộp web. Web và máy chủ lên trước sau đều được.
 - Test: `node tests/san_do.test.js`.
+- Nhãn "Hôm nay" ở hàng ngày nằm trên cùng, giữa ô (chủ app).
+- Máy chủ thật chạy 4.17.1 từ 31/12/2026 (phiên bản triển khai 42, cùng địa chỉ), `san_do_id` và lịch quét mỗi giờ đã đặt; web 4.18.3 lên Netlify cùng ngày. `51`, `60`, `90` trên máy chủ thật vẫn bản cũ.

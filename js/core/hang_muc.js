@@ -1,18 +1,16 @@
-/* core/hang_muc.js – Mục của checklist SAG / ATVSLĐ, giờ ca và khung giờ điền phiếu.
- * Một mục = 1 dòng HANG_MUC (SAG01…AT09); tên, nội dung, phương pháp luôn lấy nguyên từ HANG_MUC (Quản trị sửa được).
- * Từ 4.18 (như trước 4.9): mỗi mục là một thẻ. SAG chấm buổi sáng S và buổi chiều C, ATVSLĐ chấm một lần trong ngày X, mã kết quả "<phiếu>_SAG04_S".
- *   Mục phát sinh / định kỳ (section 'extra') chỉ chấm khi có.
- * Bản 4.9 – 4.17 chia theo đầu ca D / giữa ca G / cuối ca K / phát sinh P và tách mỗi mục thành các việc nhỏ, mã "<phiếu>_SAG04_2_G":
- *   CHECKLIST giữ nguyên các việc đó để xem và làm nốt phiếu đã chấm theo kiểu ấy.
- * KHÔNG sửa chữ, không thêm bớt, không đổi thứ tự trong CHECKLIST (thứ tự dòng là khóa của kết quả đã lưu). */
+/* core/hang_muc.js – Checklist theo ca (v4.9): danh mục SAG / ATVSLĐ chia Đầu ca – Giữa ca – Cuối ca, và giờ mở từng phần.
+ * Một "nhóm" = 1 dòng HANG_MUC (SAG01…AT09); mỗi dòng nội dung của nhóm là 1 việc phải chấm, mã "<nhóm>_<số thứ tự>" (SAG02_1).
+ * Phần (cột sessions của HANG_MUC, cột buoi của KET_QUA): D đầu ca · G giữa ca · K cuối ca · P phát sinh.
+ * Danh sách dưới đây phải khớp SEED_ITEMS trong apps-script/51_hang_muc.gs (tests/checklist_theo_ca.test.js so hai bên).
+ * Tab HANG_MUC đã có chữ D/G/K/P ở cột sessions → dùng nội dung của máy chủ (Quản trị sửa được); chưa có → dùng danh sách này. */
 'use strict';
 
 const PHASES = { D: 'Đầu ca', G: 'Giữa ca', K: 'Cuối ca', P: 'Phát sinh' };
 const PHASE_KEYS = ['D', 'G', 'K'];
-const PHASE_AFTER = { D: 0, G: 60, K: 300 }; // mở sau giờ vào ca bao nhiêu phút (đầu ca: từ đầu ngày). Mốc K cũng là lúc bắt đầu lượt buổi chiều của SAG (nhắc ca, chọn sẵn buổi khi báo nhanh)
+const PHASE_AFTER = { D: 0, G: 60, K: 300 }; // mở sau giờ vào ca bao nhiêu phút (đầu ca: từ đầu ngày)
 const NIGHT_GRACE = 60;                      // ca kết thúc từ nửa đêm trở đi: điền được đến 60 phút sau giờ hết ca
 
-/* [mã, nhánh, phần, tên mục, phương pháp, thời lượng, [các việc nhỏ của bản 4.9 – 4.17]] – chữ trước dấu ":" là nhãn, hiện đậm ở dòng riêng */
+/* [mã, nhánh, phần, tên nhóm, phương pháp, thời lượng, [các việc]] – chữ trước dấu ":" là nhãn, hiện đậm ở dòng riêng */
 const CHECKLIST = [
   ['SAG01', 'SAG', 'D', 'Dụng cụ cá nhân (Tool Control)', 'Xem ảnh đối chiếu trên nhóm Viber, nhắc người chưa chụp', '', [
     'Hòm dụng cụ cá nhân đúng, đủ trước khi lên tàu',
@@ -104,14 +102,20 @@ const CHECKLIST = [
 const CHECKLIST_BY_ID = {};
 CHECKLIST.forEach((x) => { CHECKLIST_BY_ID[x[0]] = x; });
 
-/** 1 dòng HANG_MUC → mục của app: section 'daily' (bắt buộc) hoặc 'extra' (phát sinh / định kỳ).
- *  phase, lines, method49: cách chia của bản 4.9 – 4.17, chỉ dùng để xem / làm nốt phiếu đã chấm theo kiểu đó. */
+/** 1 dòng HANG_MUC → nhóm có phần (phase) và các việc (lines = [{ id, text }]) */
 function normItem(i) {
-  const b = !i.team || i.team === '*' ? CHECKLIST_BY_ID[i.item_id] : null;
-  const phase = /^[DGKP]$/.test(String(i.sessions || '')) ? i.sessions : b ? b[2] : i.section === 'extra' ? 'P' : 'G';
-  const texts = b ? b[6] : [String(i.content || '').trim()];
-  return Object.assign({}, i, { section: i.section === 'extra' ? 'extra' : 'daily', phase, method49: b ? b[4] : i.method,
-    lines: texts.map((t, k) => ({ id: `${i.item_id}_${k + 1}`, text: t })) });
+  const own = /^[DGKP]$/.test(String(i.sessions || ''));
+  const b = !own && (!i.team || i.team === '*') ? CHECKLIST_BY_ID[i.item_id] : null;
+  let o, texts;
+  if (b) { texts = b[6]; o = { phase: b[2], group: b[3], method: b[4], duration: b[5], content: texts.join('\n'), old_content: i.content }; }
+  else {
+    // mục riêng của đội tạo từ trước (chưa chọn phần): giữ nguyên là 1 việc, đặt ở giữa ca
+    texts = own ? String(i.content || '').split('\n').map((t) => t.trim()).filter(Boolean) : [String(i.content || '').trim()];
+    o = { phase: own ? i.sessions : i.section === 'extra' ? 'P' : 'G' };
+  }
+  o.section = o.phase === 'P' ? 'extra' : 'daily';
+  o.lines = texts.map((t, k) => ({ id: `${i.item_id}_${k + 1}`, text: t }));
+  return Object.assign({}, i, o);
 }
 /** "Hiện trạng: đã đi một vòng…" → { label: 'Hiện trạng', text: 'đã đi một vòng…' } */
 function splitLabel(t) {
@@ -120,9 +124,8 @@ function splitLabel(t) {
 }
 /** mã việc "SAG02_1" → mã nhóm "SAG02" (mã nhóm giữ nguyên) */
 const groupIdOf = (id) => String(id || '').replace(/_\d+$/, '');
-/** nhãn cột buoi: buổi (S/C) hoặc phần của ca (D/G/K/P, bản 4.9 – 4.17) */
+/** nhãn cột buoi: phần của ca (D/G/K/P) hoặc buổi của phiếu cũ (S/C) */
 const buoiLabel = (b) => PHASES[b] || BUOI[b] || '';
-const BUOI_COT = { S: 'Sáng', C: 'Chiều' }; // tên cột trong bảng
 
 /* ---------- giờ mở từng phần ---------- */
 /** Giờ ca tính bằng phút từ 0:00 ngày làm: [vào ca, hết ca] (qua nửa đêm thì > 1440), null nếu mã không có giờ.
@@ -162,11 +165,6 @@ function phaseWindow(asg, startedAt) {
     if (!isNaN(t)) PHASE_KEYS.slice(1).forEach((k) => { w.open[k] = Math.min(t + PHASE_AFTER[k] * 60000, at(1380)); });
   }
   return w;
-}
-/** Lượt SAG đang diễn ra: S trong 5 giờ đầu ca, sau đó là C. Không gắn phân công nào, hoặc mã ca không có giờ: trước 12h là S */
-function buoiNow(asg, now = Date.now()) {
-  const c = asg && phaseWindow(asg).open.K;
-  return (c ? now < c : new Date(now).getHours() < 12) ? 'S' : 'C';
 }
 /** Mở tạm phiếu cũ (giữ cùng giá trị với moTamPhieu_ ở máy chủ, 02_tien_ich.gs): 26/12/2026 9:30–17:30 giờ VN, phiếu tháng 12. */
 const MO_TAM_PHIEU = { tu: '2026-12-01', den: '2026-12-31', mo: Date.parse('2026-12-26T09:30:00+07:00'), dong: Date.parse('2026-12-26T17:30:00+07:00') };

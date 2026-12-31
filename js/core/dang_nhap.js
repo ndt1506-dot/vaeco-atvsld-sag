@@ -5,7 +5,7 @@
 const userById = (id) => (S.master.users || []).find((u) => u.vaeco_id === String(id || '').toUpperCase());
 const userName = (id) => (userById(id) || {}).full_name || id || '—';
 const itemsOf = (branch, team) => (S.master.items || []).map(normItem).filter((i) => i.branch === branch && (!i.team || i.team === '*' || i.team === team))
-  .sort((a, b) => (a.section === b.section ? 0 : a.section === 'daily' ? -1 : 1) || a.sort - b.sort || a.stt - b.stt);
+  .sort((a, b) => (a.section === b.section ? 0 : a.section === 'daily' ? -1 : 1) || 'DGKP'.indexOf(a.phase) - 'DGKP'.indexOf(b.phase) || a.sort - b.sort || a.stt - b.stt);
 /** Đội người dùng được chọn xem: P1 có "Tất cả đội" */
 function teamSelect(id, value, withAll = true) {
   if (!isP1()) return `<div class="input ro-input">${esc(teamName(S.user.team))}</div><input type="hidden" id="${id}" value="${esc(S.user.team)}">`;

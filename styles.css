@@ -566,7 +566,7 @@ select.input.err { border-color: var(--fail); box-shadow: 0 0 0 3px rgba(200, 55
 .mx td.today { box-shadow: inset 2px 0 0 var(--gold), inset -2px 0 0 var(--gold); } /* nền trắng như các ngày khác (ý chủ app), chỉ kẻ hai vạch vàng nối từ hàng ngày xuống */
 .mx thead th.today { box-shadow: inset 0 -4px 0 var(--gold), inset 2px 0 0 var(--gold), inset -2px 0 0 var(--gold); }
 .mx thead th.today b, .mx thead th.today span { color: #7A5300; }
-.mx-today { display: inline-block; margin-top: 2px; font-style: normal; font-size: 10.5px; font-weight: 800; color: #fff; background: var(--gold); border-radius: 999px; padding: 0 7px; }
+.mx-today { display: table; margin: 0 auto 2px; line-height: 1.4; /* trên cùng, giữa ô (ý chủ app) */ font-style: normal; font-size: 10.5px; font-weight: 800; color: #fff; background: var(--gold); border-radius: 999px; padding: 0 7px; }
 /* Cả tháng: mỗi ngày một cột rộng cố định, kéo ngang; cột Đội cố định bên trái */
 .mx.mx-month { width: calc(112px + var(--mx-days) * 150px); min-width: 0; }
 .mx-wrap { scroll-behavior: auto; -webkit-overflow-scrolling: touch; }

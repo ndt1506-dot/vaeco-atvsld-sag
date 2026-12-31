@@ -90,7 +90,7 @@ function drawBoard(j) {
   const rng = $('#mxRange');
   if (rng) rng.textContent = j.days.length > 7 ? `Tháng ${j.monday.slice(5, 7)}/${j.monday.slice(0, 4)}` : `${fmtDate(j.monday)} – ${fmtDate(last)}`;
   const cls = (d) => `${d.date === today ? 'today' : ''} ${d.date === yday ? 'yday' : ''} ${d.dow >= 6 ? 'wkend' : ''}`;
-  const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span>${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}</th>`).join('');
+  const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}">${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}<b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span></th>`).join('');
   INFO.tau = [];
   const rows = j.teams.map((t) => { // mỗi đội một khối: hàng dải tàu ở trên (nếu có), hàng người ở dưới; giữa các đội có khoảng trống
     const tau = tauRow(j, t);

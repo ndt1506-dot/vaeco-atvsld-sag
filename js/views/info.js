@@ -336,7 +336,7 @@ async function openPersonDay(p) {
     return `<section class="pd-sec"><div class="pd-h"><span class="tag ${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><b>${esc(x.st)}</b>
         ${x.a ? `<button class="btn ghost small" data-ph-open="${esc(x.a.asg_id)}" type="button">Xem cả phiếu</button>` : ''}</div>
       ${x.a && x.fin ? `<div class="pd-fin" data-load="${esc(x.a.asg_id)}"><p class="muted small">Đang tải finding…</p></div>` : x.a ? '<p class="muted small">Không có finding trong phiếu.</p>' : ''}
-      ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f, true)).join('')}` : ''}</section>`;
+      ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f)).join('')}` : ''}</section>`;
   }).join('');
   openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)}${lineOf(p) ? ' · Line ' + lineOf(p) : ''} · ${p.vt}${shift}`, body, wide: true });
   const n = sheetN;
@@ -347,19 +347,20 @@ async function openPersonDay(p) {
   };
   wire(sb);
   $$('[data-ph-open]', sb).forEach((bt) => bt.addEventListener('click', () => openPhieuSheet(bt.dataset.phOpen)));
-  $$('[data-qf]', sb).forEach((bt) => bt.addEventListener('click', () => { const f = p.quick.find((x) => x.finding_id === bt.dataset.qf); if (f) openQuickFinding(f); }));
+  const wireFix = (root, list) => $$('[data-qf]', root).forEach((bt) => bt.addEventListener('click', () => { const f = list.find((x) => x.finding_id === bt.dataset.qf); if (f) openQuickFinding(f); }));
+  wireFix(sb, p.quick);
   for (const box of $$('[data-load]', sb)) {
     try {
       const j = await api('phieuDetail', { phieu_id: box.dataset.load });
       if (sheetN !== n) return;
       const fs = j.findings || [];
-      box.innerHTML = fs.length ? fs.map((f) => finBox(f, false)).join('') : '<p class="muted small">Không có finding.</p>';
-      wire(box);
+      box.innerHTML = fs.length ? fs.map((f) => finBox(f)).join('') : '<p class="muted small">Không có finding.</p>';
+      wire(box); wireFix(box, fs);
     } catch (e) { if (sheetN === n) box.innerHTML = `<p class="bad small">${esc(e.message)}</p>`; }
   }
 }
-/** Khung 1 finding (chỉ xem): hạng mục, mô tả, ảnh, khắc phục */
-function finBox(f, quick) {
+/** Khung 1 finding (checklist hoặc báo nhanh): hạng mục, mô tả, ảnh, khắc phục; nút mở bảng khắc phục */
+function finBox(f) {
   const ph = finPhotos(f), fp = parseFixPhotos(f.fix_photos_json);
   const th = (list, alt) => (list.length ? `<div class="thumbs">${list.map((x) => `<img class="thumb" data-fid="${esc(x.file_id)}" data-ph='${esc(JSON.stringify(x))}' alt="${alt}">`).join('')}</div>` : '');
   return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
@@ -367,7 +368,7 @@ function finBox(f, quick) {
       <span class="pill ${f.fix_status === 'CLOSED' ? 'ok' : 'bad'}">${f.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'}</span><span class="muted small">${fmtTime(f.reported_at)}</span></div>
     <p>${esc(f.note || '(không mô tả)')}</p>${th(ph, 'Ảnh finding')}
     ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)}` : ''}</p>` : ''}${fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div>${th(fp, 'Ảnh khắc phục')}` : ''}
-    ${quick ? `<div class="row-btns"><button class="btn ghost small" data-qf="${esc(f.finding_id)}" type="button">Chi tiết / khắc phục</button></div>` : ''}</div>`;
+    <div class="row-btns"><button class="btn ghost small" data-qf="${esc(f.finding_id)}" type="button">Chi tiết / khắc phục</button></div></div>`;
 }
 
 /* ================= v4.4.0 – KÉO NGANG BẰNG CHUỘT (máy tính) =================

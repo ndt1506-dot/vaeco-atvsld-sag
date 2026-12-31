@@ -412,3 +412,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Phát hành: dán `00`, `51`, `60`, `90` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào, sổ không đổi. Bản đang chạy của `90_cai_dat.gs` có thêm hàm tạm ở cuối: giữ lại khi dán.
 - Test: `node tests/checklist_theo_ca.test.js` (hạng mục hai bên, giờ điền phiếu, nhắc ca so mọi mã ca), `node tests/checklist_mot_muc.test.js` (thẻ một mục, nhiều finding, phiếu kiểu cũ, ghi và đọc lại qua máy chủ).
 - Đã gộp vào `main` ngày 30/12/2026 với `[skip netlify]` (chủ app chọn): web Squad 5 và GitHub Pages nhận 4.18.0, Netlify vẫn 4.17.9, máy chủ thật vẫn 4.15.2 nên thông báo khi đã đóng app còn theo mốc cũ. Hai bản web mở được phiếu của nhau. Lần gộp sau không ghi `[skip netlify]` thì Netlify lên luôn bản này: lên máy chủ 4.16.0 trước.
+
+## Nút khắc phục cho finding từ checklist (web 4.18.1, 12/2026)
+- Chủ app yêu cầu (31/12/2026): bảng chi tiết một người ở Thông tin chung (`openPersonDay`) trước đây chỉ có nút "Chi tiết / khắc phục" ở finding báo nhanh. Nay finding trong checklist cũng có, mở cùng bảng `openQuickFinding` (tiêu đề "Checklist · …"). Quyền không đổi: người báo, P1, P2/P3 của đội mới thấy ô khắc phục.
+- Bảng đó hiện thêm ảnh khắc phục đã gửi. Máy chủ không đổi. Test: `node tests/khac_phuc_checklist.test.js`.

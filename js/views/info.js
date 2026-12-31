@@ -22,10 +22,11 @@ RENDER.info = async function () {
         <button class="btn outline small" id="infoReload" type="button">Làm mới</button>
       </div>
     </div>
-    ${LICH_SVG}<details class="mx-lg"><summary>Chú thích${svgIc('mui')}</summary><div class="mx-legend">
+    ${LICH_SVG}<div class="mx-tools"><button class="mx-lg" id="mxLg" type="button" aria-expanded="false" aria-controls="mxLegend">Chú thích${svgIc('mui')}</button><button class="mx-san hidden" id="mxSan" type="button">${svgIc('do')}Sơ đồ sân đỗ</button></div>
+    <div class="mx-legend hidden" id="mxLegend">
       <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span><span><i class="lg-tre"></i>Quá ngày chưa nộp</span>
       <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span>
-      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span><span class="lg-do hidden">${svgIc('do')}Vị trí đỗ</span></div></details>
+      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span><span class="lg-do hidden">${svgIc('do')}Vị trí đỗ</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; setDt($('#infoDate'), d); loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
@@ -35,6 +36,8 @@ RENDER.info = async function () {
   $('#mxNow').addEventListener('click', () => setDate(ymd()));
   if (isP1()) $('#infoTeam').addEventListener('change', (e) => { INFO.team = e.target.value; loadBoard(); });
   $('#infoReload').addEventListener('click', () => loadBoard(true));
+  $('#mxLg').addEventListener('click', () => { const mo = !$('#mxLegend').classList.toggle('hidden'); $('#mxLg').setAttribute('aria-expanded', mo); });
+  $('#mxSan').addEventListener('click', openSanDo);
   renderPushBanner();
   loadBoard();
 };
@@ -96,6 +99,8 @@ function drawBoard(j) {
   }).join(`<tbody class="mx-gap" aria-hidden="true"><tr><td colspan="${j.days.length + 1}"></td></tr></tbody>`);
   $$('.lg-tau').forEach((x) => x.classList.toggle('hidden', !j.tau || !j.tau.months.length));
   $$('.lg-luf').forEach((x) => x.classList.toggle('hidden', !INFO.tau.some((s) => s.luf)));
+  const sd = j.tau && j.tau.do; // máy chủ dưới 4.17.1, chưa khai báo bảng sân đỗ, hoặc bản lưu quá 24 giờ thì không có nút
+  if ($('#mxSan')) $('#mxSan').classList.toggle('hidden', !(sd && (sd.cho || []).length && Date.now() - new Date(sd.at) < 864e5));
   $$('.lg-do').forEach((x) => x.classList.toggle('hidden', !INFO.tau.some((s) => s.vt)));
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead>${rows}</table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.

@@ -48,6 +48,7 @@ function openSheet({ title, meta = '', body = '', foot = '', wide = false, onClo
   $('#sheetFoot').innerHTML = foot;
   $('#sheetFoot').classList.toggle('hidden', !foot);
   $('#sheet').classList.toggle('wide', wide);
+  $('#sheet').classList.remove('sd-rong'); // chỉ sơ đồ sân đỗ dùng khổ rộng này
   $('#sheet').classList.add('open');
   $('#backdrop').classList.add('open');
   document.body.classList.add('locked');

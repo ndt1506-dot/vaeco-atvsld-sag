@@ -1,6 +1,6 @@
 /* CHỤP NHANH FINDING – ai cũng dùng được:
  *  nút camera nổi → chụp ảnh → chọn loại finding (bắt buộc) → lưu.
- *  Có phiếu đang điền của nhánh đó và phần ca ấy đã mở → chọn việc, ghi FINDING vào checklist; không thì "finding báo nhanh" gửi P2 của đội. */
+ *  Có phiếu đang điền của nhánh đó → ghi FINDING vào checklist (SAG: chọn buổi); không có → "finding báo nhanh" gửi P2 của đội. */
 'use strict';
 
 const QC = { photo: null, busy: false };
@@ -30,7 +30,7 @@ async function onCamPicked(e) {
   openQuickSheet();
 }
 
-/** Phiếu của tôi đang điền được (chưa nộp, còn trong khung giờ – ca đêm tính cả sau nửa đêm), kèm mô hình phần ca → nhóm → việc */
+/** Phiếu của tôi đang điền được (chưa nộp, còn trong khung giờ – ca đêm tính cả sau nửa đêm), kèm mô hình phiếu (buildModel) */
 async function quickPhieus() {
   const ps = (await myPhieus()).filter((p) => p.status !== 'submitted' && !dayState(p.asg));
   for (const p of ps) {
@@ -40,7 +40,7 @@ async function quickPhieus() {
   }
   return ps;
 }
-/** Các việc của nhóm này ghi được vào phiếu lúc này: [{ p: phần, l: việc }] */
+/** Các chỗ chấm của mục này ghi được vào phiếu lúc này: [{ p: buổi / phần, l: chỗ chấm }] */
 const quickLines = (ph, itemId) => (ph ? ph.model.phases.filter((p) => phaseState(p) === 'open').flatMap((p) => linesOf(p).filter((l) => l.it.item_id === itemId).map((l) => ({ p, l }))) : []);
 /** Đội mặc định khi báo nhanh: đội mình; P1 thuộc phòng không có nhánh kiểm tra → đội đầu tiên có nhánh */
 function quickDefaultTeam() {
@@ -63,9 +63,9 @@ async function openQuickSheet() {
     const ph = ps.find((p) => p.asg.branch === br && p.asg.team === tm);
     const items = itemsOf(br, tm);
     if (!items.length) return '';
-    return PHASE_KEYS.concat('P').map((k) => {
-      const g = items.filter((it) => it.phase === k);
-      return g.length ? `<optgroup label="${esc(BR[br])} · ${PHASES[k]}${ph ? ' (phiếu của bạn)' : ''}">${g.map((it) => `<option value="${esc(br)}|${esc(it.item_id)}">${it.stt ? it.stt + '. ' : ''}${esc(it.group)}</option>`).join('')}</optgroup>` : '';
+    return ['daily', 'extra'].map((k) => {
+      const g = items.filter((it) => it.section === k);
+      return g.length ? `<optgroup label="${esc(BR[br])}${k === 'extra' ? ' · ' + PHASES.P : ''}${ph ? ' (phiếu của bạn)' : ''}">${g.map((it) => `<option value="${esc(br)}|${esc(it.item_id)}">${it.stt ? it.stt + '. ' : ''}${esc(it.group)}</option>`).join('')}</optgroup>` : '';
     }).join('');
   }).join('');
   openSheet({
@@ -75,7 +75,7 @@ async function openQuickSheet() {
         .map((t) => `<option value="${esc(t.code)}" ${t.code === team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}
       <label class="field"><span>Loại finding <b class="req">*</b></span>
         <select class="input" id="qcType"><option value="">— Chọn loại finding —</option>${optionsFor(team)}</select></label>
-      <label class="field hidden" id="qcLineF"><span>Việc không đạt <b class="req">*</b></span><select class="input" id="qcLine"></select></label>
+      <label class="field hidden" id="qcLineF"><span></span><select class="input" id="qcLine"></select></label>
       <label class="field"><span>Mô tả finding</span>
         ${micWrap('<textarea class="input" id="qcNote" rows="3" maxlength="2000" placeholder="Vị trí, hiện trạng, đã xử lý gì…"></textarea>')}</label>
       <p class="small muted" id="qcHint"></p>`,
@@ -87,9 +87,11 @@ async function openQuickSheet() {
   const hint = () => {
     const { br, ph, lines } = pick();
     $('#qcLineF').classList.toggle('hidden', lines.length < 2);
-    $('#qcLine').innerHTML = (lines.length > 1 ? '<option value="">— Chọn việc —</option>' : '') + lines.map(({ p, l }) => `<option value="${esc(l.key)}">${ph.model.legacy ? esc(p.name) : esc(l.text)}</option>`).join('');
+    const one = ph && ph.model.one, nay = one && buoiNow(ph.asg);
+    $('#qcLineF > span').innerHTML = one ? 'Buổi' : 'Việc không đạt <b class="req">*</b>';
+    $('#qcLine').innerHTML = (lines.length > 1 && !one ? '<option value="">— Chọn việc —</option>' : '') + lines.map(({ p, l }) => `<option value="${esc(l.key)}" ${l.b === nay ? 'selected' : ''}>${esc(one ? p.name : l.text)}</option>`).join('');
     $('#qcHint').textContent = !br ? 'Ai cũng báo được finding. Chọn loại finding để lưu.'
-      : lines.length ? `Ghi vào checklist ${BR[br]} của bạn, đánh dấu không đạt cho việc này.`
+      : lines.length ? `Ghi vào checklist ${BR[br]} của bạn, đánh dấu không đạt cho ${ph.model.unit} này.`
         : `Gửi finding báo nhanh tới P2 của ${teamName(team)}; hiện ở Thông tin chung và Thống kê.${ph ? ' Phần này của phiếu chưa đến giờ mở.' : ''}`;
   };
   hint();
@@ -109,7 +111,7 @@ async function openQuickSheet() {
         const it = await quickSave(ph, key, QC.photo, note);
         QC.photo = null; sheetOnClose = null; closeSheet();
         toast(`Đã ghi FINDING vào checklist: ${it.group}`, 'ok');
-        S.dep.date = ph.asg.shift_date; S.dep.branch = ph.asg.branch; S.dep.auto = false; S.dep.focus = key.split('|')[0];
+        S.dep.date = ph.asg.shift_date; S.dep.branch = ph.asg.branch; S.dep.auto = false; S.dep.focus = key;
         if (S.view === 'deploy') RENDER.deploy(); else go('deploy');
       } else {
         const it = await quickSaveAdhoc(team, br, itemId, QC.photo, note);
@@ -121,15 +123,15 @@ async function openQuickSheet() {
   });
 }
 
-/** Ghi FINDING + ảnh vào một việc của phiếu đang điền (mỗi lần chụp nhanh = 1 finding mới) */
+/** Ghi FINDING + ảnh vào một chỗ chấm của phiếu đang điền (mỗi lần chụp nhanh = 1 finding mới) */
 async function quickSave(ph, key, photo, note) {
   const cur = await DB.get('phieus', ph.phieu_id);
   if (!cur || cur.status === 'submitted') throw new Error('Phiếu đã nộp – nhờ P1/P2 mở lại');
   if (dayState(cur.asg)) throw new Error('Đã hết giờ điền phiếu này');
   await loadPhieu(cur);
   const l = lineByKey(key);
-  if (!l) throw new Error('Không tìm thấy việc này trong checklist');
-  if (recOf(l).status === 'FINDING' && recFindings(recOf(l)).length >= MAX_FINDINGS_PER_ITEM) throw new Error(`Việc này đã đủ ${MAX_FINDINGS_PER_ITEM} finding – xóa bớt trong checklist`);
+  if (!l) throw new Error('Không tìm thấy mục này trong checklist');
+  if (recOf(l).status === 'FINDING' && recFindings(recOf(l)).length >= MAX_FINDINGS_PER_ITEM) throw new Error(`${DP.model.one ? 'Mục' : 'Việc'} này đã đủ ${MAX_FINDINGS_PER_ITEM} finding – xóa bớt trong checklist`);
   await putFinding(l, 0, note || '', [{ data: photo.data, mime: photo.mime, info: photo.info }]);
   return l.it;
 }
@@ -143,7 +145,7 @@ async function quickSaveAdhoc(team, br, itemId, photo, note) {
   const now = nowIso();
   const r = {
     record_id: `FA_${ymd().replace(/-/g, '')}_${slug}_${S.user.vaeco_id}_${rnd}`, kind: 'quick', phieu_id: QUICK_PID, team, branch: br,
-    item_id: it.item_id, item_group: it.group, item_content: plain(it.content), buoi: it.phase, status: 'FINDING', note,
+    item_id: it.item_id, item_group: it.group, item_content: plain(it.content), buoi: br === 'SAG' ? buoiNow() : '', status: 'FINDING', note,
     photos: [{ slot: 1, data: photo.data, mime: photo.mime, info: photo.info }],
     found_at: now, created_at: now, updated_at: now, sync: 'pending', error: '', local_by: S.user.vaeco_id,
   };
@@ -172,14 +174,14 @@ function quickListHtml(list) {
   }).join('')}</div>`;
 }
 
-/** Chi tiết 1 finding báo nhanh (từ Thông tin chung / Thống kê) */
+/** Chi tiết và khắc phục 1 finding: báo nhanh, hoặc finding trong checklist (v4.18.1, có phieu_id) */
 function openQuickFinding(f) {
   // v4.2.2: P1, P2, P3 của đội đóng / mở lại được (như canManageTeam_ máy chủ)
   const canMgr = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(f.team));
   const can = canMgr || f.reported_by === S.user.vaeco_id;
-  const photos = finPhotos(f);
+  const photos = finPhotos(f), fp = parseFixPhotos(f.fix_photos_json);
   openSheet({
-    title: `Báo nhanh · ${f.item_group || f.item_id}`,
+    title: `${f.phieu_id ? 'Checklist' : 'Báo nhanh'} · ${f.item_group || f.item_id}`,
     meta: `${DOW[isoDow(f.shift_date)]} ${fmtDate(f.shift_date)} · ${teamName(f.team)}${viTriLabel(f) ? ' · ' + viTriLabel(f) : ''}`,
     wide: true,
     body: `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}">
@@ -190,6 +192,7 @@ function openQuickFinding(f) {
       <p class="small muted">Người báo: ${esc(f.reported_name || f.reported_by)} (${esc(f.reported_by)}) · ${fmtTime(f.reported_at)}</p>
       ${photos.length ? `<div class="thumbs big">${photos.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh finding">`).join('')}</div>` : ''}
       ${f.fix_note ? `<p class="small"><b>Khắc phục:</b> ${esc(f.fix_note)}${f.closed_at ? ` · ${fmtTime(f.closed_at)}` : ''}</p>` : ''}
+      ${fp.length ? `<div class="small"><b>Ảnh khắc phục:</b></div><div class="thumbs">${fp.map((p) => `<img class="thumb" data-fid="${esc(p.file_id)}" data-ph='${esc(JSON.stringify(p))}' alt="Ảnh khắc phục">`).join('')}</div>` : ''}
       ${can ? `<div class="row-btns">${f.fix_status === 'CLOSED' ? '<button class="btn ghost small" data-fx="OPEN" type="button">Mở lại finding</button>'
         : micWrap('<textarea class="input fx-note" rows="2" maxlength="1000" placeholder="Nội dung khắc phục (không bắt buộc)"></textarea>') + '<button class="btn primary small" data-fx="CLOSED" type="button">Đã khắc phục</button>'}</div>` : ''}
     </div>`,

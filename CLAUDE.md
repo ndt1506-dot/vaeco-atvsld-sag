@@ -155,7 +155,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 | Hàm | Khi |
 |---|---|
-| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Ngày 1 thì `monthClose` quét |
+| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Từ 4.17.0 đọc luôn tháng kế tiếp. Ngày 1 thì `monthClose` quét |
 | `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
 | `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
 | `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, lúc vào ca, lượt buổi chiều của SAG, 60 và 30 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
@@ -417,3 +417,13 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chủ app yêu cầu (31/12/2026): bảng chi tiết một người ở Thông tin chung (`openPersonDay`) trước đây chỉ có nút "Chi tiết / khắc phục" ở finding báo nhanh. Nay finding trong checklist cũng có, mở cùng bảng `openQuickFinding` (tiêu đề "Checklist · …"). Quyền không đổi: người báo, P1, P2/P3 của đội mới thấy ô khắc phục.
 - Bảng đó hiện thêm ảnh khắc phục đã gửi. Máy chủ không đổi. Test: `node tests/khac_phuc_checklist.test.js`.
 - Phát hành lên Netlify ngày 31/12/2026: Netlify đi từ 4.17.9 lên 4.18.1 (gồm cả checklist mới của 4.18.0). Chủ app bảo cập nhật luôn, không chờ máy chủ, nên máy chủ thật vẫn 4.15.2: chấm, nộp, khắc phục không ảnh hưởng, chỉ thông báo khi đã đóng app còn theo mốc và lời cũ (có "giữa ca", còn 20 phút). Khi vào được Apps Script: dán `00`, `51`, `60`, `90` rồi triển khai phiên bản mới.
+
+## Đọc trước tháng sau, không đổi đội tài khoản (máy chủ 4.17.0, 12/2026)
+- Vì sao: 31/12/2026 có người mở tháng 12/2027 ở Phân công, `grid_` dựng sổ tháng đó rồi `syncUsers_` ghi đội của tháng 12/2027 vào USERS, 25 tài khoản nhảy sai đội. Ngoài ra lưới tháng sau chỉ tự đọc chấm công ở lần mở đầu tiên, nên tháng 1/2027 trống.
+- `syncUsers_`: đọc tháng chưa tới thì không sửa tài khoản đã có (chỉ thêm người mới). Tài khoản chuyển đội khi sang tháng (`monthClose` 0:15 ngày 1). `autoToRules_` cũng chỉ chạy cho tháng đã tới.
+- `refreshNext_` (cuối `dailyRefresh`): mỗi đêm đọc trước tháng kế tiếp, ghi AUDIT_LOG `docThangSau` / `docThangSauLoi`. Tháng sau lỗi không ảnh hưởng tháng này.
+- `grid_` chỉ tự tạo sổ cho tháng này và tháng kế tiếp; `refreshRoster_` từ chối tháng xa hơn, lỗi thì ghi `refreshRosterLoi`.
+- Đội nào chưa chuyển bảng chấm công (ô B1 / B2) sang tháng mới thì vẫn chỉ có danh sách người, chưa giao việc được.
+- Tài khoản đã nhảy sai đội: đọc lại bảng chấm công ở **tháng hiện tại** là về đúng.
+- Phát hành: dán `00`, `21`, `31` → triển khai phiên bản mới. Không phải chạy hàm nào, web không đổi. Nếu máy chủ thật còn 4.15.2 thì dán luôn `51`, `60`, `90` của 4.16.0.
+- Test: `node tests/thang_sau.test.js`.

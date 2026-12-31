@@ -153,7 +153,7 @@ const tauKey = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').re
 function tauRow(j, t) {
   const tau = j.tau, n = j.days.length;
   if (!tau || !tau.months.length) return '';
-  const mine = tau.rows.filter((r) => r.team === t.code);
+  const mine = tau.rows.filter((r) => r.team === t.code && !/^BQDB/i.test(r.desc || '')); // tàu gửi bảo quản dài hạn, không phải đang check: không vẽ dải
   if (!mine.length && (!/^Đội \d/.test(t.code) || (tau.gop || {})[t.code])) return ''; // đội đang gộp sang đội khác (SETTINGS tau_gop): tàu đã hiện ở đội kia
   const at = Object.fromEntries(j.days.map((d, i) => [d.date, i]));
   // một tàu có nhiều gói công việc liền ngày hoặc trùng ngày → một dải

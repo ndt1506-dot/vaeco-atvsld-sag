@@ -450,3 +450,10 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Test: `node tests/san_do.test.js`.
 - Nhãn "Hôm nay" ở hàng ngày nằm trên cùng, giữa ô (chủ app).
 - Máy chủ thật chạy 4.17.1 từ 31/12/2026 (phiên bản triển khai 42, cùng địa chỉ), `san_do_id` và lịch quét mỗi giờ đã đặt; web 4.18.3 lên Netlify cùng ngày. `51`, `60`, `90` trên máy chủ thật vẫn bản cũ.
+
+## Phân lịch tháng: đọc thêm form "Lịch khoán định kỳ" (web 4.18.4, 1/2027)
+- Chủ app gửi file tháng 1/2027 theo form khác và yêu cầu đọc được, **form cũ vẫn giữ**. App tự nhận form theo dòng tiêu đề: "AC Reg." + "WP No." là form cũ, "A/C Reg." + "Check Type" là form mới (`parseLichKhoan` trong doc_xlsx.js). Máy chủ không đổi.
+- Tháng lấy ở cột ngày (ô ngày thật), phải khớp ô "Tháng" / "Năm". Form mới không có số WP và ca. "VJ A540" → tàu A540, hãng VJ. Cột Ghi chú nối vào sau Check Type.
+- Ô ngày: `x` làm check; `E` kéo dài, ngày kết thúc lấy ở "Ext to". Dòng PHASE CHECK CA3 không ghi số tàu: chỉ giữ điểm từng đội để khớp dòng tổng, không lên lịch. Dòng WO, nhân lực: bỏ.
+- Tàu BQDB (gửi bảo quản dài hạn) lưu và xem được ở màn Nạp phân lịch nhưng **không vẽ dải** trên Thông tin chung (`tauRow`), không thì đội có tàu BQDB sẽ kín dải cả tháng.
+- Test: `node tests/phan_lich.test.js`. Không đưa file thật vào repo.

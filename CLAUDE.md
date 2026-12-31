@@ -416,3 +416,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 ## Nút khắc phục cho finding từ checklist (web 4.18.1, 12/2026)
 - Chủ app yêu cầu (31/12/2026): bảng chi tiết một người ở Thông tin chung (`openPersonDay`) trước đây chỉ có nút "Chi tiết / khắc phục" ở finding báo nhanh. Nay finding trong checklist cũng có, mở cùng bảng `openQuickFinding` (tiêu đề "Checklist · …"). Quyền không đổi: người báo, P1, P2/P3 của đội mới thấy ô khắc phục.
 - Bảng đó hiện thêm ảnh khắc phục đã gửi. Máy chủ không đổi. Test: `node tests/khac_phuc_checklist.test.js`.
+- Phát hành lên Netlify ngày 31/12/2026: Netlify đi từ 4.17.9 lên 4.18.1 (gồm cả checklist mới của 4.18.0). Chủ app bảo cập nhật luôn, không chờ máy chủ, nên máy chủ thật vẫn 4.15.2: chấm, nộp, khắc phục không ảnh hưởng, chỉ thông báo khi đã đóng app còn theo mốc và lời cũ (có "giữa ca", còn 20 phút). Khi vào được Apps Script: dán `00`, `51`, `60`, `90` rồi triển khai phiên bản mới.

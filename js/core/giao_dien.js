@@ -78,3 +78,14 @@ async function confirmBox(msg, okLabel = 'Đồng ý', danger = false) {
     }, { once: true }));
   });
 }
+
+/* ---------- ô ngày dd/mm/yy (dtIn trong tien_ich.js) ---------- */
+const dtOf = (e) => (e.target.closest && e.target.closest('.dt') && e.target.matches('input') ? e.target : null);
+const dtOpen = (el) => { try { el.showPicker(); } catch (x) { /* trình duyệt cũ: bấm biểu tượng lịch */ } };
+['input', 'change'].forEach((n) => document.addEventListener(n, (e) => { const el = dtOf(e); if (el) setDt(el, el.value); }, true));
+document.addEventListener('click', (e) => { const el = dtOf(e); if (el && matchMedia('(hover: hover)').matches) dtOpen(el); }); // điện thoại tự mở bảng chọn
+document.addEventListener('keydown', (e) => { // chữ gốc của ô đang bị che nên không cho gõ từng phần; phím nào cũng mở bảng chọn
+  const el = dtOf(e);
+  if (!el || e.key === 'Tab' || e.key === 'Escape' || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault(); dtOpen(el);
+});

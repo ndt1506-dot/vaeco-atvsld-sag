@@ -14,7 +14,7 @@ RENDER.info = async function () {
         <button class="btn ghost small" id="mxPrev" type="button" aria-label="Tháng trước">‹</button>
         <button class="btn ghost small" id="mxNow" type="button">Hôm nay</button>
         <button class="btn ghost small" id="mxNext" type="button" aria-label="Tháng sau">›</button>
-        <input class="input mx-date" type="date" id="infoDate" value="${INFO.date}" aria-label="Chọn ngày">
+        ${dtIn('date', 'infoDate', INFO.date, 'mx-date', 'aria-label="Chọn ngày"')}
         <span class="mx-range" id="mxRange"></span>
       </div>
       <div class="mx-nav">
@@ -27,7 +27,7 @@ RENDER.info = async function () {
       <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span>
       <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span><span class="lg-do hidden">${svgIc('do')}Vị trí đỗ</span></div></details>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
-  const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
+  const setDate = (d) => { INFO.date = d; setDt($('#infoDate'), d); loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
   const shiftMonth = (k) => { const [y, m] = INFO.date.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); return ymd(d); };
   $('#mxPrev').addEventListener('click', () => setDate(shiftMonth(-1)));

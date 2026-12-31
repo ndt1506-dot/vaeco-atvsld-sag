@@ -169,6 +169,13 @@ select.input { background-image: linear-gradient(45deg, transparent 50%, var(--b
 .input:focus { border-color: var(--brand-2); box-shadow: 0 0 0 3px rgba(0, 112, 138, .15); }
 .input:disabled { background: #F3F6F8; color: var(--ink-2); }
 textarea.input { resize: vertical; min-height: 70px; }
+/* ô ngày luôn ghi dd/mm/yy: che chữ của trình duyệt, chữ của app nằm đè lên (dtIn, 4.18.3) */
+.dt { position: relative; display: block; }
+.dt > .input { color: transparent; cursor: pointer; }
+.dt > .input::-webkit-datetime-edit, .dt > .input::-webkit-date-and-time-value { opacity: 0; }
+.dt-v { position: absolute; inset: 0 34px 0 14px; display: flex; align-items: center; font-weight: 400; font-size: 16px; color: var(--ink); white-space: nowrap; pointer-events: none; }
+.mx-nav .dt-v { left: 10px; font-size: 14px; }
+.mx-nav .mx-date { width: 124px; }
 .field { display: block; margin-bottom: 14px; }
 .field > span { display: block; font-size: 13px; font-weight: 700; color: var(--brand-3); margin-bottom: 6px; }
 .field small { display: block; margin-top: 4px; }

@@ -538,6 +538,12 @@ select.input.err { border-color: var(--fail); box-shadow: 0 0 0 3px rgba(200, 55
 .mx-range { font-weight: 700; color: var(--brand-3); font-size: 14px; margin-left: 4px; }
 .mx-team .input { min-height: 34px; padding: 4px 8px; font-size: 14px; }
 .mx-legend { position: relative; width: fit-content; max-width: 100%; margin: 0 0 10px; padding: 6px 14px; display: flex; flex-wrap: wrap; gap: 5px 16px; align-items: center; font-size: 12.5px; color: #24355F; background: #fff; border: 1px solid #DCE5F5; border-radius: 18px; box-shadow: 0 1px 4px rgba(20, 50, 110, .08); }
+.mx-lg { margin: 0 0 10px; } /* chú thích thu gọn, bấm mới mở (4.18.3) */
+.mx-lg summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px 0 14px; list-style: none; cursor: pointer; user-select: none; font-size: 12.5px; font-weight: 500; color: #24355F; background: #fff; border: 1px solid #DCE5F5; border-radius: 16px; box-shadow: 0 1px 4px rgba(20, 50, 110, .08); }
+.mx-lg summary::-webkit-details-marker { display: none; }
+.mx-lg summary .lv { width: 14px; height: 14px; transition: transform .15s; }
+.mx-lg[open] summary .lv { transform: rotate(180deg); }
+.mx-lg .mx-legend { margin: 6px 0 0; }
 .mx-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .mx-wrap { overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); max-height: calc(100vh - 210px); }
 .mx { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 980px; table-layout: fixed; }

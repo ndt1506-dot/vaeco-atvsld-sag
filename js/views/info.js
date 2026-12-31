@@ -22,10 +22,10 @@ RENDER.info = async function () {
         <button class="btn outline small" id="infoReload" type="button">Làm mới</button>
       </div>
     </div>
-    <div class="mx-legend">${LICH_SVG}
+    ${LICH_SVG}<details class="mx-lg"><summary>Chú thích${svgIc('mui')}</summary><div class="mx-legend">
       <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span><span><i class="lg-tre"></i>Quá ngày chưa nộp</span>
       <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span>
-      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span><span class="lg-do hidden">${svgIc('do')}Vị trí đỗ</span></div>
+      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span><span class="lg-do hidden">${svgIc('do')}Vị trí đỗ</span></div></details>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
   const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));

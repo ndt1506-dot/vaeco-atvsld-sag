@@ -24,6 +24,7 @@ const VERSION = '4.19.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
+const NEXT_MONTH_DAY = 28; // v4.19: từ ngày 28 mới tự quét bảng chấm công của tháng sau
 const TOKEN_DAYS = 30;
 const PW_ITER = 300;
 const MAX_FAILED = 5;

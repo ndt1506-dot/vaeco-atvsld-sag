@@ -155,7 +155,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 | Hàm | Khi |
 |---|---|
-| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Từ 4.17.0 đọc luôn tháng kế tiếp. Ngày 1 thì `monthClose` quét |
+| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Từ ngày 28 đọc luôn tháng kế tiếp (4.19.0). Ngày 1 thì `monthClose` quét |
 | `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
 | `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
 | `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, lúc vào ca, lượt buổi chiều của SAG, 60 và 30 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
@@ -422,7 +422,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 ## Đọc trước tháng sau, không đổi đội tài khoản (máy chủ 4.17.0, 12/2026)
 - Vì sao: 31/12/2026 có người mở tháng 12/2027 ở Phân công, `grid_` dựng sổ tháng đó rồi `syncUsers_` ghi đội của tháng 12/2027 vào USERS, 25 tài khoản nhảy sai đội. Ngoài ra lưới tháng sau chỉ tự đọc chấm công ở lần mở đầu tiên, nên tháng 1/2027 trống.
 - `syncUsers_`: đọc tháng chưa tới thì không sửa tài khoản đã có (chỉ thêm người mới). Tài khoản chuyển đội khi sang tháng (`monthClose` 0:15 ngày 1). `autoToRules_` cũng chỉ chạy cho tháng đã tới.
-- `refreshNext_` (cuối `dailyRefresh`): mỗi đêm đọc trước tháng kế tiếp, ghi AUDIT_LOG `docThangSau` / `docThangSauLoi`. Tháng sau lỗi không ảnh hưởng tháng này.
+- `refreshNext_` (cuối `dailyRefresh`): mỗi đêm, từ ngày 28 (`NEXT_MONTH_DAY`, chủ app yêu cầu, 4.19.0; trước đó thì không tự quét, mở tháng sau ở Phân công cũng không tự tạo sổ, nút đọc lại bảng chấm công vẫn dùng được), đọc trước tháng kế tiếp, ghi AUDIT_LOG `docThangSau` / `docThangSauLoi`. Tháng sau lỗi không ảnh hưởng tháng này.
 - `grid_` chỉ tự tạo sổ cho tháng này và tháng kế tiếp; `refreshRoster_` từ chối tháng xa hơn, lỗi thì ghi `refreshRosterLoi`.
 - Đội nào chưa chuyển bảng chấm công (ô B1 / B2) sang tháng mới thì vẫn chỉ có danh sách người, chưa giao việc được.
 - Tài khoản đã nhảy sai đội: đọc lại bảng chấm công ở **tháng hiện tại** là về đúng.

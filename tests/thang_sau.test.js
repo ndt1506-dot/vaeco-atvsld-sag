@@ -59,6 +59,15 @@ eq('có ghi nhật ký', nk().indexOf('docThangSau') >= 0, true);
 s = moi(true); s.ss.t01.sh.NHAN_VIEN.clearContents = () => { throw new Error('hỏng'); };
 eq('tháng sau lỗi: tháng này vẫn quét xong', [typeof s.run('dailyRefresh()'), s.props.V3_SCAN_DAY, nk().indexOf('docThangSauLoi') >= 0], ['object', '2026-12-31', true]);
 
+/* 4b. Trước ngày 28 không tự quét tháng sau, từ ngày 28 thì quét; nút "Đọc lại bảng chấm công" vẫn dùng được */
+const quet = (ngay) => { const x = moi(true); x.at(ngay + 'T00:10:00+07:00'); x.run('dailyRefresh()'); return [x.rows('t12', 'NHAN_VIEN').length > 100, x.ss.t01.sh.NHAN_VIEN.getLastRow() > 100]; };
+eq('ngày 27: chỉ quét tháng này', quet('2026-12-27'), [true, false]);
+eq('ngày 28: quét cả tháng sau', quet('2026-12-28'), [true, true]);
+s = moi(false); s.at('2026-12-27T10:00:00+07:00');
+eq('ngày 27 mở tháng sau: không tạo sổ', [s.run(`grid_({ team: 'Đội 5', month: '2027-01' }, ${P1})`).ok, 'V3_MONTH_2027-01' in s.props], [true, false]);
+s = moi(true); s.at('2026-12-27T10:00:00+07:00');
+eq('ngày 27 bấm đọc lại tháng sau: vẫn đọc', s.run(`refreshRoster_({ month: '2027-01' }, ${P1})`).ok, true);
+
 /* 5. Mở tháng xa: không tạo sổ, không đổi gì */
 s = moi(false);
 s.run("cfg_('USERS')"); // lần đọc đầu tự thêm cột còn thiếu

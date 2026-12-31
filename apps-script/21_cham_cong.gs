@@ -543,8 +543,11 @@ function refreshMonth_(why) {
     return r;
   } catch (e) { Logger.log('Đọc bảng chấm công lỗi: ' + e); return null; }
 }
-/** v4.17: đọc trước tháng kế tiếp mỗi đêm, để đội vừa chuyển bảng sang tháng mới là hôm sau phân công được. Không đụng tài khoản (syncUsers_). */
+/** v4.19: đã đến ngày tự quét tháng sau chưa (từ ngày NEXT_MONTH_DAY đến hết tháng). */
+function nextOpen_() { return Number(ymd_().slice(8, 10)) >= NEXT_MONTH_DAY; }
+/** v4.17: đọc trước tháng kế tiếp mỗi đêm (v4.19: chỉ từ ngày 28), để đội vừa chuyển bảng sang tháng mới là hôm sau phân công được. Không đụng tài khoản (syncUsers_). */
 function refreshNext_() {
+  if (!nextOpen_()) return null;
   const ym = addMonths_(ymOf_(ymd_()), 1);
   try {
     monthBook_(ym, true);

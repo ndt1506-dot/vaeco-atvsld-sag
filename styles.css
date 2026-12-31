@@ -1647,3 +1647,26 @@ details.ffix[open] > summary::after { transform: translateY(4px) rotate(225deg);
   .sd-reg { font-size: 22px; } .sd-ten { font-size: 15px; } .sd-doc text { font-size: 15px; } .sd-doc .ten { font-size: 14px; }
   .sd-o .sd-bay { opacity: .45; }
 }
+
+/* v4.19.0 – Vòng zone của từng người (ý chủ app): nền đen chữ trắng như hình mẫu; N/A viền xám = chưa có zone */
+.zb { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: #000; color: #fff; font: 500 10px/1 Roboto, system-ui, sans-serif; font-style: normal; letter-spacing: -.3px; white-space: nowrap; vertical-align: middle; }
+.zb.to { font-size: 9px; letter-spacing: -.4px; }
+.zb.na { background: #fff; color: #7B8794; box-shadow: inset 0 0 0 1.5px #AEB7C0; font-size: 8.5px; }
+.psn-n .zb { margin-top: -4px; }
+.psn-n b { color: #000; } /* v4.19.0: tên người màu đen (chủ app) */
+.u-main b .zb { width: 22px; height: 22px; margin-left: 6px; font-size: 9px; }
+.u-main b .zb.to, .u-main b .zb.na { font-size: 8px; }
+.ag .s.to .zb { width: 28px; height: 28px; font-size: 10.5px; }
+.ag .s.to .zb.to, .ag .s.to .zb.na { font-size: 9px; }
+.zb-btn { padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; line-height: 0; }
+.zb-btn:hover .zb, .zb-btn:focus-visible .zb { outline: 2px solid var(--brand); outline-offset: 2px; }
+.zb-bcc { display: block; margin-top: 2px; font-size: 9px; color: var(--ink-2); white-space: nowrap; }
+.pd-zone { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.pd-zone .btn { margin-left: auto; }
+.zb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.zb-op { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-weight: 600; text-align: left; cursor: pointer; }
+.zb-op.on { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(22, 91, 117, .2); }
+.zb-op.wide { grid-column: 1 / -1; }
+.zb-op .zb { width: 30px; height: 30px; font-size: 11px; }
+.zb-op .zb.to, .zb-op .zb.na { font-size: 9.5px; }
+@media (max-width: 640px) { .ag .s.to .zb { width: 26px; height: 26px; font-size: 9.5px; } .ag .s.to .zb.to, .ag .s.to .zb.na { font-size: 8.5px; } }

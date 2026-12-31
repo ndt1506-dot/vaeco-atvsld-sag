@@ -257,6 +257,7 @@ function personTiles(cards) {
     const src = p.asg[0] || p.quick[0] || {};
     p.vt = viTriLabel(src) || teamName(p.team);
     p.code = (p.asg.find((a) => a.work_code) || {}).work_code || '';
+    p.to = src.to || '';
     (INFO.tiles = INFO.tiles || {})[p.key] = p;
   });
   const rule = (p) => teamInfo(p.team).to_rule;
@@ -333,9 +334,10 @@ function dayPeople(ps) {
       return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${right}</em>${nguon.map((h) => `<em class="src">${h}</em>`).join('')}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
-    const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
+    const z = zoneOf(p.id, p.team, p.to); // v4.19.0: vòng zone cạnh tên (N/A khi chưa có; PVBD, PKT không có; SCCT ghi tổ)
+    const tip = [p.name, line ? 'line ' + line : '', z.v ? zoneTip(z.v) : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
     return `<button class="psn ${st}${late ? ' tre' : ''}${line ? ' goc-' + line.toLowerCase() : ''}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
-      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${rows}</button>`;
+      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b>${zoneBadge(z)}</span>${rows}</button>`;
   }).join('');
 }
 /** Bảng chi tiết 1 người trong 1 ngày: từng nhánh – phiếu (finding + ảnh tải từ máy chủ) và báo nhanh */
@@ -349,9 +351,12 @@ async function openPersonDay(p) {
       ${x.a && x.fin ? `<div class="pd-fin" data-load="${esc(x.a.asg_id)}"><p class="muted small">Đang tải finding…</p></div>` : x.a ? '<p class="muted small">Không có finding trong phiếu.</p>' : ''}
       ${x.q.length ? `<h4 class="pd-sub">Báo nhanh</h4>${x.q.map((f) => finBox(f)).join('')}` : ''}</section>`;
   }).join('');
-  openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)}${lineOf(p) ? ' · Line ' + lineOf(p) : ''} · ${p.vt}${shift}`, body, wide: true });
+  const z = zoneOf(p.id, p.team, p.to);
+  const zRow = z.v || canZone(p.team) ? `<div class="pd-zone"><span class="muted small">${p.team === 'SCCT' ? 'Tổ' : 'Zone'}</span>${zoneBadge(z) || '<span class="muted small">chưa có</span>'}<span class="muted small">${z.v ? (z.tay ? 'đặt tay' : z.v === 'N/A' ? 'bảng chấm công chưa ghi' : 'theo bảng chấm công') : ''}</span>${canZone(p.team) ? '<button class="btn ghost small" data-zone type="button">Sửa zone</button>' : ''}</div>` : '';
+  openSheet({ title: p.name, meta: `${DOW[isoDow(p.date)]} ${fmtDate(p.date)} · ${teamName(p.team)}${lineOf(p) ? ' · Line ' + lineOf(p) : ''} · ${p.vt}${shift}`, body: zRow + body, wide: true });
   const n = sheetN;
   const sb = $('#sheetBody');
+  $$('[data-zone]', sb).forEach((zb) => zb.addEventListener('click', () => openZone({ id: p.id, name: p.name, team: p.team, to: p.to }, () => { const w = $('.mx-wrap'), x = w ? w.scrollLeft : 0; if (INFO.data) drawBoard(INFO.data); if ($('.mx-wrap')) $('.mx-wrap').scrollLeft = x; })));
   const wire = (root) => {
     hydrateThumbs(root);
     $$('img[data-ph]', root).forEach((img) => img.addEventListener('click', () => openViewer(JSON.parse(img.dataset.ph))));

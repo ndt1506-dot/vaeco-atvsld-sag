@@ -20,7 +20,7 @@
  * Mọi file dùng chung tên hàm/hằng số. File này phải đứng đầu (hằng số dùng chung). Lệnh ping trả `files` = phiên bản từng file.
  */
 
-const VERSION = '4.17.2';
+const VERSION = '4.18.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -66,7 +66,7 @@ const ZONE_DAYS_DEFAULT = { '128': [1, 7], '34': [2, 3], '567': [4, 5], 'AVI': [
 const CFG = {
   USERS: ['vaeco_id', 'full_name', 'team', 'to', 'phone', 'role', 'active', 'manual', 'note', 'pw_salt', 'pw_hash', 'token_ver', 'failed',
     'locked_until', 'last_login', 'must_change', 'temp_password', 'month_seen', 'home_team', 'home_role', 'updated_by', 'updated_at',
-    'line', 'chuc_vu', 'mgr_teams', 'atv'],
+    'line', 'chuc_vu', 'mgr_teams', 'atv', 'zone'], // zone (4.18.0): zone đặt tay của từng người, bảng chấm công không ghi đè
   TEAMS: ['code', 'name', 'sag', 'atvsld', 'to_rule', 'sort', 'active'],
   HANG_MUC: ['item_id', 'branch', 'team', 'stt', 'group', 'content', 'method', 'duration', 'section', 'sessions', 'photo_required',
     'sort', 'active', 'updated_by', 'updated_at'],
@@ -98,4 +98,4 @@ const MON = {
 };
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_00_cau_hinh_() { return '4.17.2'; }
+function ver_00_cau_hinh_() { return '4.18.0'; }

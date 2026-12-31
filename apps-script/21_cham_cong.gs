@@ -324,7 +324,7 @@ function buildMonth_(ym) {
   };
   const keepPrev = (s) => {
     let n = 0;
-    const has = prev && Object.keys(prev).some((id) => prev[id].teams && prev[id].teams[s.team] && prev[id].teams[s.team].codes.some((c) => c));
+    const has = prev && Object.keys(prev).some((id) => prev[id].teams && prev[id].teams[s.team] && marks_(prev[id].teams[s.team])); // ô '0' là ô trống
     const base = has ? prev : lastOf();
     Object.keys(base || {}).forEach((id) => {
       const r = base[id].teams && base[id].teams[s.team];
@@ -425,13 +425,15 @@ function writeNhanVien_(ym, rows) {
   const sh = monthSheet_(ym, 'NHAN_VIEN', true);
   const n = daysIn_(ym);
   const head = NV_FIXED.concat(Array.from({ length: n }, (_, i) => ('0' + (i + 1)).slice(-2) + '/' + ym.slice(5, 7) + '/' + ym.slice(2, 4)));
+  // v4.17.1: người lấy từ danh sách tháng trước (đội chưa chuyển bảng) chưa có mã công, vẫn phải đủ n ô ngày: thiếu cột là Google báo lỗi.
+  // Dựng xong mới xóa bảng cũ, để lỗi giữa chừng không làm mất danh sách.
+  const data = rows.map((p) => [p.id, p.name, p.team, p.to, p.phone,
+    p.total === '' ? '' : String(p.total).replace('.', ','), p.lack === '' ? '' : String(p.lack).replace('.', ','), p.others, p.role || 'Chính', p.home || p.team, p.cur || p.team]
+    .concat(Array.from({ length: n }, (_, i) => p.codes[i] || '')));
   sh.clearContents();
   sh.getRange(1, 1, 1, head.length).setValues([head]); styleHead_(sh, head.length);
   sh.setFrozenColumns(3);
-  if (rows.length) {
-    sh.getRange(2, 1, rows.length, head.length).setNumberFormat('@').setValues(rows.map((p) => [p.id, p.name, p.team, p.to, p.phone,
-      p.total === '' ? '' : String(p.total).replace('.', ','), p.lack === '' ? '' : String(p.lack).replace('.', ','), p.others, p.role || 'Chính', p.home || p.team, p.cur || p.team].concat(p.codes.slice(0, n))));
-  }
+  if (data.length) sh.getRange(2, 1, data.length, head.length).setNumberFormat('@').setValues(data);
 }
 /** Đọc NHAN_VIEN (đệm 10 phút): {id: dòng ở đội hiện tại + teams: {đội: dòng}} – dòng = {id,name,team,to,phone,total,lack,others,role,home,cur,codes[]}.
  *  Đọc theo tiêu đề nên sổ tháng cũ (chưa có cột Vai trò) vẫn đọc đúng. */
@@ -663,4 +665,4 @@ function scheduleMonthClose() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_21_cham_cong_() { return '4.17.0'; }
+function ver_21_cham_cong_() { return '4.17.1'; }

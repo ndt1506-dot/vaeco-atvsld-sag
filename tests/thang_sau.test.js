@@ -68,5 +68,16 @@ eq('mở tháng 12/2027', [g.ok, g.source, 'V3_MONTH_2027-12' in s.props, JSON.s
 let loi = ''; try { s.run(`refreshRoster_({ month: '2027-12' }, ${P1})`); } catch (e) { loi = e.message; }
 eq('không đọc lại tháng xa', /Chỉ đọc được/.test(loi), true);
 
+/* 6. Đội chưa chuyển bảng: đọc lại mấy lần cũng đủ người, cả người sắp sang đội khác mà bảng đội mới chưa ghi tên (4.17.1) */
+s = moi(true);
+s.ss.ns.sh['Luân chuyển nội bộ'].v.push(['', id(1000), '01/01/2027', '', 'Đội 6']);
+s.run("buildMonth_('2026-12')");
+s.run("buildMonth_('2027-01')");
+const so1 = () => { const v = s.rows('t01', 'NHAN_VIEN'); return [v.length, v.filter((r) => r['Mã VAECO'] === id(1000)).map((r) => r['Đội'])]; };
+eq('đọc lần đầu', so1(), [113, ['Đội 6']]);
+s.ss.t01.sh.NHAN_VIEN.v.find((r) => r[2] === 'Đội 5')[11] = '0'; // ô 0 là ô trống, không phải đã có lịch
+s.run("buildMonth_('2027-01')");
+eq('đọc lại vẫn đủ người', so1(), [113, ['Đội 6']]);
+
 console.log(`${dung} đúng, ${sai} sai`);
 process.exit(sai ? 1 : 0);

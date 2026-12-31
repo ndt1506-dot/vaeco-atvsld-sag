@@ -427,3 +427,10 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Tài khoản đã nhảy sai đội: đọc lại bảng chấm công ở **tháng hiện tại** là về đúng.
 - Phát hành: dán `00`, `21`, `31` → triển khai phiên bản mới. Không phải chạy hàm nào, web không đổi. Nếu máy chủ thật còn 4.15.2 thì dán luôn `51`, `60`, `90` của 4.16.0.
 - Test: `node tests/thang_sau.test.js`.
+
+## Tháng mới bị trống khi có đội chưa chuyển bảng chấm công (máy chủ 4.17.1, 12/2026)
+- Vì sao tháng 1/2027 trống (31/12/2026): đội chưa chuyển bảng thì `buildMonth_` lấy danh sách người của tháng trước, chưa có mã công, nên `writeNhanVien_` ghi dòng 11 cột vào vùng 42 cột. Google báo lỗi **sau khi bảng cũ đã bị xóa**: sổ tháng chỉ còn tiêu đề, `NGUON` và `THANG` không được ghi. 4.17.0 vẫn còn lỗi này, bấm ↻ hay lượt quét 0h đều gặp.
+- Sửa: mỗi dòng luôn đủ số cột của tháng; dựng xong dữ liệu rồi mới xóa bảng cũ. `keepPrev` coi ô `0` là ô trống (`marks_`), nên người sắp sang đội khác mà bảng đội mới chưa ghi tên vẫn còn trong danh sách.
+- Google Sheets giả trong `tests/phan_doi_theo_file.test.js` nay báo lỗi khi dữ liệu không vừa khít vùng ghi, như bản thật. Trước đó test này đúng mà máy chủ thật vẫn hỏng.
+- Phát hành: dán `00`, `21` → triển khai phiên bản mới. Không phải chạy hàm nào, web không đổi.
+- Test: `node tests/thang_sau.test.js`.

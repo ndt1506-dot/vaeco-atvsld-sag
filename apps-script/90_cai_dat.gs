@@ -349,4 +349,4 @@ function gomDriveTheoThang() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.19.0'; }
+function ver_90_cai_dat_() { return '4.21.0'; }

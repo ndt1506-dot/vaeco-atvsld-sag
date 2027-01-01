@@ -213,4 +213,4 @@ function audit_(me, action, target, detail) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_02_tien_ich_() { return '4.19.0'; }
+function ver_02_tien_ich_() { return '4.21.0'; }

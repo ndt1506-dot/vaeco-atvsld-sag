@@ -157,7 +157,7 @@ async function cleanupLocal() {
   const cut = ymd(new Date(Date.now() - days * 864e5));
   let n = 0;
   for (const p of await DB.all('phieus')) {
-    if (!p.asg || p.asg.shift_date >= cut || p.sync !== 'synced') continue;
+    if (!p.asg || p.asg.shift_date >= cut || p.sync !== 'synced' || dangMoLai(p.asg)) continue;
     const recs = await DB.byIndex('records', 'phieu', p.phieu_id);
     if (recs.some((x) => x.sync !== 'synced')) continue;
     for (const r of recs) await DB.del('records', r.record_id);

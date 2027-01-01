@@ -129,7 +129,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 | P1 | Lãnh đạo trung tâm (BGĐ – bị ẩn khỏi mọi danh sách), lãnh đạo PKT | Toàn trung tâm |
 | P2 | Đội trưởng/phó, zone manager, foreman, PPC | Đội mình (+ `mgr_teams`): phân công, theo dõi, quản trị P3/P4. **Không nhận phân công** trừ khi có `atv` |
 | P3 | Nhóm SAG & ATVSLĐ (từ v4.1 gồm cả nhóm P4_ATVSLD cũ) | Đội mình: phân công, làm SAG + ATVSLĐ. Không quản trị ai |
-| P4_SAG | Còn lại (mặc định cho người mới) | Chỉ nhận SAG |
+| P4_SAG | Còn lại (mặc định cho người mới) | Chỉ nhận SAG; khắc phục được mọi finding đang mở của đội (máy chủ 4.20.0) |
 
 **v4.1 (12/2026)**: bỏ cấp `P4_ATVSLD` – dữ liệu cũ ghi P4_ATVSLD được đọc là P3 (`roleOf_` / `normRole`); hàm `chuyenP4AtvsldSangP3` ghi lại USERS + PHAN_CAP. P1/P2 có `atv` = P3 nhận cả SAG và ATVSLĐ. Quản trị: P1 chỉnh P1–P4; P2 chỉnh P2–P4 trong đội mình; P3, P4 không chỉnh gì (`canSetRole_` / `canSetRole`). Cấp, chức vụ, đội, tổ kế thừa tháng trước (P1–P3 không bị kéo đội/hạ cấp khi quét chấm công; tổ trống thì giữ tổ cũ). Lưới Phân công: nhóm ATVSLĐ → SAG → Quản lý đội; mọi người đều hiện lịch. Chụp ảnh nhanh nằm giữa thanh dưới (điện thoại) và cuối thanh bên (máy tính).
 
@@ -155,7 +155,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 
 | Hàm | Khi |
 |---|---|
-| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Từ ngày 28 đọc luôn tháng kế tiếp (4.19.0). Ngày 1 thì `monthClose` quét |
+| `dailyRefresh` | 0h (0:00–0:30), một lần mỗi ngày: đọc bảng chấm công (thứ Hai đọc thêm file danh sách lao động), cập nhật quân số, phát hiện ô cần thay. Từ ngày 28 đọc luôn tháng kế tiếp (4.21.0). Ngày 1 thì `monthClose` quét |
 | `monthClose` (đặt lịch bởi `scheduleMonthClose`) | 0:15 ngày 1: tạo sổ tháng mới (thư mục Drive mới), lấy cấp của tháng trước làm nền |
 | `pushSchedule` (4:00) → `pushMorning` | 7:00 sáng: nhắc người có việc trong ngày |
 | `shiftReminder` | mỗi 5 phút (từ máy chủ 4.9; trước đó 15 phút): 30 phút trước giờ vào ca, lúc vào ca, lượt buổi chiều của SAG, 60 và 30 phút trước khi hết ca; chống trùng bằng `V3_SHIFT_SENT` |
@@ -422,7 +422,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 ## Đọc trước tháng sau, không đổi đội tài khoản (máy chủ 4.17.0, 12/2026)
 - Vì sao: 31/12/2026 có người mở tháng 12/2027 ở Phân công, `grid_` dựng sổ tháng đó rồi `syncUsers_` ghi đội của tháng 12/2027 vào USERS, 25 tài khoản nhảy sai đội. Ngoài ra lưới tháng sau chỉ tự đọc chấm công ở lần mở đầu tiên, nên tháng 1/2027 trống.
 - `syncUsers_`: đọc tháng chưa tới thì không sửa tài khoản đã có (chỉ thêm người mới). Tài khoản chuyển đội khi sang tháng (`monthClose` 0:15 ngày 1). `autoToRules_` cũng chỉ chạy cho tháng đã tới.
-- `refreshNext_` (cuối `dailyRefresh`): mỗi đêm, từ ngày 28 (`NEXT_MONTH_DAY`, chủ app yêu cầu, 4.19.0; trước đó thì không tự quét, mở tháng sau ở Phân công cũng không tự tạo sổ, nút đọc lại bảng chấm công vẫn dùng được), đọc trước tháng kế tiếp, ghi AUDIT_LOG `docThangSau` / `docThangSauLoi`. Tháng sau lỗi không ảnh hưởng tháng này.
+- `refreshNext_` (cuối `dailyRefresh`): mỗi đêm, từ ngày 28 (`NEXT_MONTH_DAY`, chủ app yêu cầu, 4.21.0; trước đó thì không tự quét, mở tháng sau ở Phân công cũng không tự tạo sổ, nút đọc lại bảng chấm công vẫn dùng được), đọc trước tháng kế tiếp, ghi AUDIT_LOG `docThangSau` / `docThangSauLoi`. Tháng sau lỗi không ảnh hưởng tháng này.
 - `grid_` chỉ tự tạo sổ cho tháng này và tháng kế tiếp; `refreshRoster_` từ chối tháng xa hơn, lỗi thì ghi `refreshRosterLoi`.
 - Đội nào chưa chuyển bảng chấm công (ô B1 / B2) sang tháng mới thì vẫn chỉ có danh sách người, chưa giao việc được.
 - Tài khoản đã nhảy sai đội: đọc lại bảng chấm công ở **tháng hiện tại** là về đúng.
@@ -468,7 +468,18 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Phát hành: dán `00`, `30`, `50` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/zone_ca_nhan.test.js`.
 
-## Drive theo tháng (máy chủ 4.19.0, 1/2027)
+## P4 khắc phục finding của người khác, P2/P3 mở lại phiếu đã nộp (web 4.20.0 / máy chủ 4.20.0, 12/2026)
+- Chủ app yêu cầu (31/12/2026). Hiểu là trong phạm vi đội mình (P4 vốn chỉ xem được đội mình).
+- **Khắc phục**: `canFixFinding_` (10) = `canFixFinding` (quyen.js). Người báo và P1/P2/P3 của đội như cũ. P4 cùng đội ghi "Đã khắc phục" cho mọi finding đang mở (checklist lẫn báo nhanh); finding đã khắc phục thì P4 chỉ mở lại được cái chính mình đóng. `closed_by` giữ người khắc phục. `updateFinding_` nay chạy trong khóa.
+- **Mở lại phiếu**: P1, P2, P3 của đội (`canReopen`), kể cả khi đã qua ngày (trước đây chỉ P1/P2, trong đúng ngày). Phiếu về "chưa nộp" trong `REOPEN_HOURS` = 24 giờ; chỉ người được phân công hôm đó điền, ký nộp lại; họ được báo qua thông báo đẩy. Quá hạn chưa nộp lại thì khóa, P2/P3 mở lại được lần nữa. Kết quả và phần khắc phục cũ giữ nguyên.
+- Cột mới ở cuối tab PHIEU (tự thêm): `reopened_at`, `reopened_by`, `reopen_until`, `first_submitted_at`. Sổ phân tích tính "nộp đúng ngày" theo lần nộp đầu.
+- Sổ tháng đã đóng: khắc phục vẫn được; mở lại phiếu thì không, trừ phiếu của hôm qua. Finding mới thì dùng Báo nhanh.
+- `master_` gửi cả phiếu cũ hơn 7 ngày trong tháng nếu đang mở lại. Phiếu ngày cũ đang mở lại không tự nhận ảnh chụp nhanh (`moLaiQuaNgay`).
+- Web mới chạy được với máy chủ cũ (giữ luật cũ, xét `S.master.version`), nên web và máy chủ lên trước sau đều được.
+- Phát hành: dán `00`, `01`, `10`, `30`, `32`, `33`, `34`, `50` (zone), `70` (và `51`, `60`, `90` nếu máy chủ thật còn thiếu) → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
+- Test: `node tests/mo_lai_phieu.test.js`, `node tests/so_luat_quyen.test.js`, `node tests/khac_phuc_checklist.test.js`.
+
+## Drive theo tháng (máy chủ 4.21.0, 1/2027)
 - Mọi thứ của một tháng nằm trong một thư mục: `VAECO_SAG_ATVSLD/<năm>/<tháng>/<năm>` (ví dụ `2027` → `1/2027`), gồm sổ tháng, `Ảnh finding/<đội>/<nhánh>`, `Ảnh khắc phục/<đội>/<nhánh>`. Sổ phân tích năm ở thư mục năm; sổ hệ thống ở thư mục gốc.
 - Tháng mới tự tạo đủ cấu trúc khi tạo sổ (`monthTree_`). Đóng sổ chỉ khóa và đổi tên, không chuyển sang `Luu_tru` nữa. Lấy nơi cất ảnh bằng `photoFolder_`; thư mục đội phải nằm ngay trên thư mục nhánh vì `getPhoto_` xét quyền theo tên đó.
 - Dữ liệu cũ (`Thang`, `Anh_Finding`, `Luu_tru`): chạy tay `gomDriveTheoThang()` một lần sau khi triển khai; chỉ chuyển chỗ, mã tệp giữ nguyên; `con_nua: true` thì chạy lại. Không chạy trong khoảng 0:00–1:30 (lượt quét, đóng sổ, sổ phân tích).

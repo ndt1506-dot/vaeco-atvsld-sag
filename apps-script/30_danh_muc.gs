@@ -29,7 +29,8 @@ function asgOut_(a, ph, co) {
   return { asg_id: a.asg_id || a.phieu_id, shift_date: a.shift_date, team: a.team, branch: a.branch, vaeco_id: a.vaeco_id, full_name: a.full_name,
     to: a.to, zone: a.zone, work_code: a.work_code || '', state: st, status: p.status || '', done: Number(p.done) || 0, total: Number(p.total) || 0,
     nil: Number(p.nil) || 0, finding: Number(p.finding) || 0, open_findings: Number(p.open_findings) || 0,
-    first_finding_at: p.first_finding_at || '', submitted_at: p.submitted_at || '', started_at: p.started_at || '', co: co || [] };
+    first_finding_at: p.first_finding_at || '', submitted_at: p.submitted_at || '', started_at: p.started_at || '',
+    reopened_at: p.reopened_at || '', reopened_by: p.reopened_by || '', reopen_until: p.reopen_until || '', co: co || [] };
 }
 
 function master_(b, me) {
@@ -40,9 +41,11 @@ function master_(b, me) {
   const settings = {};
   cfg_('SETTINGS').rows.forEach((r) => { if (r.key && r.key !== 'linkbcc_id') settings[r.key] = r.value; });
   const from = addDays_(today, -7), to = addDays_(today, 30);
-  const all = asgBetween_(from, to, null);
-  const mine = all.filter((a) => normId_(a.vaeco_id) === normId_(me.vaeco_id));
-  const ph = phieuMap_(from, to);
+  // v4.20: phiếu cũ hơn 7 ngày trong tháng mà đang được mở lại cũng gửi về máy người được phân công
+  const tu = from < today.slice(0, 8) + '01' ? from : today.slice(0, 8) + '01';
+  const all = asgBetween_(tu, to, null);
+  const ph = phieuMap_(tu, to);
+  const mine = all.filter((a) => normId_(a.vaeco_id) === normId_(me.vaeco_id) && (a.shift_date >= from || dangMoLai_(ph[a.asg_id])));
   const my = mine.map((a) => asgOut_(a, ph[a.asg_id], all.filter((x) => x.shift_date === a.shift_date && x.team === a.team && x.branch === a.branch && x.asg_id !== a.asg_id)
     .map((x) => ({ vaeco_id: x.vaeco_id, full_name: x.full_name }))));
   const z = zoneDays_();
@@ -124,4 +127,4 @@ function setNA_(b, me) {
 function uniqDates_(a) { const o = []; (Array.isArray(a) ? a : []).forEach((d) => { d = String(d || ''); if (isYmd_(d) && o.indexOf(d) < 0) o.push(d); }); return o.sort(); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_30_danh_muc_() { return '4.18.0'; }
+function ver_30_danh_muc_() { return '4.20.0'; }

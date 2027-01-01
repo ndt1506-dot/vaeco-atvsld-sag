@@ -442,14 +442,15 @@ function drawPhieuSheet(pid, j) {
   const known = new Set(model.phases.flatMap(linesOf).map((l) => l.id + '_' + l.b));
   const gone = Object.keys(R).filter((k) => R[k].status && !known.has(k)).map((k) => R[k]); // việc đã bỏ khỏi danh mục
   const isMine = S.user.vaeco_id === a.vaeco_id;
-  const canMgr = isP1() || (S.user.role === 'P2' && myTeams().includes(a.team));
-  // v4.2.2: đóng / mở lại finding – P1, P2, P3 của đội (như canManageTeam_ máy chủ); mở lại phiếu vẫn chỉ P1/P2 (canMgr)
-  const canFix = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(a.team));
+  // Mở lại phiếu: đang trong ngày thì như cũ; qua ngày thì cần máy chủ 4.20 và sổ tháng chưa đóng (phiếu hôm qua luôn được)
+  const nop = a.status === 'submitted', qua = dayState(a) === 'past', mayMoi = verGte(S.master.version, '4.20.0');
+  const coMoLai = canReopen(a.team) && (nop || (qua && !!a.reopened_at)) && (!qua || mayMoi);
+  const soDong = qua && a.shift_date.slice(0, 7) < ymd().slice(0, 7) && a.shift_date < addDays(ymd(), -1);
   const cell = (r) => { const st = r ? r.status : ''; return `<td class="${st === 'FINDING' ? 'c-f' : st === 'NIL' ? 'c-n' : 'c-e'}">${st === 'FINDING' ? 'Không đạt' : st === 'NIL' ? 'Đạt' : '–'}</td>`; };
   const ses = mainPhases(model), ex = model.phases.filter((p) => p.extra).flatMap((p) => p.groups).filter((g) => g.lines.some((l) => recOf(l, R).status));
   const mucRow = (it, ls) => `<tr><td>${it.stt ? it.stt + '. ' : ''}${esc(it.group)}</td>${ses.map((_, k) => (ls[k] ? cell(recOf(ls[k], R)) : '<td></td>')).join('')}</tr>`;
   const finHtml = (j.findings || []).map((f) => {
-    const can = canFix || f.reported_by === S.user.vaeco_id;
+    const can = canFixFinding(f);
     const photos = finPhotos(f);
     return `<div class="fcard ${f.fix_status === 'CLOSED' ? 'closed' : ''}" data-fid="${esc(f.finding_id)}">
       <div class="fc-h"><b>${esc(f.item_group || f.item_id)}</b>${f.buoi && f.buoi !== 'X' ? ` <span class="pill gray">${esc(buoiLabel(f.buoi))}</span>` : ''}
@@ -473,6 +474,8 @@ function drawPhieuSheet(pid, j) {
       <div><span>Ca làm</span><b>${esc(a.work_code || '—')}</b></div>
     </div>
     ${a.co && a.co.length ? `<p class="small">Cùng kiểm tra: ${a.co.map((x) => esc(x.full_name)).join(', ')}</p>` : ''}
+    ${!nop && dangMoLai(a) ? `<p class="small"><b>Đang mở lại:</b> ${esc(userName(a.reopened_by))} mở lúc ${fmtTime(a.reopened_at)}, ${esc(a.full_name)} nộp lại trước ${fmtTime(a.reopen_until)}.</p>` : ''}
+    ${coMoLai && soDong ? '<p class="small muted">Sổ tháng này đã đóng nên không mở lại phiếu được. Finding mới thì ghi bằng Báo nhanh.</p>' : ''}
     ${finHtml ? `<h3>Finding</h3>${finHtml}` : ''}
     <h3>Kết quả từng mục</h3>
     <div class="tbl-wrap"><table class="tbl res-tbl">${model.one ? `<thead><tr><th>Mục kiểm tra</th>${ses.map((p) => `<th>${BUOI_COT[p.key] || 'Kết quả'}</th>`).join('')}</tr></thead>
@@ -483,7 +486,7 @@ function drawPhieuSheet(pid, j) {
       ${gone.length ? `<tbody><tr class="res-ph"><th colspan="${model.one ? ses.length + 1 : 2}">Mục khác</th></tr>${gone.map((r) => `<tr><td>${esc(r.item_group || r.item_id)}${buoiLabel(r.buoi) ? ' · ' + esc(buoiLabel(r.buoi)) : ''}</td>${cell(r)}${model.one && ses.length > 1 ? '<td></td>' : ''}</tr>`).join('')}</tbody>` : ''}</table></div>`;
   $('#sheetFoot').innerHTML = [
     isMine ? '<button class="btn primary" id="psOpen" type="button">Mở checklist</button>' : '',
-    canMgr && a.status === 'submitted' && !dayState(a) ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu cho sửa</button>' : '',
+    coMoLai && !soDong ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu</button>' : '',
     '<button class="btn ghost" data-close-s="1" type="button">Đóng</button>',
   ].join('');
   $('#sheetFoot').classList.remove('hidden');
@@ -494,7 +497,9 @@ function drawPhieuSheet(pid, j) {
   if (op) op.addEventListener('click', () => { closeSheet(); openDeployDate(a.shift_date, a.branch); });
   const ro = $('#psReopen');
   if (ro) ro.addEventListener('click', async () => {
-    try { await api('reopenPhieu', { phieu_id: pid }); toast('Đã mở lại – người kiểm tra sửa được phiếu', 'ok'); openPhieuSheet(pid, true); refreshAfterChange(); } catch (e) { toast(e.message, 'err'); }
+    if (mayMoi && !(await confirmBox(`Mở lại phiếu để ${a.full_name} kiểm tra lại và ghi thêm finding? Phiếu phải được ký nộp lại trong 24 giờ.`, 'Mở lại phiếu'))) { openPhieuSheet(pid); return; }
+    ro.disabled = true;
+    try { await api('reopenPhieu', { phieu_id: pid }); toast(`Đã mở lại – ${a.full_name} ghi thêm finding được`, 'ok'); openPhieuSheet(pid, true); refreshAfterChange(); } catch (e) { ro.disabled = false; toast(e.message, 'err'); }
   });
   $$('#sheetBody [data-fx]').forEach((b) => b.addEventListener('click', async () => {
     const fid = b.closest('[data-fid]').dataset.fid;

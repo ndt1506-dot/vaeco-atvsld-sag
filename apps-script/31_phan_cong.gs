@@ -186,4 +186,4 @@ function refreshRoster_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_31_phan_cong_() { return '4.19.0'; }
+function ver_31_phan_cong_() { return '4.21.0'; }

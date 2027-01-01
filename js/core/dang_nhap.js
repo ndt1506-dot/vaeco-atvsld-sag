@@ -49,7 +49,7 @@ async function mergeMyAssignments() {
     } else {
       cur.asg = a;
       if (a.status === 'submitted' && cur.status !== 'submitted' && cur.sync === 'synced') { cur.status = 'submitted'; cur.submitted_at = a.submitted_at; }
-      if (a.status !== 'submitted' && cur.status === 'submitted' && cur.sync === 'synced') { cur.status = 'draft'; cur.submitted_at = ''; } // P1/P2 mở lại
+      if (a.status !== 'submitted' && cur.status === 'submitted' && cur.sync === 'synced') { cur.status = 'draft'; cur.submitted_at = ''; } // P1/P2/P3 mở lại
       await DB.put('phieus', cur);
     }
   }

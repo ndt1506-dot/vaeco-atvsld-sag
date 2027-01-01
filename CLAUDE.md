@@ -129,7 +129,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 | P1 | Lãnh đạo trung tâm (BGĐ – bị ẩn khỏi mọi danh sách), lãnh đạo PKT | Toàn trung tâm |
 | P2 | Đội trưởng/phó, zone manager, foreman, PPC | Đội mình (+ `mgr_teams`): phân công, theo dõi, quản trị P3/P4. **Không nhận phân công** trừ khi có `atv` |
 | P3 | Nhóm SAG & ATVSLĐ (từ v4.1 gồm cả nhóm P4_ATVSLD cũ) | Đội mình: phân công, làm SAG + ATVSLĐ. Không quản trị ai |
-| P4_SAG | Còn lại (mặc định cho người mới) | Chỉ nhận SAG |
+| P4_SAG | Còn lại (mặc định cho người mới) | Chỉ nhận SAG; khắc phục được mọi finding đang mở của đội (máy chủ 4.20.0) |
 
 **v4.1 (12/2026)**: bỏ cấp `P4_ATVSLD` – dữ liệu cũ ghi P4_ATVSLD được đọc là P3 (`roleOf_` / `normRole`); hàm `chuyenP4AtvsldSangP3` ghi lại USERS + PHAN_CAP. P1/P2 có `atv` = P3 nhận cả SAG và ATVSLĐ. Quản trị: P1 chỉnh P1–P4; P2 chỉnh P2–P4 trong đội mình; P3, P4 không chỉnh gì (`canSetRole_` / `canSetRole`). Cấp, chức vụ, đội, tổ kế thừa tháng trước (P1–P3 không bị kéo đội/hạ cấp khi quét chấm công; tổ trống thì giữ tổ cũ). Lưới Phân công: nhóm ATVSLĐ → SAG → Quản lý đội; mọi người đều hiện lịch. Chụp ảnh nhanh nằm giữa thanh dưới (điện thoại) và cuối thanh bên (máy tính).
 
@@ -467,3 +467,14 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Chưa đổi: sắp xếp, bộ lọc Zone/Tổ ở Phân công và nhãn vị trí của phân công / finding vẫn theo cột Tổ của bảng chấm công.
 - Phát hành: dán `00`, `30`, `50` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/zone_ca_nhan.test.js`.
+
+## P4 khắc phục finding của người khác, P2/P3 mở lại phiếu đã nộp (web 4.20.0 / máy chủ 4.20.0, 12/2026)
+- Chủ app yêu cầu (31/12/2026). Hiểu là trong phạm vi đội mình (P4 vốn chỉ xem được đội mình).
+- **Khắc phục**: `canFixFinding_` (10) = `canFixFinding` (quyen.js). Người báo và P1/P2/P3 của đội như cũ. P4 cùng đội ghi "Đã khắc phục" cho mọi finding đang mở (checklist lẫn báo nhanh); finding đã khắc phục thì P4 chỉ mở lại được cái chính mình đóng. `closed_by` giữ người khắc phục. `updateFinding_` nay chạy trong khóa.
+- **Mở lại phiếu**: P1, P2, P3 của đội (`canReopen`), kể cả khi đã qua ngày (trước đây chỉ P1/P2, trong đúng ngày). Phiếu về "chưa nộp" trong `REOPEN_HOURS` = 24 giờ; chỉ người được phân công hôm đó điền, ký nộp lại; họ được báo qua thông báo đẩy. Quá hạn chưa nộp lại thì khóa, P2/P3 mở lại được lần nữa. Kết quả và phần khắc phục cũ giữ nguyên.
+- Cột mới ở cuối tab PHIEU (tự thêm): `reopened_at`, `reopened_by`, `reopen_until`, `first_submitted_at`. Sổ phân tích tính "nộp đúng ngày" theo lần nộp đầu.
+- Sổ tháng đã đóng: khắc phục vẫn được; mở lại phiếu thì không, trừ phiếu của hôm qua. Finding mới thì dùng Báo nhanh.
+- `master_` gửi cả phiếu cũ hơn 7 ngày trong tháng nếu đang mở lại. Phiếu ngày cũ đang mở lại không tự nhận ảnh chụp nhanh (`moLaiQuaNgay`).
+- Web mới chạy được với máy chủ cũ (giữ luật cũ, xét `S.master.version`), nên web và máy chủ lên trước sau đều được.
+- Phát hành: dán `00`, `01`, `10`, `30`, `32`, `33`, `34`, `50` (zone), `70` (và `51`, `60`, `90` nếu máy chủ thật còn thiếu) → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
+- Test: `node tests/mo_lai_phieu.test.js`, `node tests/so_luat_quyen.test.js`, `node tests/khac_phuc_checklist.test.js`.

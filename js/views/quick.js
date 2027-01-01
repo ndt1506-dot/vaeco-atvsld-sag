@@ -32,7 +32,7 @@ async function onCamPicked(e) {
 
 /** Phiếu của tôi đang điền được (chưa nộp, còn trong khung giờ – ca đêm tính cả sau nửa đêm), kèm mô hình phiếu (buildModel) */
 async function quickPhieus() {
-  const ps = (await myPhieus()).filter((p) => p.status !== 'submitted' && !dayState(p.asg));
+  const ps = (await myPhieus()).filter((p) => p.status !== 'submitted' && !dayState(p.asg) && !moLaiQuaNgay(p.asg));
   for (const p of ps) {
     const R = {};
     (await DB.byIndex('records', 'phieu', p.phieu_id)).forEach((r) => { R[r.item_id + '_' + r.buoi] = r; });
@@ -126,7 +126,7 @@ async function openQuickSheet() {
 /** Ghi FINDING + ảnh vào một chỗ chấm của phiếu đang điền (mỗi lần chụp nhanh = 1 finding mới) */
 async function quickSave(ph, key, photo, note) {
   const cur = await DB.get('phieus', ph.phieu_id);
-  if (!cur || cur.status === 'submitted') throw new Error('Phiếu đã nộp – nhờ P1/P2 mở lại');
+  if (!cur || cur.status === 'submitted') throw new Error('Phiếu đã nộp – nhờ P2/P3 mở lại');
   if (dayState(cur.asg)) throw new Error('Đã hết giờ điền phiếu này');
   await loadPhieu(cur);
   const l = lineByKey(key);
@@ -176,9 +176,7 @@ function quickListHtml(list) {
 
 /** Chi tiết và khắc phục 1 finding: báo nhanh, hoặc finding trong checklist (v4.18.1, có phieu_id) */
 function openQuickFinding(f) {
-  // v4.2.2: P1, P2, P3 của đội đóng / mở lại được (như canManageTeam_ máy chủ)
-  const canMgr = isP1() || ((S.user.role === 'P2' || S.user.role === 'P3') && myTeams().includes(f.team));
-  const can = canMgr || f.reported_by === S.user.vaeco_id;
+  const can = canFixFinding(f);
   const photos = finPhotos(f), fp = parseFixPhotos(f.fix_photos_json);
   openSheet({
     title: `${f.phieu_id ? 'Checklist' : 'Báo nhanh'} · ${f.item_group || f.item_id}`,

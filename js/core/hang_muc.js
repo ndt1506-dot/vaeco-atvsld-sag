@@ -171,8 +171,12 @@ function buoiNow(asg, now = Date.now()) {
 /** Mở tạm phiếu cũ (giữ cùng giá trị với moTamPhieu_ ở máy chủ, 02_tien_ich.gs): 26/12/2026 9:30–17:30 giờ VN, phiếu tháng 12. */
 const MO_TAM_PHIEU = { tu: '2026-12-01', den: '2026-12-31', mo: Date.parse('2026-12-26T09:30:00+07:00'), dong: Date.parse('2026-12-26T17:30:00+07:00') };
 const moTamPhieu = (date, now = Date.now()) => date >= MO_TAM_PHIEU.tu && date <= MO_TAM_PHIEU.den && now >= MO_TAM_PHIEU.mo && now < MO_TAM_PHIEU.dong;
+/** Phiếu được P1/P2/P3 mở lại và còn hạn điền lại (khớp dangMoLai_ ở máy chủ) */
+const dangMoLai = (asg, now = Date.now()) => !!asg.reopen_until && now < Date.parse(asg.reopen_until);
+/** Phiếu của ngày đã qua, chỉ điền được vì đang được mở lại: không tự nhận ảnh chụp nhanh, không tự mở thay phiếu hôm nay */
+const moLaiQuaNgay = (asg, now = Date.now()) => dangMoLai(asg, now) && now >= phaseWindow(asg).close;
 /** '' = đang trong khung điền · 'future' = chưa đến ngày · 'past' = đã khóa */
 function dayState(asg, now = Date.now()) {
   const w = phaseWindow(asg);
-  return now < w.open.D ? 'future' : now >= w.close && !moTamPhieu(asg.shift_date, now) ? 'past' : '';
+  return now < w.open.D ? 'future' : now >= w.close && !moTamPhieu(asg.shift_date, now) && !dangMoLai(asg, now) ? 'past' : '';
 }

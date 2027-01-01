@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ROOT = path.join(__dirname, '..');
+const J = JSON.stringify;
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 /* ---------- nạp máy chủ: toàn bộ file .gs (dịch vụ Google thay bằng đồ giả) ---------- */
@@ -19,8 +20,8 @@ fs.readdirSync(path.join(ROOT, 'apps-script')).filter((f) => f.endsWith('.gs')).
 const S_ = (expr) => vm.runInContext(expr, sv);
 
 /* ---------- nạp app: quyen.js + tien_ich.js (S.user giả) và lấy nguyên biểu thức quyền trong các màn ---------- */
-const cl = vm.createContext({ console, S: { user: null }, document: {}, navigator: {} });
-['js/core/quyen.js', 'js/core/tien_ich.js'].forEach((f) => vm.runInContext(read(f), cl, { filename: f }));
+const cl = vm.createContext({ console, S: { user: null, master: { version: '4.20.0' } }, document: {}, navigator: {} });
+['js/core/quyen.js', 'js/core/tien_ich.js', 'js/core/hang_muc.js'].forEach((f) => vm.runInContext(read(f), cl, { filename: f }));
 const C_ = (expr) => vm.runInContext(expr, cl);
 /** Lấy biểu thức sau "const <ten> =" trong file (dòng đầu tiên khớp) → để test chạy đúng code đang có trong màn hình. */
 function bieuThuc(file, ten) {
@@ -76,29 +77,21 @@ for (const meR of CAP) for (const uR of CAP) for (const uTeam of DOI) for (const
   soCa++; so('sửa tài khoản', `${meR} (Đội 1) sửa ${self ? 'chính mình' : uR + ' ' + uTeam}`, a, b);
 }
 
-/* 5. Đóng / mở lại finding – nút trong Thông tin chung & Báo nhanh (canMgr || người báo) ↔ updateFinding_ (người báo || canManageTeam_) */
-const canMgrInfo = bieuThuc('js/views/info.js', 'canFix');
-const canMgrQuick = bieuThuc('js/views/quick.js', 'canMgr');
-for (const meR of CAP) for (const fTeam of ['Đội 1', 'Đội 2']) for (const mine of [false, true]) {
+/* 5. Khắc phục / mở lại finding – canFixFinding (app) ↔ canFixFinding_ (updateFinding_) */
+for (const meR of CAP) for (const fTeam of ['Đội 1', 'Đội 2']) for (const bao of ['VAE00001', 'VAE00002']) for (const dong of ['', 'VAE00001', 'VAE00002']) {
   const me = { vaeco_id: 'VAE00001', role: meR, team: 'Đội 1', mgr_teams: '' };
+  const f = { team: fTeam, reported_by: bao, fix_status: dong ? 'CLOSED' : 'OPEN', closed_by: dong };
   asUser(me);
-  const b = mine || S_(`canManageTeam_(${JSON.stringify(me)}, ${JSON.stringify(fTeam)})`);
-  const aQ = mine || !!C_(`((f) => ${canMgrQuick})({team:${JSON.stringify(fTeam)}})`);
-  const aI = mine || !!C_(`((a) => ${canMgrInfo})({team:${JSON.stringify(fTeam)}})`);
-  soCa += 2;
-  so('đóng finding (Báo nhanh)', `${meR} Đội 1, finding ${fTeam}${mine ? ', tự báo' : ''}`, aQ, b);
-  so('đóng finding (Thông tin chung)', `${meR} Đội 1, finding ${fTeam}${mine ? ', tự báo' : ''}`, aI, b);
+  soCa++; so('khắc phục finding', `${meR} Đội 1, finding ${J(f)}`, C_(`canFixFinding(${J(f)})`), S_(`canFixFinding_(${J(me)}, ${J(f)})`));
 }
 
-/* 5b. Mở lại phiếu đã nộp – nút trong Thông tin chung (canMgr) ↔ reopenPhieu_ (lệnh chỉ P1/P2 + assertTeam_) */
-const canMgrReopen = bieuThuc('js/views/info.js', 'canMgr');
+/* 5b. Mở lại phiếu đã nộp – canReopen (app) ↔ lệnh reopenPhieu (P1/P2/P3 + assertTeam_) */
 for (const meR of CAP) for (const pTeam of ['Đội 1', 'Đội 2']) {
   const me = { vaeco_id: 'VAE00001', role: meR, team: 'Đội 1', mgr_teams: '' };
   asUser(me);
-  const a = !!C_(`((a) => ${canMgrReopen})({team:${JSON.stringify(pTeam)}})`);
   let b = S_('routes_()').reopenPhieu.roles.includes(meR);
-  if (b) { try { S_(`assertTeam_(${JSON.stringify(me)}, ${JSON.stringify(pTeam)})`); } catch (e) { b = false; } }
-  soCa++; so('mở lại phiếu', `${meR} Đội 1, phiếu ${pTeam}`, a, b);
+  if (b) { try { S_(`assertTeam_(${J(me)}, ${J(pTeam)})`); } catch (e) { b = false; } }
+  soCa++; so('mở lại phiếu', `${meR} Đội 1, phiếu ${pTeam}`, C_(`canReopen(${J(pTeam)})`), b);
 }
 
 /* 6. Menu app ↔ lệnh máy chủ có giới hạn cấp */

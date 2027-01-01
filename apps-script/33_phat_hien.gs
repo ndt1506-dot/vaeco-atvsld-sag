@@ -112,27 +112,31 @@ function updateFinding_(b, me) {
   const fd = findingDate_(fid);
   if (!fd) throw new Error('Mã finding không hợp lệ');
   const ym = ymOf_(fd.date);
-  const t = mtab_(ym, 'PHAT_HIEN', false);
-  const f = t && t.rows.find((x) => x.finding_id === fid);
-  if (!f) throw new Error('Không tìm thấy finding');
-  const mine = normId_(f.reported_by) === normId_(me.vaeco_id);
-  if (!mine && !canManageTeam_(me, f.team)) throw new Error('FORBIDDEN: Chỉ người báo hoặc P1/P2/P3 của đội được cập nhật');
   const st = b.fix_status === 'CLOSED' ? 'CLOSED' : 'OPEN';
-  if (st === 'CLOSED' && f.fix_status !== 'CLOSED') { f.closed_at = now_(); f.closed_by = me.vaeco_id; }
-  if (st === 'OPEN') { f.closed_at = ''; f.closed_by = ''; }
-  f.fix_status = st;
-  if (b.fix_note !== undefined) f.fix_note = String(b.fix_note || '').slice(0, 1000);
-  fixPhotos_(f, fid, ym, b, me);
-  f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
-  save_(t);
-  if (fd.pid) {
-    const ps = mtab_(ym, 'PHIEU', false);
-    const r = ps && ps.rows.find((x) => x.phieu_id === fd.pid);
-    if (r) { recountPhieu_(r); r._dirty = true; save_(ps); }
-  }
+  let f = null;
+  const lock = LockService.getScriptLock(); // v4.20: cả đội khắc phục được nên hai người có thể ghi cùng lúc
+  lock.waitLock(30000);
+  try {
+    const t = mtab_(ym, 'PHAT_HIEN', false);
+    f = t && t.rows.find((x) => x.finding_id === fid);
+    if (!f) throw new Error('Không tìm thấy finding');
+    if (!canFixFinding_(me, f)) throw new Error('FORBIDDEN: ' + (myTeams_(me).indexOf(f.team) < 0 ? 'Finding của đội khác' : 'Finding này đã có người khắc phục – chỉ người đó, người báo hoặc P1/P2/P3 của đội sửa được'));
+    if (st === 'CLOSED' && f.fix_status !== 'CLOSED') { f.closed_at = now_(); f.closed_by = me.vaeco_id; }
+    if (st === 'OPEN') { f.closed_at = ''; f.closed_by = ''; }
+    f.fix_status = st;
+    if (b.fix_note !== undefined) f.fix_note = String(b.fix_note || '').slice(0, 1000);
+    fixPhotos_(f, fid, ym, b, me);
+    f.updated_by = me.vaeco_id; f.updated_at = now_(); f._dirty = true;
+    save_(t);
+    if (fd.pid) {
+      const ps = mtab_(ym, 'PHIEU', false);
+      const r = ps && ps.rows.find((x) => x.phieu_id === fd.pid);
+      if (r) { recountPhieu_(r); r._dirty = true; save_(ps); }
+    }
+  } finally { lock.releaseLock(); }
   audit_(me, 'updateFinding', fid, st);
   return { ok: true, finding: pub_(f) };
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_33_phat_hien_() { return '4.7.0'; }
+function ver_33_phat_hien_() { return '4.20.0'; }

@@ -75,7 +75,7 @@ function saveBatch_(b, me) {
       if (before[pid] === 'submitted') return 'Phiếu đã nộp – nhờ P2/P3 mở lại nếu cần sửa';
       return '';
     };
-    // v4.18: phiếu đang được mở lại thì điền, nộp được đến reopen_until dù đã qua ngày
+    // v4.20: phiếu đang được mở lại thì điền, nộp được đến reopen_until dù đã qua ngày
     const dayErr = (pid, when) => (dangMoLai_(pmap[pid], when) ? '' : dayRule_(asg[pid].shift_date, when, asg[pid].work_code));
     const byMonth = {};
     (b.records || []).forEach((rec) => {
@@ -195,7 +195,7 @@ function dangMoLai_(r, when) {
   const t = when ? new Date(when).getTime() : Date.now();
   return (isNaN(t) ? Date.now() : t) < new Date(r.reopen_until).getTime();
 }
-/** Mở lại phiếu đã nộp để người được phân công hôm đó kiểm tra lại và ghi thêm finding (P1, P2, P3 của đội; v4.18: cả khi đã qua ngày).
+/** Mở lại phiếu đã nộp để người được phân công hôm đó kiểm tra lại và ghi thêm finding (P1, P2, P3 của đội; v4.20: cả khi đã qua ngày).
  *  Phiếu mở lại mà hết hạn chưa nộp lại thì mở lại được lần nữa. Sổ tháng đã đóng thì không, trừ phiếu của hôm qua (như uploadPhoto_). */
 function reopenPhieu_(b, me) {
   const d = phieuDate_(b.phieu_id);
@@ -232,4 +232,4 @@ function reopenPhieu_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_32_phieu_() { return '4.18.0'; }
+function ver_32_phieu_() { return '4.20.0'; }

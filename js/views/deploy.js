@@ -108,7 +108,7 @@ async function renderMonitor(fresh) {
   DP.mon.team = DP.mon.team || (isP1() ? 'ALL' : S.user.team);
   box.innerHTML = `<h2 class="sec-title">Theo dõi triển khai</h2>
     <div class="card"><div class="filters">
-      <label class="field"><span>Ngày</span><input class="input" type="date" id="monDate" value="${DP.mon.date}"></label>
+      <label class="field"><span>Ngày</span>${dtIn('date', 'monDate', DP.mon.date)}</label>
       <label class="field"><span>Đội</span>${teamSelect('monTeam', DP.mon.team)}</label>
     </div><div id="monList"><p class="muted">Đang tải…</p></div></div>`;
   $('#monDate').addEventListener('change', (e) => { DP.mon.date = e.target.value || ymd(); renderMonitor(); });

@@ -20,7 +20,7 @@ fs.readdirSync(path.join(ROOT, 'apps-script')).filter((f) => f.endsWith('.gs')).
 const S_ = (expr) => vm.runInContext(expr, sv);
 
 /* ---------- nạp app: quyen.js + tien_ich.js (S.user giả) và lấy nguyên biểu thức quyền trong các màn ---------- */
-const cl = vm.createContext({ console, S: { user: null, master: { version: '4.18.0' } }, document: {}, navigator: {} });
+const cl = vm.createContext({ console, S: { user: null, master: { version: '4.20.0' } }, document: {}, navigator: {} });
 ['js/core/quyen.js', 'js/core/tien_ich.js', 'js/core/hang_muc.js'].forEach((f) => vm.runInContext(read(f), cl, { filename: f }));
 const C_ = (expr) => vm.runInContext(expr, cl);
 /** Lấy biểu thức sau "const <ten> =" trong file (dòng đầu tiên khớp) → để test chạy đúng code đang có trong màn hình. */

@@ -114,7 +114,7 @@ function updateFinding_(b, me) {
   const ym = ymOf_(fd.date);
   const st = b.fix_status === 'CLOSED' ? 'CLOSED' : 'OPEN';
   let f = null;
-  const lock = LockService.getScriptLock(); // v4.18: cả đội khắc phục được nên hai người có thể ghi cùng lúc
+  const lock = LockService.getScriptLock(); // v4.20: cả đội khắc phục được nên hai người có thể ghi cùng lúc
   lock.waitLock(30000);
   try {
     const t = mtab_(ym, 'PHAT_HIEN', false);
@@ -139,4 +139,4 @@ function updateFinding_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_33_phat_hien_() { return '4.18.0'; }
+function ver_33_phat_hien_() { return '4.20.0'; }

@@ -1,4 +1,4 @@
-/* tests/phan_lich.test.js – Nạp file phân lịch tháng (web 4.15 / máy chủ 4.13): đọc .xlsx, lưu, chỉ P0 dùng được.
+/* tests/phan_lich.test.js – Nạp file phân lịch tháng (web 4.15 / máy chủ 4.13): đọc .xlsx (hai form), lưu, chỉ P0 dùng được.
  * Chạy: node tests/phan_lich.test.js   (số tàu, số WP trong test đều bịa) */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), zlib = require('zlib');
@@ -59,6 +59,27 @@ const loi = async (buf) => { try { await doi(buf); return ''; } catch (e) { retu
   eq('file Excel khác', /AC Reg/.test(await loi(xlsx([['Bảng chấm công'], ['a', 'b']]))), true);
   eq('không phải Excel', /không phải file Excel/.test(await loi(new ArrayBuffer(100))), true);
 
+  /* 1b. Form "Lịch khoán định kỳ" (web 4.18.4) */
+  const khoan = (o = {}) => {
+    const row = (reg, type, tu, den, ext, doi, ngay, diem, ghi) => [reg, type, '2.Check', tu, den, 'N/A', ext, '', '', '', doi, ''].concat(NG.map((n) => ngay[n] || ''), [''], ['Đội 1', 'Đội 2', 'Đội 3'].map((t) => (diem || {})[t] || ''), [ghi || '']);
+    const het = Object.fromEntries(NG.map((n) => [n, 'E']));
+    return [['Lịch khoán định kỳ'], [], ['Tháng', o.thang || 2], ['Năm', 2027], [11, '', '', 'Schedule'],
+      ['A/C Reg.', 'Check Type', 'ĐK/ BQDB', 'From', 'To', 'T-off', 'Ext to', 'Total Days', 'Time Progress', 'Status', 'Squad', ''].concat(NG.map((n, i) => 46419 + i), [''], ['Đội 1', 'Đội 2', 'Đội 3'], ['Ghi chú']),
+      row('', 'PHASE CHECK CA3', '', '', '', '', { '01': 1, '02': 1 }, { 'Đội 1': 1.4, 'Đội 2': 2.8 }),
+      row('T101', 'BQDB', 46300, 46302, 46752, 'Đội 1', het), row('VJ T102', 'C02', 46419, 46421, '', 'Đội 1', { '01': 'x', '02': 'x', '03': 'x' }, { 'Đội 1': 3.3 }, 'Làm 02 ca'),
+      row('D-TIVB', 'C2', 46418, 46420, 46422, 'Đội 2', { '01': 'x', '02': 'x', '03': 'E', '04': 'E' }, { 'Đội 2': 2 }), row('T103', 'BQDB', 46000, 46002, 46418, 'Đội 3', {}),
+      row('WO ', 'SLOT CHO WO', '', '', '', 'Đội 1', {}), row('T350', 'PVBD', '', '', '', '', {}), row('', 'NL trung bình ngày', '', '', '', '', { '01': 5 }),
+      Array(12).fill('').concat([7, 7]), Array(40).fill('').concat(['Tổng điểm Hangar Slot từng đơn vị', 4.7, o.tong || 4.8, 0])];
+  };
+  const k = await doi(xlsx(khoan()));
+  eq('form khoán: tháng, tàu', [k.month, k.rows.map((r) => [r.reg, r.wp, r.opr, r.squad, r.points, r.days.length])], ['2027-02', [['', 'PHASE CHECK CA3', '', 'Đội 1', 1.4, 0], ['', 'PHASE CHECK CA3', '', 'Đội 2', 2.8, 0],
+    ['T101', '', '', 'Đội 1', '', 28], ['T102', '', 'VJ', 'Đội 1', 3.3, 3], ['D-TIVB', '', '', 'Đội 2', 2, 4]]]);
+  eq('form khoán: một dòng đầy đủ', k.rows[3], { reg: 'T102', wp: '', desc: 'C02 · Làm 02 ca', start: '2027-02-01', end: '2027-02-03', ca: '', opr: 'VJ', squad: 'Đội 1', points: 3.3, days: [['01', 'X'], ['02', 'X'], ['03', 'X']] });
+  eq('form khoán: kéo dài thì lấy ngày Ext to', [k.rows[4].start, k.rows[4].end, k.rows[4].days[3]], ['2027-01-31', '2027-02-04', ['04', 'E']]);
+  eq('form khoán: chỉ báo dòng không có số tàu', k.warn.map((w) => w.slice(0, 15)), ['PHASE CHECK CA3']);
+  eq('form khoán: tổng điểm lệch', (await doi(xlsx(khoan({ tong: 9 })))).warn.length, 2);
+  eq('form khoán: ô Tháng khác cột ngày', /cột ngày là tháng 02\/2027/.test(await loi(xlsx(khoan({ thang: 3 })))), true);
+
   /* 2. Máy chủ: chỉ P0 */
   const s = mayChu({ cfg: { PHAN_LICH: [], PHAN_LICH_NAP: [], AUDIT_LOG: [] } }, '2027-02-10T10:00:00+07:00');
   s.run('json_ = (o) => o; 0');
@@ -97,6 +118,8 @@ const loi = async (buf) => { try { await doi(buf); return ''; } catch (e) { retu
   eq('gộp ngoài khoảng đang xem thì không tính', tau('2027-02-20', '2027-02-28', P0).gop, {});
   gop('');
   eq('để trống thì như cũ', nguon(tau('2027-02-01', '2027-02-28', P0)).map((r) => r[0]), ['Đội 1', 'Đội 2', 'Đội 2']);
+
+  eq('form khoán: lưu rồi đọc lại đúng như file', goi(P0, luu({ month: '2027-03', rows: k.rows })).rows, k.rows);
 
   /* 3. App: chỉ P0 thấy mục */
   const nav = doc('js/core/dieu_huong.js');

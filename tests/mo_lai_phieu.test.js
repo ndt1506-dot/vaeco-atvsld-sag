@@ -1,4 +1,4 @@
-/* tests/mo_lai_phieu.test.js – P4 cùng đội khắc phục finding của người khác; P2/P3 mở lại phiếu đã nộp để ghi thêm finding (máy chủ 4.18).
+/* tests/mo_lai_phieu.test.js – P4 cùng đội khắc phục finding của người khác; P2/P3 mở lại phiếu đã nộp để ghi thêm finding (máy chủ 4.20).
  * Chạy lệnh thật của máy chủ trên Google Sheets giả.  Chạy: node tests/mo_lai_phieu.test.js   (người và mã đều bịa) */
 'use strict';
 process.env.TZ = 'Asia/Ho_Chi_Minh';

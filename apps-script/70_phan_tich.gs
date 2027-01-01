@@ -194,4 +194,4 @@ function caiKhoPhanTich() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_70_phan_tich_() { return '4.18.0'; }
+function ver_70_phan_tich_() { return '4.20.0'; }

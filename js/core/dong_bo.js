@@ -30,12 +30,39 @@ let syncTimer = null;
 function scheduleSync() { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 1500); }
 const needsUpload = (r) => (r.photos || []).some((p) => p.data && (!p.file_id || p.replace));
 
+/** Máy chủ báo phiếu này đã nộp mà máy này còn mục chờ gửi (nộp ở máy khác hay web khác, hoặc nộp rồi mà mất mạng lúc nhận trả lời): lấy theo máy chủ để thôi báo đỏ mãi (4.18.3).
+ *  Chỉ giữ lại finding mà máy chủ chưa có: không tự bỏ, chờ mở lại phiếu thì tự gửi. Trả về số finding còn giữ. */
+async function theoPhieuDaNop(pid) {
+  const j = await api('phieuDetail', { phieu_id: pid });
+  if (!j.phieu || j.phieu.status !== 'submitted') return 0; // vừa được mở lại: lần đồng bộ sau gửi như thường
+  const sv = new Map((j.records || []).map((r) => [r.record_id, r])), chu = (x) => String(x || '').trim();
+  let giu = 0;
+  for (const r of await DB.byIndex('records', 'phieu', pid)) {
+    if (r.sync !== 'error' || !DA_NOP.test(r.error || '')) continue;
+    const s = sv.get(r.record_id);
+    if (r.status === 'FINDING' && !(s && s.status === 'FINDING' && chu(s.note) === chu(r.note))) { giu++; continue; }
+    if (!s) { await DB.del('records', r.record_id); continue; }
+    r.sync = 'synced'; r.error = '';
+    if (s.status !== r.status) { r.status = s.status; r.note = s.note || ''; r.updated_at = ''; } // updated_at trống: refreshFromServer lấy đủ phần còn lại
+    await DB.put('records', r);
+  }
+  const p = await DB.get('phieus', pid);
+  if (p) {
+    Object.assign(p, { status: 'submitted', submitted_at: j.phieu.submitted_at || p.submitted_at || '', total: j.phieu.total || p.total, done: j.phieu.done || p.done, sync: 'synced', error: '' });
+    await DB.put('phieus', p);
+  }
+  if (typeof DP !== 'undefined' && DP.loaded) delete DP.loaded[pid]; // màn chấm lấy lại đủ ảnh, finding từ máy chủ
+  return giu;
+}
+const DA_NOP = /^Phiếu đã nộp/;
+
 async function syncNow(manual) {
   if (S.syncing || !S.user) return;
   if (!S.token) { if (manual) showLogin('Đăng nhập lại để gửi dữ liệu'); return; }
   if (!navigator.onLine || !apiUrl()) { if (manual) toast('Đang offline – dữ liệu được giữ trên máy và tự gửi khi có mạng', 'warn'); return; }
   S.syncing = true; renderSyncBtn();
-  let sent = 0, bad = 0, lastErr = '';
+  let sent = 0, bad = 0, moi = 0, lastErr = ''; // moi: lỗi chưa báo lần nào, tự đồng bộ thì chỉ báo lỗi mới
+  const daNop = new Set();
   try {
     // 1) ảnh finding → Google Drive
     const withPhotos = (await DB.all('records')).filter((r) => mine(r) && r.sync !== 'synced' && r.status === 'FINDING' && needsUpload(r));
@@ -66,7 +93,7 @@ async function syncNow(manual) {
       for (const r of qs) {
         const cur = await DB.get('records', r.record_id);
         if (!cur) continue;
-        if (rej.has(r.record_id)) { cur.sync = 'error'; cur.error = rej.get(r.record_id); bad++; lastErr = cur.error; }
+        if (rej.has(r.record_id)) { if (cur.error !== rej.get(r.record_id)) moi++; cur.sync = 'error'; cur.error = rej.get(r.record_id); bad++; lastErr = cur.error; }
         else if (cur.updated_at === qsnap.get(r.record_id)) { cur.sync = 'synced'; cur.error = ''; cur.synced_at = nowIso(); sent++; }
         await DB.put('records', cur);
       }
@@ -94,7 +121,11 @@ async function syncNow(manual) {
       const mark = async (store, id, pfx) => {
         const cur = await DB.get(store, id);
         if (!cur) return;
-        if (rej.has(id)) { cur.sync = 'error'; cur.error = rej.get(id); bad++; lastErr = rej.get(id); }
+        if (rej.has(id)) {
+          if (cur.error !== rej.get(id)) moi++;
+          cur.sync = 'error'; cur.error = rej.get(id);
+          if (DA_NOP.test(cur.error)) daNop.add(cur.phieu_id); else { bad++; lastErr = cur.error; }
+        }
         else if (cur.updated_at === snap.get(pfx + id)) { cur.sync = 'synced'; cur.error = ''; cur.synced_at = nowIso(); sent++; }
         else cur.sync = 'pending';
         await DB.put(store, cur);
@@ -102,10 +133,14 @@ async function syncNow(manual) {
       for (const r of records) await mark('records', r.record_id, 'r');
       for (const p of phieus) await mark('phieus', p.phieu_id, 'p');
     }
+    let giu = 0;
+    for (const pid of daNop) giu += await theoPhieuDaNop(pid);
+    if (giu) { bad += giu; lastErr = 'Phiếu đã nộp, nhờ mở lại phiếu hoặc ghi bằng Báo nhanh'; }
+    else if (daNop.size && !bad) toast('Phiếu này đã nộp trước đó – máy đã cập nhật theo bản đã nộp', 'ok');
     S.meta.last_sync = nowIso();
     await DB.kvSet('meta', S.meta);
-    if (manual) toast(bad ? `Đã gửi ${sent}, bị từ chối ${bad}: ${lastErr}` : `Đã đồng bộ ${sent} mục lên Google Sheets`, bad ? 'err' : 'ok');
-    else if (bad) toast(`Có ${bad} mục bị máy chủ từ chối: ${lastErr}`, 'err');
+    if (manual && (bad || !daNop.size)) toast(bad ? `Đã gửi ${sent}, bị từ chối ${bad}: ${lastErr}` : `Đã đồng bộ ${sent} mục lên Google Sheets`, bad ? 'err' : 'ok');
+    else if (bad && moi) toast(`Có ${bad} mục bị máy chủ từ chối: ${lastErr}`, 'err');
   } catch (e) {
     if (manual || (e.kind !== 'NETWORK' && e.kind !== 'OFFLINE' && e.code !== 'AUTH')) toast('Đồng bộ chưa xong: ' + e.message, 'err');
   } finally {

@@ -48,7 +48,7 @@ Object.assign(cl, {
   eq('P3 cùng đội khắc phục được', await oKP('P3', 'VAE00099', 'Đội 2'), ['Checklist · Mục', true]);
   eq('người báo (P4) khắc phục được', await oKP('P4_SAG', 'VAE00011', 'Đội 2'), ['Checklist · Mục', true]);
   eq('máy chủ cũ: P4 khác chỉ xem', await oKP('P4_SAG', 'VAE00012', 'Đội 2'), ['Checklist · Mục', false]);
-  cl.S.master.version = '4.18.0';
+  cl.S.master.version = '4.20.0';
   eq('P4 khác cùng đội khắc phục được', await oKP('P4_SAG', 'VAE00012', 'Đội 2'), ['Checklist · Mục', true]);
   tai.nut[1].bam();
   eq('P4 không mở lại finding người khác đã khắc phục', /data-fx=/.test(bang.at(-1).body), false);

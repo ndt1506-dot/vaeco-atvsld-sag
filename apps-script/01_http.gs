@@ -115,4 +115,4 @@ function filesInfo_() {
   return out;
 }
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_01_http_() { return '4.18.0'; }
+function ver_01_http_() { return '4.20.0'; }

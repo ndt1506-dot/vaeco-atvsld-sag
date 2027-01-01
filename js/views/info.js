@@ -14,7 +14,7 @@ RENDER.info = async function () {
         <button class="btn ghost small" id="mxPrev" type="button" aria-label="Tháng trước">‹</button>
         <button class="btn ghost small" id="mxNow" type="button">Hôm nay</button>
         <button class="btn ghost small" id="mxNext" type="button" aria-label="Tháng sau">›</button>
-        <input class="input mx-date" type="date" id="infoDate" value="${INFO.date}" aria-label="Chọn ngày">
+        ${dtIn('date', 'infoDate', INFO.date, 'mx-date', 'aria-label="Chọn ngày"')}
         <span class="mx-range" id="mxRange"></span>
       </div>
       <div class="mx-nav">
@@ -22,12 +22,13 @@ RENDER.info = async function () {
         <button class="btn outline small" id="infoReload" type="button">Làm mới</button>
       </div>
     </div>
-    <div class="mx-legend">${LICH_SVG}
+    ${LICH_SVG}<div class="mx-tools"><button class="mx-lg" id="mxLg" type="button" aria-expanded="false" aria-controls="mxLegend">Chú thích${svgIc('mui')}</button><button class="mx-san hidden" id="mxSan" type="button">${svgIc('do')}Sơ đồ sân đỗ</button></div>
+    <div class="mx-legend hidden" id="mxLegend">
       <span>${stIcon('st-good')}Xong</span><span>${stIcon('st-doing', 60)}Đang làm (%)</span><span>${stIcon('st-todo')}Chưa làm</span><span>${stIcon('st-finding', 2)}Số finding</span><span><i class="lg-tre"></i>Quá ngày chưa nộp</span>
       <span><i class="st-ic lg-un">${svgIc('nhom')}</i>Chưa phân</span>
-      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span></div>
+      <span class="lg-tau hidden"><i class="tau-b"></i>Tàu VNA</span><span class="lg-luf hidden"><i class="tau-b luf"></i>Tàu LUF</span><span class="lg-tau hidden"><i class="tau-no"></i>Không có tàu</span><span class="lg-do hidden">${svgIc('do')}Vị trí đỗ</span></div>
     <div id="infoBoard"><p class="muted">Đang tải…</p></div>`;
-  const setDate = (d) => { INFO.date = d; $('#infoDate').value = d; loadBoard(); };
+  const setDate = (d) => { INFO.date = d; setDt($('#infoDate'), d); loadBoard(); };
   $('#infoDate').addEventListener('change', (e) => setDate(e.target.value || ymd()));
   const shiftMonth = (k) => { const [y, m] = INFO.date.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); return ymd(d); };
   $('#mxPrev').addEventListener('click', () => setDate(shiftMonth(-1)));
@@ -35,6 +36,8 @@ RENDER.info = async function () {
   $('#mxNow').addEventListener('click', () => setDate(ymd()));
   if (isP1()) $('#infoTeam').addEventListener('change', (e) => { INFO.team = e.target.value; loadBoard(); });
   $('#infoReload').addEventListener('click', () => loadBoard(true));
+  $('#mxLg').addEventListener('click', () => { const mo = !$('#mxLegend').classList.toggle('hidden'); $('#mxLg').setAttribute('aria-expanded', mo); });
+  $('#mxSan').addEventListener('click', openSanDo);
   renderPushBanner();
   loadBoard();
 };
@@ -87,7 +90,7 @@ function drawBoard(j) {
   const rng = $('#mxRange');
   if (rng) rng.textContent = j.days.length > 7 ? `Tháng ${j.monday.slice(5, 7)}/${j.monday.slice(0, 4)}` : `${fmtDate(j.monday)} – ${fmtDate(last)}`;
   const cls = (d) => `${d.date === today ? 'today' : ''} ${d.date === yday ? 'yday' : ''} ${d.dow >= 6 ? 'wkend' : ''}`;
-  const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}"><b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span>${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}</th>`).join('');
+  const head = j.days.map((d) => `<th class="${cls(d)}" data-d="${d.date}">${d.date === today ? '<i class="mx-today">Hôm nay</i>' : ''}<b>${DOW_S[d.dow]}</b><span>${fmtDate(d.date)}</span></th>`).join('');
   INFO.tau = [];
   const rows = j.teams.map((t) => { // mỗi đội một khối: hàng dải tàu ở trên (nếu có), hàng người ở dưới; giữa các đội có khoảng trống
     const tau = tauRow(j, t);
@@ -96,6 +99,9 @@ function drawBoard(j) {
   }).join(`<tbody class="mx-gap" aria-hidden="true"><tr><td colspan="${j.days.length + 1}"></td></tr></tbody>`);
   $$('.lg-tau').forEach((x) => x.classList.toggle('hidden', !j.tau || !j.tau.months.length));
   $$('.lg-luf').forEach((x) => x.classList.toggle('hidden', !INFO.tau.some((s) => s.luf)));
+  const sd = j.tau && j.tau.do; // máy chủ dưới 4.17.1, chưa khai báo bảng sân đỗ, hoặc bản lưu quá 24 giờ thì không có nút
+  if ($('#mxSan')) $('#mxSan').classList.toggle('hidden', !(sd && (sd.cho || []).length && Date.now() - new Date(sd.at) < 864e5));
+  $$('.lg-do').forEach((x) => x.classList.toggle('hidden', !INFO.tau.some((s) => s.vt)));
   box.innerHTML = `<div class="mx-wrap"><table class="mx ${j.days.length > 7 ? 'mx-month' : ''}" style="--mx-days:${j.days.length}"><thead><tr><th class="mx-corner">Đội</th>${head}</tr></thead>${rows}</table></div>`;
   // cuộn ngang: hôm qua là cột ngày đầu tiên (ngay cạnh cột Đội) → hôm nay là cột thứ 2. Tháng khác: tới ngày đã chọn.
   const w = $('.mx-wrap', box);
@@ -142,10 +148,12 @@ function centerTau(w) {
  * Tháng chưa nạp file, hoặc đơn vị không nằm trong phân lịch (SCCT, PVBD, PKT) thì không vẽ dải. */
 /** Tàu của Lufthansa (line LUF ở Đội 5): cột hãng trong file ghi DLH / VA-DLH, số đăng ký D-… */
 const tauLuf = (r) => /DLH|LUF/i.test(r.opr || '') || /^D-/i.test(r.reg || '');
+/** Số tàu để so phân lịch với bảng sân đỗ, khớp tauKey_ trong 36_phan_lich.gs */
+const tauKey = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^VN(?=A\d)/, '');
 function tauRow(j, t) {
   const tau = j.tau, n = j.days.length;
   if (!tau || !tau.months.length) return '';
-  const mine = tau.rows.filter((r) => r.team === t.code);
+  const mine = tau.rows.filter((r) => r.team === t.code && !/^BQDB/i.test(r.desc || '')); // tàu gửi bảo quản dài hạn, không phải đang check: không vẽ dải
   if (!mine.length && (!/^Đội \d/.test(t.code) || (tau.gop || {})[t.code])) return ''; // đội đang gộp sang đội khác (SETTINGS tau_gop): tàu đã hiện ở đội kia
   const at = Object.fromEntries(j.days.map((d, i) => [d.date, i]));
   // một tàu có nhiều gói công việc liền ngày hoặc trùng ngày → một dải
@@ -189,9 +197,11 @@ function tauRow(j, t) {
     s.start = s.wps.map((r) => r.start).filter(Boolean).sort()[0] || j.days[s.a].date;
     s.end = s.wps.map((r) => r.end).filter(Boolean).sort().pop() || j.days[s.b].date;
     const dem = s.wps.every((r) => /^dem/.test(fold(r.ca)));
-    const tip = [`Tàu ${s.reg}`, main.desc || main.wp, `${fmtDate(s.start)} – ${fmtDate(s.end)}`, dem ? 'ca đêm' : ''].filter(Boolean).join(' · ');
+    s.vt = tau.do && Date.now() - new Date(tau.do.at) < 864e5 && s.start <= ymd() && s.end >= ymd() ? tau.do.vt[tauKey(s.reg)] || '' : ''; // vị trí hiện tại nên chỉ ghi ở dải đang check hôm nay
+    s.vtAt = s.vt ? tau.do.at : '';
+    const tip = [`Tàu ${s.reg}`, s.vt ? 'đang đỗ ' + s.vt : '', main.desc || main.wp, `${fmtDate(s.start)} – ${fmtDate(s.end)}`, dem ? 'ca đêm' : ''].filter(Boolean).join(' · ');
     const cls = ['tau-b', s.luf ? 'luf' : '', s.cl ? 'goi-t' : '', s.cr ? 'goi-s' : '', s.a === 0 && s.start < j.days[0].date ? 'truoc' : '', s.b === n - 1 && s.end > j.days[n - 1].date && !dem ? 'sau' : ''].filter(Boolean).join(' ');
-    h += `<button class="${cls}" style="grid-column:${s.a + 1}/${s.b + 2};grid-row:${row - s.k}${s.cl || s.cr ? `;--n:${s.b - s.a + 1};--cl:${s.cl};--cr:${s.cr}` : ''}" data-tau="${INFO.tau.push(s) - 1}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}"><span><b>${esc(s.reg)}</b></span></button>`;
+    h += `<button class="${cls}" style="grid-column:${s.a + 1}/${s.b + 2};grid-row:${row - s.k}${s.cl || s.cr ? `;--n:${s.b - s.a + 1};--cl:${s.cl};--cr:${s.cr}` : ''}" data-tau="${INFO.tau.push(s) - 1}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}"><span><b>${esc(s.reg)}</b>${s.vt ? `${svgIc('do')}<b>${esc(s.vt)}</b>` : ''}</span></button>`;
   });
   for (let i = 0; i < n;) {
     if (co[i] || !tau.months.includes(j.days[i].date.slice(0, 7))) { i++; continue; }
@@ -207,7 +217,7 @@ function tauRow(j, t) {
 function openTau(s) {
   if (!s) return;
   openSheet({ title: `Tàu ${s.reg}`, meta: `${teamName(s.team)} · ${fmtDate(s.start)} – ${fmtDate(s.end)}`,
-    body: s.wps.map((r) => `<section class="pd-sec"><b>${esc(r.desc || r.wp)}</b>
+    body: (s.vt ? `<section class="pd-sec"><b class="tau-vt">${svgIc('do')}${esc(s.vt)}</b><p class="small muted">Vị trí đỗ, cập nhật lúc ${esc(s.vtAt.slice(11, 16))} ngày ${fmtDate(s.vtAt.slice(0, 10))}</p></section>` : '') + s.wps.map((r) => `<section class="pd-sec"><b>${esc(r.desc || r.wp)}</b>
       <p class="small muted">${[r.desc ? r.wp : '', r.start ? `${fmtDate(r.start)} – ${fmtDate(r.end || r.start)}` : '', r.ca ? 'Ca ' + r.ca.toLowerCase() : '', r.opr ? 'Hãng ' + r.opr : '', r.src ? 'Phân lịch ghi ' + r.src : ''].filter(Boolean).map(esc).join('<br>')}</p></section>`).join('') });
 }
 
@@ -219,6 +229,7 @@ function openTau(s) {
 /** Hình vẽ dùng chung cho lịch (vẽ tay, không cần tải file): <symbol> đặt một lần ở hàng chú thích, chỗ khác gọi bằng svgIc() */
 const LICH_SVG = `<svg width="0" height="0" class="svg-kho" aria-hidden="true">
   <symbol id="lv-nhom" viewBox="0 0 24 16"><circle cx="12" cy="4" r="3.3"/><path d="M5.9 15.6c0-4 2.5-6.6 6.1-6.6s6.1 2.6 6.1 6.6z"/><circle cx="4.5" cy="5.6" r="2.3"/><circle cx="19.5" cy="5.6" r="2.3"/><path d="M.3 14.4c0-3.2 1.7-5.2 4.2-5.2.8 0 1.4.2 2 .5-1.3 1.2-2.1 2.8-2.2 4.7zM23.7 14.4c0-3.2-1.7-5.2-4.2-5.2-.8 0-1.4.2-2 .5 1.3 1.2 2.1 2.8 2.2 4.7z"/></symbol>
+  <symbol id="lv-do" viewBox="0 0 53.3 64"><path fill-rule="evenodd" d="M2.7 63.4C-0.2 61.7 -0.2 56.5 2.5 50.7C5.2 44.9 11.3 37.7 18.0 32.1C20.7 29.9 20.5 29.9 21.5 31.5C22.3 33.0 22.4 33.0 23.0 32.4C23.3 32.0 23.4 31.6 23.3 30.3L23.2 28.7L25.4 26.7C26.7 25.6 27.8 24.7 27.9 24.7C28.2 24.7 28.5 25.2 30.7 29.4C32.6 33.1 32.9 33.3 33.7 31.3C34.0 30.5 34.0 30.6 33.1 23.8L32.6 20.1L34.9 17.7C37.5 15.1 38.1 14.2 38.0 13.0C37.8 11.0 34.7 12.5 30.6 16.4L29.5 17.5L24.2 16.8L18.8 16.1L18.1 16.7C17.0 17.5 17.1 17.6 21.3 19.7C23.5 20.8 25.2 21.8 25.2 21.9C25.1 22.0 24.2 23.2 23.0 24.5L20.9 26.9L19.3 26.8C17.9 26.6 17.6 26.7 17.1 27.1C16.8 27.4 16.6 27.7 16.8 27.7C16.9 27.8 17.6 28.2 18.3 28.6L19.6 29.3L19.0 29.7C13.2 33.5 7.4 38.2 3.1 42.5L-0.0 45.8L0.1 24.7L0.1 3.7L0.7 2.6C1.0 2.0 1.8 1.2 2.3 0.8L3.4 0.1L18.8 0.1C35.3 -0.0 36.1 0.0 39.4 1.2C55.4 6.7 58.1 29.3 43.9 38.7C39.8 41.5 37.9 41.9 29.1 42.1C18.9 42.3 19.5 41.7 19.5 52.3C19.5 64.1 19.6 64.0 9.8 64.0C3.7 64.0 3.7 64.0 2.7 63.4z"/></symbol>
   <symbol id="lv-tich" viewBox="0 0 16 16"><path d="M3.2 8.6l3.2 3.2 6.4-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="lv-cheo" viewBox="0 0 16 16"><path d="M5 5l6 6M11 5l-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
   <symbol id="lv-loa" viewBox="0 0 24 24"><path d="M3.5 9.2h4.3l8.7-4.9v14.4l-8.7-4.9H3.5c-.8 0-1.5-.7-1.5-1.5v-1.6c0-.8.7-1.5 1.5-1.5zM5 15h3.2l1.2 4.3c.2.6-.3 1.2-.9 1.2H7.1c-.4 0-.8-.3-.9-.7z"/><path d="M19 8.2c1.1.8 1.7 1.9 1.7 3.3s-.6 2.5-1.7 3.3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
@@ -246,6 +257,7 @@ function personTiles(cards) {
     const src = p.asg[0] || p.quick[0] || {};
     p.vt = viTriLabel(src) || teamName(p.team);
     p.code = (p.asg.find((a) => a.work_code) || {}).work_code || '';
+    p.to = src.to || '';
     (INFO.tiles = INFO.tiles || {})[p.key] = p;
   });
   const rule = (p) => teamInfo(p.team).to_rule;
@@ -322,9 +334,10 @@ function dayPeople(ps) {
       return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${right}</em>${nguon.map((h) => `<em class="src">${h}</em>`).join('')}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
-    const tip = [p.name, line ? 'line ' + line : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
+    const z = zoneOf(p.id, p.team, p.to); // v4.19.0: vòng zone cạnh tên (N/A khi chưa có; PVBD, PKT không có; SCCT ghi tổ)
+    const tip = [p.name, line ? 'line ' + line : '', z.v ? zoneTip(z.v) : '', p.vt, p.code ? 'ca ' + p.code : '', late ? 'quá ngày chưa nộp phiếu' : ''].concat(say).filter(Boolean).join(' · ');
     return `<button class="psn ${st}${late ? ' tre' : ''}${line ? ' goc-' + line.toLowerCase() : ''}" data-pd="${esc(p.key)}" type="button" title="${esc(tip)}" aria-label="${esc(tip)}">
-      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b></span>${rows}</button>`;
+      <span class="psn-n">${stIcon(st, st === 'st-doing' ? donePct(p.asg) : brs.reduce((n, o) => n + o.x.open, 0))}<b>${esc(bare.filter((x) => x === nm).length > 1 ? p.name : nm)}</b>${zoneBadge(z)}</span>${rows}</button>`;
   }).join('');
 }
 /** Bảng chi tiết 1 người trong 1 ngày: từng nhánh – phiếu (finding + ảnh tải từ máy chủ) và báo nhanh */
@@ -429,9 +442,9 @@ function drawPhieuSheet(pid, j) {
   const known = new Set(model.phases.flatMap(linesOf).map((l) => l.id + '_' + l.b));
   const gone = Object.keys(R).filter((k) => R[k].status && !known.has(k)).map((k) => R[k]); // việc đã bỏ khỏi danh mục
   const isMine = S.user.vaeco_id === a.vaeco_id;
-  // Mở lại phiếu: đang trong ngày thì như cũ; qua ngày thì cần máy chủ 4.18 và sổ tháng chưa đóng (phiếu hôm qua luôn được)
-  const nop = a.status === 'submitted', qua = dayState(a) === 'past', may418 = verGte(S.master.version, '4.18.0');
-  const coMoLai = canReopen(a.team) && (nop || (qua && !!a.reopened_at)) && (!qua || may418);
+  // Mở lại phiếu: đang trong ngày thì như cũ; qua ngày thì cần máy chủ 4.20 và sổ tháng chưa đóng (phiếu hôm qua luôn được)
+  const nop = a.status === 'submitted', qua = dayState(a) === 'past', mayMoi = verGte(S.master.version, '4.20.0');
+  const coMoLai = canReopen(a.team) && (nop || (qua && !!a.reopened_at)) && (!qua || mayMoi);
   const soDong = qua && a.shift_date.slice(0, 7) < ymd().slice(0, 7) && a.shift_date < addDays(ymd(), -1);
   const cell = (r) => { const st = r ? r.status : ''; return `<td class="${st === 'FINDING' ? 'c-f' : st === 'NIL' ? 'c-n' : 'c-e'}">${st === 'FINDING' ? 'Không đạt' : st === 'NIL' ? 'Đạt' : '–'}</td>`; };
   const ses = mainPhases(model), ex = model.phases.filter((p) => p.extra).flatMap((p) => p.groups).filter((g) => g.lines.some((l) => recOf(l, R).status));
@@ -484,7 +497,7 @@ function drawPhieuSheet(pid, j) {
   if (op) op.addEventListener('click', () => { closeSheet(); openDeployDate(a.shift_date, a.branch); });
   const ro = $('#psReopen');
   if (ro) ro.addEventListener('click', async () => {
-    if (may418 && !(await confirmBox(`Mở lại phiếu để ${a.full_name} kiểm tra lại và ghi thêm finding? Phiếu phải được ký nộp lại trong 24 giờ.`, 'Mở lại phiếu'))) { openPhieuSheet(pid); return; }
+    if (mayMoi && !(await confirmBox(`Mở lại phiếu để ${a.full_name} kiểm tra lại và ghi thêm finding? Phiếu phải được ký nộp lại trong 24 giờ.`, 'Mở lại phiếu'))) { openPhieuSheet(pid); return; }
     ro.disabled = true;
     try { await api('reopenPhieu', { phieu_id: pid }); toast(`Đã mở lại – ${a.full_name} ghi thêm finding được`, 'ok'); openPhieuSheet(pid, true); refreshAfterChange(); } catch (e) { ro.disabled = false; toast(e.message, 'err'); }
   });

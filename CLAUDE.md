@@ -129,7 +129,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 | P1 | Lãnh đạo trung tâm (BGĐ – bị ẩn khỏi mọi danh sách), lãnh đạo PKT | Toàn trung tâm |
 | P2 | Đội trưởng/phó, zone manager, foreman, PPC | Đội mình (+ `mgr_teams`): phân công, theo dõi, quản trị P3/P4. **Không nhận phân công** trừ khi có `atv` |
 | P3 | Nhóm SAG & ATVSLĐ (từ v4.1 gồm cả nhóm P4_ATVSLD cũ) | Đội mình: phân công, làm SAG + ATVSLĐ. Không quản trị ai |
-| P4_SAG | Còn lại (mặc định cho người mới) | Chỉ nhận SAG; khắc phục được mọi finding đang mở của đội (v4.18 máy chủ) |
+| P4_SAG | Còn lại (mặc định cho người mới) | Chỉ nhận SAG; khắc phục được mọi finding đang mở của đội (máy chủ 4.20.0) |
 
 **v4.1 (12/2026)**: bỏ cấp `P4_ATVSLD` – dữ liệu cũ ghi P4_ATVSLD được đọc là P3 (`roleOf_` / `normRole`); hàm `chuyenP4AtvsldSangP3` ghi lại USERS + PHAN_CAP. P1/P2 có `atv` = P3 nhận cả SAG và ATVSLĐ. Quản trị: P1 chỉnh P1–P4; P2 chỉnh P2–P4 trong đội mình; P3, P4 không chỉnh gì (`canSetRole_` / `canSetRole`). Cấp, chức vụ, đội, tổ kế thừa tháng trước (P1–P3 không bị kéo đội/hạ cấp khi quét chấm công; tổ trống thì giữ tổ cũ). Lưới Phân công: nhóm ATVSLĐ → SAG → Quản lý đội; mọi người đều hiện lịch. Chụp ảnh nhanh nằm giữa thanh dưới (điện thoại) và cuối thanh bên (máy tính).
 
@@ -428,13 +428,47 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Tài khoản đã nhảy sai đội: đọc lại bảng chấm công ở **tháng hiện tại** là về đúng.
 - Phát hành: dán `00`, `21`, `31` → triển khai phiên bản mới. Không phải chạy hàm nào, web không đổi. Nếu máy chủ thật còn 4.15.2 thì dán luôn `51`, `60`, `90` của 4.16.0.
 - Test: `node tests/thang_sau.test.js`.
+- 4.17.2: nguyên nhân thật làm tháng 1/2027 trống là `writeNhanVien_`. Đội chưa chuyển bảng thì người của đội chưa có mã công, dòng chỉ có 11 cột trong khi Google đòi 42, nên cả lượt đọc dừng giữa chừng (từ trước 4.17, `monthClose` cũng dính). Nay luôn ghi đủ cột. Sheets giả trong test đã báo lỗi giống Google.
+- Máy chủ thật chạy 4.17.2 từ 31/12/2026 (phiên bản triển khai 43, cùng địa chỉ); `51`, `60`, `90` vẫn bản cũ.
 
 ## Màn mở đầu bỏ thanh loading (web 4.18.2, 12/2026)
 - Chủ app yêu cầu (31/12/2026): bỏ thanh loading dưới tên app ở `js/lib/intro.js` và khoảng chờ dành cho nó. Logo, tên app và các hiệu ứng khác giữ nguyên. Màn mở đầu còn khoảng 7,3 giây (trước 8,6).
 - Thanh đó chỉ để trang trí, không đo việc tải dữ liệu.
 - Phát hành lên Netlify ngày 31/12/2026 (chủ app chọn), máy chủ không đổi.
 
-## P4 khắc phục finding của người khác, P2/P3 mở lại phiếu đã nộp (web 4.19.0 / máy chủ 4.18.0, 12/2026)
+## Vị trí đỗ hiện tại của tàu trên dải tàu (web 4.18.3 / máy chủ 4.17.1, 12/2026)
+- Chủ app yêu cầu (31/12/2026): sau tên tàu có logo P (hình chủ app gửi, vẽ lại thành `lv-do` trong `LICH_SVG`) và vị trí đỗ, ví dụ "A662 P L3". Quét mỗi giờ một lần từ 5 giờ sáng đến 12 giờ đêm (chủ app xác nhận là đêm).
+- Nguồn: tab "PSM - Details" của bảng "SÂN ĐỖ" (chỉ đọc). ID ở SETTINGS `san_do_id` (không đưa vào repo), trống = tắt. Khung giờ ở SETTINGS `san_do_gio`, trống = `5-24` (24 = lượt 0 giờ).
+- Máy chủ (36_phan_lich.gs): `quetSanDo` (lịch mỗi giờ, ngoài khung thì bỏ qua) → `sanDoFrom_` → Script Properties `V3_SAN_DO`, chỉ giữ lần đọc gần nhất. `tauBetween_` gửi kèm `do: {at, vt}`, chỉ những tàu của đội được xem. Đọc lỗi thì giữ bản cũ và ghi AUDIT_LOG `docSanDoLoi`; quá 24 giờ thì thôi hiện.
+- Chỉ lấy dòng có STT; phần cuối tab là tàu đã kéo ra khai thác. Ô "INOP" bỏ qua. So số tàu bằng `tauKey_` = `tauKey`.
+- App: chỉ dải có ngày hôm nay mới ghi vị trí. Logo P nằm sát vị trí, cách xa mã tàu hơn (chủ app). Bấm dải thấy vị trí và giờ cập nhật. Tàu không có trong bảng sân đỗ thì chỉ ghi tên như cũ.
+- Nút "Sơ đồ sân đỗ" trên Thông tin chung (chủ app): `js/views/san_do.js`, bố trí theo tab "PSM - Drawing", toạ độ ở `SD_CHO`. Dữ liệu `do.cho` là cả sân đỗ nên ai đăng nhập cũng thấy mọi tàu. Bấm một tàu thì hiện bắt đầu, kết thúc, đội và loại check (`do.lich`, `sanDoCheck_`: bảng "List of A/C HAN Base Maintenance Check" ở các cột ngoài cùng bên phải tab "PSM - Drawing"; một ô có thể ghi hai đợt; mọi người xem được cho mọi tàu trên sân). L3 – L6 dài suốt Hangar 2 (chủ app). Phòng DOC các đội quanh Hangar 2 (`do.doc`) theo chỗ đặt nhãn "Squad n" trên tab đó, tàu của đội lấy ở bảng check; DOC Hangar 1 theo đội của tàu đang đỗ. Tàu đang check hôm nay viền xanh lá. Mở ra thấy trọn sân đỗ; phóng to bằng hai ngón tay, lăn chuột hoặc nút + − (`sdZoom`, đổi viewBox). Không có danh sách tàu bên dưới (chủ app bỏ), chỉ chỗ đỗ lạ chưa có trong `SD_CHO` mới liệt kê ở đó. Máy chủ chưa gửi `cho` thì không có nút.
+- Sửa lỗi báo đỏ "Có 1 mục bị máy chủ từ chối: Phiếu đã nộp" lặp mãi (chủ app gửi ảnh): phiếu đã nộp ở máy khác hay web khác, hoặc nộp rồi mất mạng lúc nhận trả lời, thì máy còn mục chờ gửi không bao giờ gửi được. Nay `theoPhieuDaNop` (dong_bo.js) lấy theo bản đã nộp; finding máy chủ chưa có thì giữ lại, mở lại phiếu là tự gửi. Lỗi cũ không báo lại mỗi lần tự đồng bộ. Test: `node tests/phieu_da_nop.test.js`.
+- Mọi ô chọn ngày ghi dd/mm/yy, ô chọn tháng ghi mm/yyyy, không theo ngôn ngữ của máy (chủ app): vẽ ô bằng `dtIn`, đặt giá trị bằng `setDt` (tien_ich.js), sự kiện ở cuối giao_dien.js. Không viết thẳng `<input type="date">`. File CSV cũng ghi dd/mm/yy.
+- Hàng chú thích trên Thông tin chung thu gọn thành nút "Chú thích" (`#mxLg`), mặc định đóng, bấm mới mở (chủ app).
+- Phát hành: dán `00`, `36` → thêm SETTINGS `san_do_id` → chạy `datLichSanDo()` một lần → triển khai phiên bản mới → gộp web. Web và máy chủ lên trước sau đều được.
+- Test: `node tests/san_do.test.js`.
+- Nhãn "Hôm nay" ở hàng ngày nằm trên cùng, giữa ô (chủ app).
+- Máy chủ thật chạy 4.17.1 từ 31/12/2026 (phiên bản triển khai 42, cùng địa chỉ), `san_do_id` và lịch quét mỗi giờ đã đặt; web 4.18.3 lên Netlify cùng ngày. `51`, `60`, `90` trên máy chủ thật vẫn bản cũ.
+
+## Phân lịch tháng: đọc thêm form "Lịch khoán định kỳ" (web 4.18.4, 1/2027)
+- Chủ app gửi file tháng 1/2027 theo form khác và yêu cầu đọc được, **form cũ vẫn giữ**. App tự nhận form theo dòng tiêu đề: "AC Reg." + "WP No." là form cũ, "A/C Reg." + "Check Type" là form mới (`parseLichKhoan` trong doc_xlsx.js). Máy chủ không đổi.
+- Tháng lấy ở cột ngày (ô ngày thật), phải khớp ô "Tháng" / "Năm". Form mới không có số WP và ca. "VJ A540" → tàu A540, hãng VJ. Cột Ghi chú nối vào sau Check Type.
+- Ô ngày: `x` làm check; `E` kéo dài, ngày kết thúc lấy ở "Ext to". Dòng PHASE CHECK CA3 không ghi số tàu: chỉ giữ điểm từng đội để khớp dòng tổng, không lên lịch. Dòng WO, nhân lực: bỏ.
+- Tàu BQDB (gửi bảo quản dài hạn) lưu và xem được ở màn Nạp phân lịch nhưng **không vẽ dải** trên Thông tin chung (`tauRow`), không thì đội có tàu BQDB sẽ kín dải cả tháng.
+- Test: `node tests/phan_lich.test.js`. Không đưa file thật vào repo.
+
+## Zone của từng người (web 4.19.0 / máy chủ 4.18.0, 1/2027)
+- Chủ app yêu cầu (31/12/2026): mỗi người có một zone, hiện bằng vòng đen chữ trắng cạnh tên (hình mẫu: 128, 567, 34, Tổ 1); ai chưa có zone ghi N/A, trừ PVBD, SCCT, PKT; SCCT ghi tổ. Cùng lúc: tên người trên thẻ Thông tin chung màu đen.
+- Lưu ở cột mới `USERS.zone` (tự thêm khi lưu lần đầu), bảng chấm công không ghi đè. Giá trị: `128`, `34`, `567`, `AVI`, `N/A`; SCCT `Tổ 1` … `Tổ 7`; PVBD, PKT luôn trống. Trống = theo cột Tổ của bảng chấm công.
+- App lấy zone theo thứ tự (`zoneOf` trong ma_ca.js): zone đặt tay → zone ở cột Tổ (USERS.to rồi `to` của phân công / quân số) → N/A. Đội 2, 3 ghi Tổ 1 / Tổ 2 là tổ, không phải zone, nên hiện N/A đến khi đặt zone. SCCT chưa ghi tổ thì không có vòng. PVBD, PKT không có vòng.
+- Hiện ở: thẻ người Thông tin chung (sau tên); cột Tổ / Zone của Phân công (bảng chấm công ghi tổ khác thì ghi nhỏ bên dưới); danh sách Quản trị.
+- Sửa: chỉ ở ô Zone trong form tài khoản (Quản trị, P1 và P2 như mọi trường khác), qua `saveUser_`. Bản thử đầu có bảng chọn zone bấm từ Thông tin chung / Phân công và lệnh `setZone`; chủ app bảo bỏ cả bảng (31/12/2026). Máy chủ dưới 4.18.0: app vẫn hiện vòng theo bảng chấm công, form không có ô Zone.
+- Chưa đổi: sắp xếp, bộ lọc Zone/Tổ ở Phân công và nhãn vị trí của phân công / finding vẫn theo cột Tổ của bảng chấm công.
+- Phát hành: dán `00`, `30`, `50` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
+- Test: `node tests/zone_ca_nhan.test.js`.
+
+## P4 khắc phục finding của người khác, P2/P3 mở lại phiếu đã nộp (web 4.20.0 / máy chủ 4.20.0, 12/2026)
 - Chủ app yêu cầu (31/12/2026). Hiểu là trong phạm vi đội mình (P4 vốn chỉ xem được đội mình).
 - **Khắc phục**: `canFixFinding_` (10) = `canFixFinding` (quyen.js). Người báo và P1/P2/P3 của đội như cũ. P4 cùng đội ghi "Đã khắc phục" cho mọi finding đang mở (checklist lẫn báo nhanh); finding đã khắc phục thì P4 chỉ mở lại được cái chính mình đóng. `closed_by` giữ người khắc phục. `updateFinding_` nay chạy trong khóa.
 - **Mở lại phiếu**: P1, P2, P3 của đội (`canReopen`), kể cả khi đã qua ngày (trước đây chỉ P1/P2, trong đúng ngày). Phiếu về "chưa nộp" trong `REOPEN_HOURS` = 24 giờ; chỉ người được phân công hôm đó điền, ký nộp lại; họ được báo qua thông báo đẩy. Quá hạn chưa nộp lại thì khóa, P2/P3 mở lại được lần nữa. Kết quả và phần khắc phục cũ giữ nguyên.
@@ -442,5 +476,5 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Sổ tháng đã đóng: khắc phục vẫn được; mở lại phiếu thì không, trừ phiếu của hôm qua. Finding mới thì dùng Báo nhanh.
 - `master_` gửi cả phiếu cũ hơn 7 ngày trong tháng nếu đang mở lại. Phiếu ngày cũ đang mở lại không tự nhận ảnh chụp nhanh (`moLaiQuaNgay`).
 - Web mới chạy được với máy chủ cũ (giữ luật cũ, xét `S.master.version`), nên web và máy chủ lên trước sau đều được.
-- Phát hành: dán `00`, `01`, `10`, `30`, `32`, `33`, `34`, `70` (và `51`, `60`, `90` nếu máy chủ thật còn thiếu) → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
+- Phát hành: dán `00`, `01`, `10`, `30`, `32`, `33`, `34`, `50` (zone), `70` (và `51`, `60`, `90` nếu máy chủ thật còn thiếu) → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/mo_lai_phieu.test.js`, `node tests/so_luat_quyen.test.js`, `node tests/khac_phuc_checklist.test.js`.

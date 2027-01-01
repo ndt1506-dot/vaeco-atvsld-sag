@@ -13,6 +13,14 @@ function toRank(rule, to) { const k = toKeyOf(rule, to); if (!k) return 1000; re
 const toText = (rule, k) => (k === '_' ? 'Khác' : rule === 'zone' ? 'Zone ' + k : 'Tổ ' + k);
 /** ô Tổ/Zone trong lưới: "Zone" / "128" hai dòng cho gọn cột */
 const toCell = (rule, to) => { const l = toLabel(rule, to); const m = l.match(/^(Zone|Tổ)\s+(.+)$/); return m ? `<span class="to-k">${m[1]}</span><b class="to-v">${esc(m[2])}</b>` : `<b class="to-v">${esc(l)}</b>`; };
+/** v4.19.0: cột Tổ / Zone là vòng zone của người (đặt tay hoặc theo bảng chấm công, chưa có thì N/A); bảng chấm công ghi tổ khác thì ghi nhỏ bên dưới.
+ *  Sửa zone ở Quản trị. PVBD, PKT không có zone: giữ cách ghi tổ cũ. */
+function zoneCell(team, rule, p) {
+  const z = zoneOf(p.id, team, p.to);
+  if (!z.v) return toCell(rule, p.to);
+  const l = toLabel(rule, p.to), khac = l && !ZONES.includes(toNorm(p.to)) && toLabel(rule, z.v) !== l ? `<small class="zb-bcc" title="Bảng chấm công ghi">${esc(l)}</small>` : '';
+  return zoneBadge(z) + khac;
+}
 const BRUSH = { SAG: 'SAG', ATVSLD: 'ATVSLĐ', DEL: 'Xóa' };
 /** P2 xếp theo chức vụ: Đội trưởng → Đội phó → Foreman → PPC → Zone manager → khác */
 function cvRank(cv) { const t = fold(cv); return /doi truong/.test(t) ? 0 : /doi pho/.test(t) ? 1 : /foreman/.test(t) ? 2 : /ppc/.test(t) ? 3 : /zone/.test(t) ? 4 : 5; }
@@ -62,7 +70,7 @@ RENDER.assign = async function () {
   v.innerHTML = `
     <div class="ag-bar">
       <div class="ag-left">
-        <label class="field"><span>Tháng</span><input class="input" type="month" id="asMonth" value="${AS.month}"></label>
+        <label class="field"><span>Tháng</span>${dtIn('month', 'asMonth', AS.month)}</label>
         <label class="field"><span>Đội</span>${teamPick}</label>
         <label class="field ag-line hidden" id="asLineWrap"><span>Line</span><select class="input" id="asLine"></select></label>
         <label class="field ag-to" id="asToWrap"><span>Zone/Tổ</span><select class="input" id="asTo"></select></label>
@@ -73,7 +81,7 @@ RENDER.assign = async function () {
     </div>
     <div id="asInfo" class="ag-info small"></div>
     <div id="asGrid" class="ag-wrap"><p class="muted pad">Đang tải…</p></div>`;
-  $('#asMonth').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.month; return; } AS.month = e.target.value || ymd().slice(0, 7); loadGrid(); });
+  $('#asMonth').addEventListener('change', (e) => { if (!leaveOk()) { setDt(e.target, AS.month); return; } AS.month = e.target.value || ymd().slice(0, 7); loadGrid(); });
   if ($('#asTeam')) $('#asTeam').addEventListener('change', (e) => { if (!leaveOk()) { e.target.value = AS.team; return; } AS.team = e.target.value; AS.line = ''; loadGrid(); });
   $('#asQ').addEventListener('input', (e) => { AS.q = e.target.value; drawGrid(); });
   $('#asTo').addEventListener('change', (e) => { AS.to = e.target.value; drawGrid(); });
@@ -223,7 +231,7 @@ function drawGrid() {
       return `<td class="c ${cls} ${nd.length ? 'need' : ''} ${c.why ? (c.ro ? 'ro' : 'off') : ''} ${dirty ? 'dirty' : ''} ${d.date === today ? 'today' : ''} ${c.locked.SAG || c.locked.ATVSLD ? 'lock' : ''}" data-i="${i}" data-tip="${esc(st)}" title="${esc(tip)}">${esc(c.code)}</td>`;
     }).join('');
     n++;
-    return `${pre}<tr class="pr g-${r} r-${esc(p.role || 'P4_SAG')}${grp}" data-id="${esc(p.id)}"><td class="s n">${n}</td><td class="s nm" title="${esc(p.name + ' · ' + p.id + (p.total !== '' && p.total !== undefined ? ' · công ' + p.total : '') + (Number(p.lack) > 0 ? ' · thiếu ' + p.lack : ''))}"><span class="nm-box r-${esc(sub)}">${esc(p.name)}</span><small class="id-mini">${esc(p.id)}</small>${p.line && g.lines && g.lines.length ? ` <small class="ln-mini">${esc(p.line)}</small>` : ''}${p.chuc_vu ? `<small class="cv-mini">${esc(p.chuc_vu)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.gone ? ' <small class="tc-mini gone" title="Không còn trong bảng chấm công của đội – phân công của người này cần thay">Không còn trong quân số</small>' : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${toCell(rule, p.to)}</td>${cells}
+    return `${pre}<tr class="pr g-${r} r-${esc(p.role || 'P4_SAG')}${grp}" data-id="${esc(p.id)}"><td class="s n">${n}</td><td class="s nm" title="${esc(p.name + ' · ' + p.id + (p.total !== '' && p.total !== undefined ? ' · công ' + p.total : '') + (Number(p.lack) > 0 ? ' · thiếu ' + p.lack : ''))}"><span class="nm-box r-${esc(sub)}">${esc(p.name)}</span><small class="id-mini">${esc(p.id)}</small>${p.line && g.lines && g.lines.length ? ` <small class="ln-mini">${esc(p.line)}</small>` : ''}${p.chuc_vu ? `<small class="cv-mini">${esc(p.chuc_vu)}</small>` : ''}${p.temp ? ` <small class="tc-mini" title="Quân số tạm thời – đội gốc ${esc(teamName(p.home))} (bảng chấm công đội gốc ghi 0)">Tạm thời · ${esc(teamName(p.home))}</small>` : ''}${p.gone ? ' <small class="tc-mini gone" title="Không còn trong bảng chấm công của đội – phân công của người này cần thay">Không còn trong quân số</small>' : ''}${p.part ? ` <small class="tc-mini part" title="Chỉ làm ở đội này một phần tháng – nay ở ${esc(teamName(p.cur))}">Một phần tháng · nay ${esc(teamName(p.cur))}</small>` : ''}</td><td class="s to">${zoneCell(AS.team, rule, p)}</td>${cells}
       <td class="s num">${p.total === '' || p.total === undefined ? '' : esc(p.total)}</td><td class="s num ${Number(p.lack) > 0 ? 'bad' : ''}">${p.lack === '' || p.lack === undefined ? '' : esc(p.lack)}</td></tr>`;
   }).join('');
   box.dataset.brush = AS.brush || '';

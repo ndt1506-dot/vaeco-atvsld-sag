@@ -485,3 +485,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Tháng mới tự tạo đủ cấu trúc khi tạo sổ (`monthTree_`). Đóng sổ chỉ khóa và đổi tên, không chuyển sang `Luu_tru` nữa. Lấy nơi cất ảnh bằng `photoFolder_`; thư mục đội phải nằm ngay trên thư mục nhánh vì `getPhoto_` xét quyền theo tên đó.
 - Dữ liệu cũ (`Thang`, `Anh_Finding`, `Luu_tru`): chạy tay `gomDriveTheoThang()` một lần sau khi triển khai; chỉ chuyển chỗ, mã tệp giữ nguyên; `con_nua: true` thì chạy lại. Không chạy trong khoảng 0:00–1:30 (lượt quét, đóng sổ, sổ phân tích).
 - Test: `node tests/drive_theo_thang.test.js`.
+- Máy chủ thật chạy 4.21.0 từ 02/01/2027 (phiên bản triển khai 45, cùng địa chỉ; quay lại: 44). Đã chạy `gomDriveTheoThang()` cùng ngày: 5 sổ về đúng thư mục, 69 ảnh còn đủ, 11 ảnh khắc phục đã tách riêng. Còn thư mục cũ `Thang`, `Anh_Finding`, `Luu_tru` vì chỉ tài khoản chủ hệ thống xóa được; hai sổ trống 12/2027, 01/2030 vẫn nằm trong `Thang`.

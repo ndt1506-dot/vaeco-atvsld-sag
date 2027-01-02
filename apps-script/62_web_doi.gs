@@ -56,7 +56,8 @@ function webDoiPush_(msgs) {
     if (cache.get('webdoi:off')) return { sent: 0, skipped: true };
     const team = {};
     cfg_('USERS').rows.forEach((u) => { if (truthy_(u.active) && webDoiUser_(u, c.team)) team[normId_(u.vaeco_id)] = 1; });
-    const items = msgs.filter((m) => team[normId_(m.to)]).map((m) => ({ to: normId_(m.to), title: m.title, body: m.body, url: m.url || './', tag: m.tag || '' }));
+    const items = msgs.filter((m) => team[normId_(m.to)]).map((m) => ({ to: normId_(m.to), title: m.title, body: m.body, url: m.url || './', tag: m.tag || '',
+      kind: m.kind, date: m.date, ttl: m.ttl })); // v4.20.1: loại nhắc ca, ngày, hạn giữ tin để web đội hiện giống app này
     let ok = 0;
     for (let i = 0; i < items.length; i += 100) {
       const data = JSON.stringify({ at: Math.floor(Date.now() / 1000), items: items.slice(i, i + 100) });
@@ -77,4 +78,4 @@ function webDoiPush_(msgs) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_62_web_doi_() { return '4.6.0'; }
+function ver_62_web_doi_() { return '4.20.1'; }

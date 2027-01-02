@@ -240,7 +240,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - `sw.js` chỉ xóa bộ đệm có tên `vaeco-sag-atvsld-…`: web đội dùng chung bộ đệm cùng tên miền. Giữ tiền tố này khi đổi `VERSION`.
 - Mọi đường dẫn file trong app phải là tương đối (`js/…`, `./…`), không bắt đầu bằng `/`, để chạy được ở `/atvsld/`.
 - Thêm file/thư mục mới ở gốc repo mà app cần: thêm vào `FILES` trong `deploy/update-atvsld.sh` của web đội.
-- Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 10 phút.
+- Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 5 phút (`squad5-atvsld.timer`).
 
 ## Checklist theo đầu / giữa / cuối ca (web 4.9.0 – 4.17.11, từ 4.18.0 chỉ còn để mở phiếu cũ)
 - Phiếu mới chấm theo mục "Quay lại checklist trước 4.9" ở cuối file. Phần dưới đây mô tả phiếu đã chấm bằng bản 4.9 – 4.17 mà app vẫn mở, xem và làm nốt được.
@@ -306,7 +306,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - App đang mở: tự tính giờ trên máy (chạy cả khi mất mạng, cả với máy chủ 4.6.0), tiếng gõ gỗ `go.mp3`, riêng `R` dùng `gap.mp3` và thẻ đỏ giữ đến khi bấm. Trình duyệt chỉ cho phát tiếng sau khi người dùng đã chạm vào trang; chưa chạm thì kêu ở lần chạm đầu. Đang ghi âm finding thì chỉ rung. iPhone không có rung từ trang web.
 - App đã đóng: cần máy chủ 4.9.0. Thông báo đẩy của web **không chọn được âm thanh, màu nền hay kiểu rung** (Android 8 trở lên bỏ qua `vibrate`/`silent`); máy kêu tiếng thông báo của máy. `R` có 🔴 ở tiêu đề và biểu tượng đỏ `icons/gap-192.png`. Muốn tiếng riêng khi app đóng thì phải làm app Android/iOS thật.
 - Chống trùng: khóa `<ngày>|<loại>` ở localStorage `nhac_da`; sw.js hỏi app (`askApp`), người dùng đang nhìn app thì không hiện thêm thông báo của máy (trừ Safari, bắt buộc phải hiện).
-- Web Squad 5 (`/atvsld/`): app đang mở vẫn kêu; thông báo đẩy đi đường của web đội, chỉ có chữ.
+- Web Squad 5 (`/atvsld/`): app đang mở vẫn kêu. Thông báo đẩy đi đường của web đội; từ máy chủ 4.20.1 gửi kèm `kind`, `date`, `ttl` nên `public/sw.js` của web đội hiện giống app này (🔴, không hiện thêm khi đang nhìn app con, tin nhắc ca quá hạn thì bỏ). Đổi cách hiện ở `sw.js` thì sửa cả hai nơi.
 - Cài máy chủ: dán đủ mọi file `apps-script/*.gs`, triển khai phiên bản mới, chạy `datLichNhacCa()` một lần (đổi lịch 15 → 5 phút).
 
 ## Tài khoản P0 ẩn và máy chủ 4.10.1 (12/2026)
@@ -478,3 +478,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Web mới chạy được với máy chủ cũ (giữ luật cũ, xét `S.master.version`), nên web và máy chủ lên trước sau đều được.
 - Phát hành: dán `00`, `01`, `10`, `30`, `32`, `33`, `34`, `50` (zone), `70` (và `51`, `60`, `90` nếu máy chủ thật còn thiếu) → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/mo_lai_phieu.test.js`, `node tests/so_luat_quyen.test.js`, `node tests/khac_phuc_checklist.test.js`.
+- Máy chủ thật chạy 4.20.1 từ 02/01/2027 (phiên bản triển khai 44, cùng địa chỉ; quay lại: 43), đủ mọi file như repo, `51`, `60`, `90` không còn bản cũ. `90` trên máy chủ giữ thêm hàm tạm ở cuối. Web không đổi.

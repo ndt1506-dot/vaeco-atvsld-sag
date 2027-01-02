@@ -240,7 +240,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - `sw.js` chỉ xóa bộ đệm có tên `vaeco-sag-atvsld-…`: web đội dùng chung bộ đệm cùng tên miền. Giữ tiền tố này khi đổi `VERSION`.
 - Mọi đường dẫn file trong app phải là tương đối (`js/…`, `./…`), không bắt đầu bằng `/`, để chạy được ở `/atvsld/`.
 - Thêm file/thư mục mới ở gốc repo mà app cần: thêm vào `FILES` trong `deploy/update-atvsld.sh` của web đội.
-- Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 5 phút (`squad5-atvsld.timer`).
+- Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` 5 tiếng một lần (0h05, 5h05, 10h05, 15h05, 20h05, `squad5-atvsld.timer`).
 
 ## Checklist theo đầu / giữa / cuối ca (web 4.9.0 – 4.17.11, từ 4.18.0 chỉ còn để mở phiếu cũ)
 - Phiếu mới chấm theo mục "Quay lại checklist trước 4.9" ở cuối file. Phần dưới đây mô tả phiếu đã chấm bằng bản 4.9 – 4.17 mà app vẫn mở, xem và làm nốt được.
@@ -497,3 +497,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Web mới với máy chủ cũ: không có nút. Web cũ với máy chủ mới: người được mở vẫn chấm được, chỉ thiếu chữ "Làm bù".
 - Phát hành: dán `00`, `30`, `32`, `70` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/mo_lai_phieu.test.js`.
+- Máy chủ thật chạy 4.22.0 từ 02/01/2027 (phiên bản triển khai 46, cùng địa chỉ; quay lại: 45); web 4.22.0 lên Netlify cùng ngày.

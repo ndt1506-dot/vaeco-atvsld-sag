@@ -498,3 +498,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Phát hành: dán `00`, `30`, `32`, `70` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/mo_lai_phieu.test.js`.
 - Máy chủ thật chạy 4.22.0 từ 02/01/2027 (phiên bản triển khai 46, cùng địa chỉ; quay lại: 45); web 4.22.0 lên Netlify cùng ngày.
+- Lần gộp PR 59 bị Netlify bỏ qua ("a new one was scheduled for the same branch" dù không có lượt nào khác), phải gộp thêm một lần để web lên. Sau mỗi lần gộp, mở trang Deploys của Netlify xem lượt Production có chữ Published, đừng chỉ dựa vào việc gộp xong.

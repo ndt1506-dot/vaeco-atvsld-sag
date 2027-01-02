@@ -140,7 +140,7 @@ async function maybePromptPush() {
   const later = () => { try { localStorage.setItem('push_prompt_at', String(Date.now())); } catch (e) { /* bỏ qua */ } closeSheet(); };
   const steps = {
     off: '<p>Cho phép app gửi thông báo để nhận lịch ca:</p><ul class="plain"><li>Báo ngay khi bạn được phân công hoặc bị hủy phân công.</li><li>Nhắc lúc <b>7:00 sáng</b> ngày có ca SAG/ATVSLĐ.</li></ul><p class="small muted">Bấm <b>Bật thông báo</b>, rồi chọn <b>Cho phép</b> ở hộp thoại của máy.</p>',
-    install: '<p>Trên iPhone/iPad, thông báo chỉ hoạt động khi app được cài vào màn hình chính (iOS 16.4 trở lên):</p><ol><li>Mở <b>vaeco-atvsld-sag.netlify.app</b> bằng <b>Safari</b>.</li><li>Bấm <b>Chia sẻ</b> (ô vuông có mũi tên) → <b>Thêm vào MH chính</b> → <b>Thêm</b>.</li><li>Mở app từ biểu tượng mới, đăng nhập, rồi bấm <b>Bật thông báo</b>.</li></ol>',
+    install: '<p>Trên iPhone/iPad, thông báo chỉ hoạt động khi app được cài vào màn hình chính (iOS 16.4 trở lên):</p><ol><li>Mở <b>' + esc(location.host) + '</b> bằng <b>Safari</b>.</li><li>Bấm <b>Chia sẻ</b> (ô vuông có mũi tên) → <b>Thêm vào MH chính</b> → <b>Thêm</b>.</li><li>Mở app từ biểu tượng mới, đăng nhập, rồi bấm <b>Bật thông báo</b>.</li></ol>',
     denied: PUSH.isIOS()
       ? '<p>Thông báo đang bị tắt cho app này. Để bật lại:</p><ol><li>Mở <b>Cài đặt</b> của iPhone → <b>Thông báo</b>.</li><li>Chọn app <b>VAECO</b> → bật <b>Cho phép thông báo</b>.</li><li>Quay lại app, bấm <b>Kiểm tra lại</b>.</li></ol>'
       : '<p>Thông báo đang bị chặn. Để bật lại:</p><ol><li>Bấm biểu tượng <b>ổ khóa / ⓘ</b> cạnh địa chỉ web (hoặc giữ biểu tượng app → <b>Thông tin ứng dụng</b>).</li><li>Chọn <b>Thông báo</b> → <b>Cho phép</b>.</li><li>Quay lại app, bấm <b>Kiểm tra lại</b>.</li></ol>',
@@ -164,4 +164,132 @@ async function maybePromptPush() {
     if (Notification.permission === 'denied') { toast('Vẫn đang bị chặn – làm theo các bước trên rồi thử lại', 'warn'); return; }
     closeSheet(); try { localStorage.removeItem('push_prompt_at'); } catch (e) { /* bỏ qua */ } maybePromptPush();
   });
+}
+
+/* ---------- Bước "Bật thông báo" khi mới vào app (web 4.21.0) ----------
+ * Lần đầu vào app trên một máy (sau đăng nhập, hoặc mở app đã đăng nhập sẵn mà chưa từng thấy bước này): màn riêng phủ cả app,
+ * hiện sau hoạt cảnh mở app. Nút "Bật thông báo" là thao tác của người dùng nên trình duyệt (kể cả iPhone) cho hiện hộp xin quyền.
+ * Đã làm xong bước này (bật / Để sau / Đã hiểu) thì không hiện nữa; chưa bật thì hộp nhắc cũ (maybePromptPush) hỏi lại sau 1 ngày.
+ * iPhone: app cài vào màn hình chính có bộ nhớ riêng với Safari nên mở app từ biểu tượng sẽ thấy lại bước này và bật được. */
+const PW_KEY = 'push_welcome_done';
+
+/** iOS x.y từ chuỗi trình duyệt (iPad để chế độ máy tính thì không có số → null). */
+function iosVer(ua) {
+  const m = /\bOS (\d+)[_.](\d+)/.exec(String(ua || ''));
+  return m ? Number(m[1]) + Number(m[2]) / 100 : null;
+}
+
+/** Nên hiện gì lúc mới vào app: null (không hiện gì) | 'prompt' (hộp nhắc cũ) | một màn của bước chào: 'off' | 'install' | 'old_ios' | 'denied'. */
+function pushWelcomeView({ webDoi, done, st, ios, ver }) {
+  if (webDoi) return null; // trong web đội: thông báo do web đội lo
+  if (st === 'on' || st === 'unsupported') return done ? null : 'skip';
+  if (done) return 'prompt';
+  if (st === 'install') return ios && ver && ver < 16.04 ? 'old_ios' : 'install';
+  return st === 'denied' ? 'denied' : 'off';
+}
+
+function tbwDone() { try { localStorage.setItem(PW_KEY, '1'); } catch (e) { /* bỏ qua */ } }
+function tbwLater() { try { localStorage.setItem('push_prompt_at', String(Date.now())); } catch (e) { /* bỏ qua */ } }
+
+/** Chờ hoạt cảnh mở app (intro.js, #vIntro) xong; tối đa ~12 giây. */
+function introGone() {
+  return new Promise((res) => {
+    const t0 = Date.now();
+    (function poll() { if (!document.getElementById('vIntro') || Date.now() - t0 > 12000) res(); else setTimeout(poll, 200); })();
+  });
+}
+
+/** Gọi khi vào app (enterApp). */
+async function pushOnEnter() {
+  let done = false;
+  try { done = localStorage.getItem(PW_KEY) === '1'; } catch (e) { /* bỏ qua */ }
+  let st = 'unsupported';
+  try { st = await PUSH.state(); } catch (e) { return; }
+  const v = pushWelcomeView({ webDoi: WEB_DOI.on, done, st, ios: PUSH.isIOS(), ver: iosVer(navigator.userAgent) });
+  if (!v) return;
+  if (v === 'skip') { tbwDone(); return; } // đã bật sẵn / máy không hỗ trợ: coi như xong, không hỏi
+  if (v === 'prompt') { maybePromptPush(); return; }
+  await introGone();
+  if (S.token) showPushWelcome(v);
+}
+
+const PW_ICON = {
+  bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.6 2H4.4z"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>',
+  asg: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="4"/><path d="M12 4v2M4 13h2M18 13h2M6.3 7.3l1.4 1.4M17.7 7.3l-1.4 1.4M3 20h18"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
+
+/** Nội dung từng màn của bước chào. */
+function pushWelcomeHtml(v, msg) {
+  const row = (ic, b, s) => `<li><i>${PW_ICON[ic]}</i><div><b>${b}</b>${s ? `<small>${s}</small>` : ''}</div></li>`;
+  const err = msg ? `<p class="tbw-err" role="alert">${esc(msg)}</p>` : '';
+  if (v === 'ok') {
+    return `<div class="tbw-hero tbw-hero-ok">${PW_ICON.ok}</div><h2>Đã bật thông báo</h2><p class="tbw-lead">Máy này sẽ nhận lịch ca SAG / ATVSLĐ của bạn.</p>
+      <div class="tbw-foot"><button class="btn primary" id="tbwGo" type="button">Vào app</button></div>`;
+  }
+  if (v === 'install' || v === 'old_ios') {
+    const steps = v === 'old_ios'
+      ? `<p class="tbw-lead">Thông báo trên iPhone/iPad cần <b>iOS 16.4</b> trở lên. Vào <b>Cài đặt → Cài đặt chung → Cập nhật phần mềm</b> để cập nhật, rồi cài app vào màn hình chính.</p>`
+      : `<p class="tbw-lead">Trên iPhone/iPad, thông báo chỉ chạy khi app được thêm vào màn hình chính (iOS 16.4 trở lên).</p>
+        <ol class="tbw-steps">${row('share', 'Trong Safari, bấm nút Chia sẻ', 'iOS 26: bấm ••• rồi Chia sẻ')}${row('plus', 'Chọn “Thêm vào MH chính” → Thêm', 'Bật “Mở dưới dạng ứng dụng web” nếu máy hỏi')}${row('bell', 'Mở app từ biểu tượng mới', 'Đăng nhập, app sẽ hỏi bật thông báo')}</ol>`;
+    return `<div class="tbw-hero">${PW_ICON.bell}</div><h2>Cài app để nhận thông báo</h2>${steps}
+      <div class="tbw-foot"><button class="btn primary" id="tbwLater" type="button">Đã hiểu</button></div>`;
+  }
+  if (v === 'denied') {
+    const how = PUSH.isIOS()
+      ? `${row('bell', 'Mở Cài đặt của iPhone → Thông báo', '')}${row('asg', 'Chọn app VAECO → bật Cho phép thông báo', '')}`
+      : `${row('bell', 'Bấm ổ khóa / ⓘ cạnh địa chỉ web', 'Hoặc giữ biểu tượng app → Thông tin ứng dụng')}${row('asg', 'Chọn Thông báo → Cho phép', '')}`;
+    return `<div class="tbw-hero">${PW_ICON.bell}</div><h2>Thông báo đang bị chặn</h2><p class="tbw-lead">Máy đang chặn thông báo của app, nên bạn sẽ không nhận được lịch ca. Để mở lại:</p>
+      <ol class="tbw-steps">${how}${row('ok', 'Quay lại app, bấm Kiểm tra lại', '')}</ol>${err}
+      <div class="tbw-foot"><button class="btn primary" id="tbwRe" type="button">Kiểm tra lại</button><button class="tbw-later" id="tbwLater" type="button">Để sau</button></div>`;
+  }
+  return `<div class="tbw-hero">${PW_ICON.bell}</div><h2>Bật thông báo lịch ca</h2><p class="tbw-lead">Để không lỡ ca kiểm tra, app sẽ báo cho bạn:</p>
+    <ul class="tbw-list">${row('asg', 'Khi được phân công', 'hoặc khi bị hủy phân công')}${row('sun', '7:00 sáng ngày có ca', 'SAG / ATVSLĐ của bạn hôm đó')}${row('clock', 'Lúc vào ca và trước khi hết ca', 'nếu phiếu chưa nộp')}</ul>${err}
+    <div class="tbw-foot"><button class="btn primary" id="tbwOn" type="button">${PW_ICON.bell}<span>Bật thông báo</span></button><button class="tbw-later" id="tbwLater" type="button">Để sau</button>
+    <p class="tbw-note">Bấm Bật thông báo rồi chọn <b>Cho phép</b> ở hộp thoại của máy. Tắt lúc nào cũng được trong Tài khoản.</p></div>`;
+}
+
+/** Hiện màn bước chào (phủ cả app). */
+function showPushWelcome(v) {
+  if (document.getElementById('pushWelcome')) return;
+  const el = document.createElement('div');
+  el.id = 'pushWelcome'; el.className = 'tbw';
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'tbwTitle');
+  document.body.appendChild(el);
+  document.body.classList.add('locked');
+  const close = (later) => {
+    if (later) tbwLater();
+    tbwDone();
+    el.classList.add('out');
+    document.body.classList.remove('locked');
+    setTimeout(() => el.remove(), 260);
+  };
+  const draw = (view, msg) => {
+    el.innerHTML = `<div class="tbw-card">${pushWelcomeHtml(view, msg)}</div>`;
+    const h = el.querySelector('h2'); if (h) h.id = 'tbwTitle';
+    const b = (id) => el.querySelector('#' + id);
+    if (b('tbwLater')) b('tbwLater').addEventListener('click', () => close(true));
+    if (b('tbwGo')) b('tbwGo').addEventListener('click', () => close(false));
+    if (b('tbwRe')) b('tbwRe').addEventListener('click', () => {
+      if ('Notification' in window && Notification.permission === 'denied') { draw('denied', 'Máy vẫn đang chặn thông báo. Làm theo các bước trên rồi thử lại.'); return; }
+      draw('off');
+    });
+    const on = b('tbwOn');
+    if (on) on.addEventListener('click', async () => {
+      on.disabled = true; on.querySelector('span').textContent = 'Đang bật…';
+      try {
+        await PUSH.enable();
+        tbwDone(); draw('ok'); renderPushBanner();
+        setTimeout(() => { if (document.body.contains(el) && el.querySelector('#tbwGo')) close(false); }, 2500);
+      } catch (e) {
+        draw('Notification' in window && Notification.permission === 'denied' ? 'denied' : 'off', e.message);
+      }
+    });
+    const first = el.querySelector('.tbw-foot .btn'); if (first) first.focus();
+  };
+  draw(v);
 }

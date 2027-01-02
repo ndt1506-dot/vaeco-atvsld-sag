@@ -14,7 +14,7 @@ async function enterApp(fresh) {
     syncNow(false);
   }
   if (fresh) cleanupLocal().catch(() => {});
-  setTimeout(() => { if (S.token) maybePromptPush(); }, 1200);
+  setTimeout(() => { if (S.token) pushOnEnter(); }, 1200); // lần đầu trên máy này: màn Bật thông báo; sau đó hộp nhắc 1 ngày/lần nếu chưa bật
   setTimeout(() => { if (S.token) NGHE.auto(); }, 5000); // tải ngầm bộ nghe offline sau khi màn chính đã xong
 }
 

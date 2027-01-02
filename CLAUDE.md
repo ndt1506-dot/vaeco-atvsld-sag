@@ -479,3 +479,11 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Phát hành: dán `00`, `01`, `10`, `30`, `32`, `33`, `34`, `50` (zone), `70` (và `51`, `60`, `90` nếu máy chủ thật còn thiếu) → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/mo_lai_phieu.test.js`, `node tests/so_luat_quyen.test.js`, `node tests/khac_phuc_checklist.test.js`.
 - Máy chủ thật chạy 4.20.1 từ 02/01/2027 (phiên bản triển khai 44, cùng địa chỉ; quay lại: 43), đủ mọi file như repo, `51`, `60`, `90` không còn bản cũ. `90` trên máy chủ giữ thêm hàm tạm ở cuối. Web không đổi.
+
+## Bước "Bật thông báo" khi mới vào app (web 4.21.0, 1/2027)
+- Chủ app yêu cầu (02/01/2027): thêm phần bật thông báo khi mới vào app. Trước đây chỉ có hộp nhắc nhỏ (`maybePromptPush`, 1 ngày/lần) và dải nhắc trên Thông tin chung / Triển khai.
+- Lần đầu vào app trên một máy (sau đăng nhập, hoặc mở app đã đăng nhập mà chưa thấy bước này): màn riêng phủ cả app, cùng kiểu màn đăng nhập, hiện sau hoạt cảnh mở app (`pushOnEnter` → `showPushWelcome` trong push.js, CSS `.tbw`). Đánh dấu xong ở localStorage `push_welcome_done`; sau đó chưa bật thì hộp nhắc cũ hỏi lại sau 1 ngày như trước.
+- Màn theo trạng thái (`pushWelcomeView`): chưa bật → 3 lúc app báo + nút Bật thông báo / Để sau; iPhone mở bằng Safari → 3 bước cài vào màn hình chính (dưới iOS 16.4 → dặn cập nhật iOS); máy đang chặn → các bước mở chặn + Kiểm tra lại; đã bật sẵn, máy không hỗ trợ, web đội → không hiện. Bật xong hiện "Đã bật thông báo", tự đóng sau 2,5 giây.
+- iPhone: app cài vào màn hình chính có bộ nhớ riêng với Safari, nên mở app từ biểu tượng sẽ thấy lại bước này và bật được (nút là thao tác của người dùng như iOS đòi).
+- Hộp nhắc cũ không ghi cứng tên miền nữa (lấy `location.host`).
+- Máy chủ không đổi. Test: `node tests/bat_thong_bao_luc_dau.test.js`.

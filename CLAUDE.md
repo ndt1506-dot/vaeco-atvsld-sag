@@ -478,3 +478,4 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Web mới chạy được với máy chủ cũ (giữ luật cũ, xét `S.master.version`), nên web và máy chủ lên trước sau đều được.
 - Phát hành: dán `00`, `01`, `10`, `30`, `32`, `33`, `34`, `50` (zone), `70` (và `51`, `60`, `90` nếu máy chủ thật còn thiếu) → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
 - Test: `node tests/mo_lai_phieu.test.js`, `node tests/so_luat_quyen.test.js`, `node tests/khac_phuc_checklist.test.js`.
+- Máy chủ thật chạy 4.20.1 từ 02/01/2027 (phiên bản triển khai 44, cùng địa chỉ; quay lại: 43), đủ mọi file như repo, `51`, `60`, `90` không còn bản cũ. `90` trên máy chủ giữ thêm hàm tạm ở cuối. Web không đổi.

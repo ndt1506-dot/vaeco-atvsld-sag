@@ -1660,3 +1660,51 @@ details.ffix[open] > summary::after { transform: translateY(4px) rotate(225deg);
 .ag .s.to .zb.to, .ag .s.to .zb.na { font-size: 9px; }
 .zb-bcc { display: block; margin-top: 2px; font-size: 9px; color: var(--ink-2); white-space: nowrap; }
 @media (max-width: 640px) { .ag .s.to .zb { width: 26px; height: 26px; font-size: 9.5px; } .ag .s.to .zb.to, .ag .s.to .zb.na { font-size: 8.5px; } }
+
+/* v4.21 – Bước "Bật thông báo" khi mới vào app (js/lib/push.js showPushWelcome): phủ cả app, cùng kiểu màn đăng nhập */
+.tbw { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow-y: auto; color: #EAF6FB;
+  padding: calc(24px + var(--safe-t)) 18px calc(24px + var(--safe-b));
+  background: url("img/bg-streaks.svg") center / cover no-repeat,
+    radial-gradient(50% 30% at 22% 98%, rgba(6, 82, 110, .75) 0%, rgba(6, 82, 110, 0) 100%),
+    radial-gradient(55% 40% at 0% 50%, rgba(1, 28, 42, .85) 0%, rgba(1, 28, 42, 0) 100%),
+    linear-gradient(180deg, #073F55 0%, #05334A 28%, #053246 60%, #06384D 100%);
+  animation: tbwIn .3s ease-out both; }
+.tbw.out { animation: tbwOut .25s ease-in both; }
+@keyframes tbwIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tbwOut { to { opacity: 0; } }
+.tbw-card { width: 100%; max-width: 420px; text-align: center; animation: tbwUp .4s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes tbwUp { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.tbw svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tbw-hero { width: 96px; height: 96px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; color: #10303D;
+  background: linear-gradient(180deg, #FBE29A 0%, #F2C75A 45%, #D9A52B 100%);
+  box-shadow: 0 0 0 10px rgba(242, 199, 90, .12), 0 0 0 22px rgba(242, 199, 90, .06), 0 10px 30px rgba(0, 0, 0, .35); }
+.tbw-hero svg { width: 46px; height: 46px; stroke-width: 1.9; transform-origin: 50% 12%; animation: tbwRing 2.4s ease-in-out .5s 2; }
+@keyframes tbwRing { 0%, 30%, 100% { transform: none; } 5% { transform: rotate(14deg); } 10% { transform: rotate(-12deg); } 15% { transform: rotate(8deg); } 20% { transform: rotate(-5deg); } 25% { transform: rotate(2deg); } }
+.tbw-hero-ok { background: linear-gradient(180deg, #7FD89A 0%, #3DB565 55%, #2E9E4F 100%); color: #fff; }
+.tbw-hero-ok svg { animation: none; stroke-width: 2.6; }
+.tbw h2 { font-size: 24px; font-weight: 800; margin: 0 0 8px; color: #fff; }
+.tbw-lead { margin: 0 auto 18px; max-width: 340px; color: rgba(234, 246, 251, .82); font-size: 15px; line-height: 1.5; }
+.tbw-lead b { color: #F2CD68; }
+.tbw-list, .tbw-steps { list-style: none; margin: 0 0 18px; padding: 6px 0; text-align: left; background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 16px; }
+.tbw-list li, .tbw-steps li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.tbw-list li + li, .tbw-steps li + li { border-top: 1px solid rgba(255, 255, 255, .08); }
+.tbw-list i, .tbw-steps i { flex: 0 0 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: #F2CD68; background: rgba(242, 199, 90, .14); }
+.tbw-list i svg, .tbw-steps i svg { width: 21px; height: 21px; }
+.tbw-list b, .tbw-steps b { display: block; font-size: 15px; color: #fff; font-weight: 700; }
+.tbw-list small, .tbw-steps small { display: block; margin-top: 1px; font-size: 13px; color: rgba(234, 246, 251, .66); }
+.tbw-steps { counter-reset: tbw; }
+.tbw-steps i { position: relative; }
+.tbw-steps li i::after { counter-increment: tbw; content: counter(tbw); position: absolute; right: -5px; top: -5px; width: 17px; height: 17px; border-radius: 50%;
+  background: #F2C75A; color: #10303D; font-size: 11px; font-weight: 800; line-height: 17px; font-style: normal; text-align: center; }
+.tbw-err { margin: -6px 0 14px; padding: 9px 12px; border-radius: 10px; background: rgba(208, 52, 44, .18); border: 1px solid rgba(255, 140, 130, .45); color: #FFD9D5; font-size: 14px; }
+.tbw-foot { display: grid; gap: 6px; }
+.tbw-foot .btn.primary { min-height: 52px; font-size: 16px; color: #10303D; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: linear-gradient(180deg, #FBE29A 0%, #F2C75A 45%, #D9A52B 100%); box-shadow: 0 6px 18px rgba(217, 165, 43, .35), inset 0 1px 0 rgba(255, 255, 255, .6); }
+.tbw-foot .btn.primary:hover { filter: brightness(1.05); background: linear-gradient(180deg, #FBE29A 0%, #F2C75A 45%, #D9A52B 100%); }
+.tbw-foot .btn.primary svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.tbw-later { background: none; border: 0; color: rgba(234, 246, 251, .75); font: inherit; font-size: 15px; font-weight: 600; padding: 12px; cursor: pointer; }
+.tbw-later:hover { color: #fff; }
+.tbw-note { margin: 4px 0 0; font-size: 12.5px; color: rgba(234, 246, 251, .58); line-height: 1.45; }
+.tbw-note b { color: rgba(234, 246, 251, .85); }
+@media (prefers-reduced-motion: reduce) { .tbw, .tbw-card, .tbw-hero svg { animation: none; } }

@@ -166,7 +166,7 @@ async function exportCsv(kind, f) {
   const tag = `${f.date_from}_${f.date_to}`;
   if (kind === 'phieu') {
     downloadCsv(`phieu_${tag}.csv`, [[(x) => fmtDate(x.shift_date), 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], ['vaeco_id', 'VAECO ID'], ['full_name', 'Họ tên'],
-      ['work_code', 'Ca'], [(r) => (r.status === 'submitted' ? 'Đã nộp' : 'Chưa nộp'), 'Trạng thái'], ['done', 'Đã chấm'], ['total', 'Tổng mục'], ['nil', 'NIL'], ['finding', 'FINDING'], ['open_findings', 'Finding mở'], [(r) => fmtTime(r.submitted_at), 'Nộp lúc']], j.rows);
+      ['work_code', 'Ca'], [(r) => (r.status === 'submitted' ? 'Đã nộp' : 'Chưa nộp'), 'Trạng thái'], ['done', 'Đã chấm'], ['total', 'Tổng mục'], ['nil', 'NIL'], ['finding', 'FINDING'], ['open_findings', 'Finding mở'], [(r) => fmtTime(r.submitted_at), 'Nộp lúc'], [(r) => lamBuText(r), 'Làm bù']], j.rows);
   } else if (kind === 'findings') {
     downloadCsv(`finding_${tag}.csv`, [[(x) => fmtDate(x.shift_date), 'Ngày'], [(r) => teamName(r.team), 'Đội'], ['branch', 'Nhánh'], ['zone', 'Zone'], ['to', 'Tổ'], [(r) => buoiLabel(r.buoi), 'Buổi'],
       ['item_group', 'Hạng mục'], ['note', 'Mô tả'], ['reported_name', 'Người báo'], [(r) => fmtTime(r.reported_at), 'Thời điểm'], [(r) => (r.fix_status === 'CLOSED' ? 'Đã khắc phục' : 'Đang mở'), 'Khắc phục'], ['fix_note', 'Nội dung khắc phục'],

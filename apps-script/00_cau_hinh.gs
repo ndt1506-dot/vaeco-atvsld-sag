@@ -20,7 +20,7 @@
  * Mọi file dùng chung tên hàm/hằng số. File này phải đứng đầu (hằng số dùng chung). Lệnh ping trả `files` = phiên bản từng file.
  */
 
-const VERSION = '4.21.0';
+const VERSION = '4.22.0';
 const TZ = 'Asia/Ho_Chi_Minh';
 const LINKBCC_ID_DEFAULT = '__LINKBCC_ID__'; // file "Tổng hợp bảng chấm công" (điền khi cài trên máy chủ, không để trong repo công khai)
 const ROOT_FOLDER_NAME = 'VAECO_SAG_ATVSLD';
@@ -91,7 +91,8 @@ const MON = {
     'created_by', 'created_at', 'updated_by', 'updated_at'],
   PHIEU: ['phieu_id', 'shift_date', 'team', 'branch', 'vaeco_id', 'full_name', 'to', 'zone', 'status', 'total', 'done',
     'nil', 'finding', 'open_findings', 'first_finding_at', 'started_at', 'submitted_at', 'updated_by', 'updated_at',
-    'reopened_at', 'reopened_by', 'reopen_until', 'first_submitted_at'], // v4.20: phiếu được mở lại
+    'reopened_at', 'reopened_by', 'reopen_until', 'first_submitted_at', // v4.20: phiếu được mở lại
+    'lam_bu_at', 'lam_bu_by'], // v4.22: phiếu quên nộp được mở để làm bù sau ngày được giao (lúc mở, người mở)
   KET_QUA: ['record_id', 'phieu_id', 'shift_date', 'team', 'branch', 'to', 'zone', 'item_id', 'item_group', 'buoi', 'status', 'note',
     'finding_id', 'vaeco_id', 'full_name', 'created_at', 'updated_at', 'synced_at'],
   PHAT_HIEN: ['finding_id', 'record_id', 'phieu_id', 'shift_date', 'team', 'branch', 'to', 'zone', 'buoi', 'item_id', 'item_group',
@@ -101,4 +102,4 @@ const MON = {
 };
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_00_cau_hinh_() { return '4.21.0'; }
+function ver_00_cau_hinh_() { return '4.22.0'; }

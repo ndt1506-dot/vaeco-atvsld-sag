@@ -126,7 +126,7 @@ async function openQuickSheet() {
 /** Ghi FINDING + ảnh vào một chỗ chấm của phiếu đang điền (mỗi lần chụp nhanh = 1 finding mới) */
 async function quickSave(ph, key, photo, note) {
   const cur = await DB.get('phieus', ph.phieu_id);
-  if (!cur || cur.status === 'submitted') throw new Error('Phiếu đã nộp – nhờ P2/P3 mở lại');
+  if (!cur || cur.status === 'submitted') throw new Error('Phiếu đã nộp – nhờ P1/P2/P3 mở lại');
   if (dayState(cur.asg)) throw new Error('Đã hết giờ điền phiếu này');
   await loadPhieu(cur);
   const l = lineByKey(key);

@@ -170,9 +170,11 @@ function bannersHtml(ph, lock) {
   let h = '';
   if (ph.mau) return ph.status === 'submitted' ? `<div class="sub-banner ok"><b>Đã nộp thử lúc ${fmtTime(ph.submitted_at)}</b><span>Phiếu thật nộp xong cũng khóa như thế này. Phiếu mẫu không được gửi đi; bấm “Làm lại” để thử lại từ đầu.</span></div>` : '';
   if (ph.status === 'submitted') {
-    h += `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'} Cần sửa hoặc ghi thêm finding: nhờ P2/P3 mở lại phiếu. Phần khắc phục của từng finding vẫn cập nhật được sau khi nộp.</span></div>`;
+    h += `<div class="sub-banner ok"><b>Đã nộp${ph.submitted_at ? ' lúc ' + fmtTime(ph.submitted_at) : ''}</b><span>${ph.sync === 'synced' ? 'Đã gửi lên hệ thống.' : 'Chờ gửi khi có mạng.'} Cần sửa hoặc ghi thêm finding: nhờ P1/P2/P3 mở lại phiếu. Phần khắc phục của từng finding vẫn cập nhật được sau khi nộp.</span>${ph.asg.lam_bu_at ? `<span>${esc(lamBuText(ph.asg))}.</span>` : ''}</div>`;
   } else if (lock) {
-    h += `<div class="sub-banner ${lock === 'future' ? 'info' : 'bad'}"><b>${lock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã hết giờ điền phiếu ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>${lock === 'future' ? 'Đây là bản xem trước, đến ngày mới chấm được.' : 'Phiếu chỉ điền được trong ngày được phân công (ca đêm: đến 1 giờ sau khi hết ca).'}</span></div>`;
+    h += `<div class="sub-banner ${lock === 'future' ? 'info' : 'bad'}"><b>${lock === 'future' ? `Chưa đến ngày ${fmtDate(date)}` : `Đã hết giờ điền phiếu ngày ${fmtDate(date)} – phiếu chưa nộp`}</b><span>${lock === 'future' ? 'Đây là bản xem trước, đến ngày mới chấm được.' : 'Phiếu chỉ điền được trong ngày được phân công (ca đêm: đến 1 giờ sau khi hết ca). Cần làm bù thì nhờ P1/P2/P3 của đội mở phiếu.'}</span></div>`;
+  } else if (dangMoLai(ph.asg) && ph.asg.lam_bu_at) {
+    h += `<div class="sub-banner info"><b>Làm bù phiếu ngày ${fmtDate(date)}</b><span>${esc(userName(ph.asg.reopened_by))} mở phiếu lúc ${fmtTime(ph.asg.reopened_at)}. Chấm đủ rồi ký nộp trước ${fmtTime(ph.asg.reopen_until)}. Phiếu sẽ ghi là làm bù.</span></div>`;
   } else if (dangMoLai(ph.asg)) {
     h += `<div class="sub-banner info"><b>${esc(userName(ph.asg.reopened_by))} đã mở lại phiếu lúc ${fmtTime(ph.asg.reopened_at)}</b><span>Kiểm tra lại, ghi thêm finding rồi ký nộp lại trước ${fmtTime(ph.asg.reopen_until)}.</span></div>`;
   } else if (moTamPhieu(date) && Date.now() >= phaseWindow(ph.asg).close) {
@@ -434,7 +436,7 @@ function flingOut(row, l) {
 }
 /** Được chấm việc này lúc này không (đúng ngày, phần đã mở, phiếu chưa nộp) */
 function canEdit(l) {
-  if (DP.ph.status === 'submitted') { toast(DP.ph.mau ? 'Phiếu mẫu đã nộp thử – bấm “Làm lại” để chấm lại' : 'Phiếu đã nộp – cần sửa thì nhờ P2/P3 mở lại', 'warn'); return false; }
+  if (DP.ph.status === 'submitted') { toast(DP.ph.mau ? 'Phiếu mẫu đã nộp thử – bấm “Làm lại” để chấm lại' : 'Phiếu đã nộp – cần sửa thì nhờ P1/P2/P3 mở lại', 'warn'); return false; }
   const lock = DAY_LOCK();
   if (lock) { toast(lock === 'future' ? `Chưa đến ngày ${fmtDate(DP.ph.asg.shift_date)}` : 'Đã hết giờ điền phiếu này', 'warn'); return false; }
   const p = phaseOf(l);
@@ -787,6 +789,7 @@ function zaloText() {
       else { L.push(`${head}: ${list.length} finding`); list.forEach((f, i) => L.push(`   ${i + 1}) ${line(f)}`)); }
     });
   } else L.push('✅ KẾT QUẢ: NIL FINDING (không có FINDING).');
+  if (a.lam_bu_at) L.push(`🕘 ${lamBuText(a)}`);
   L.push(ph.status === 'submitted' ? `📨 Đã nộp lúc ${fmtTime(ph.submitted_at)}` : '📝 Phiếu chưa nộp');
   return L.join('\n');
 }
@@ -799,6 +802,7 @@ function signHtml(ph) {
     ${sg && sg.img ? `<img class="cks-img" src="${sg.img}" alt="Chữ ký">` : `<div class="cks-blank">${sg ? '' : 'Chưa ký'}</div>`}
     <div class="cks-name">${sg ? esc(sg.name) : '&nbsp;'}</div>
     ${sg ? `<div class="cks-time">Ký lúc ${fmtTime(sg.at)}</div>` : ''}
+    ${ph.asg.lam_bu_at ? `<div class="cks-time">${esc(lamBuText(ph.asg))}</div>` : ''}
   </div>`;
 }
 
@@ -813,7 +817,7 @@ function openSignSheet(submit) {
         <input class="input" id="sgName" value="${esc(cur.name || `${S.user.full_name} - ${S.user.vaeco_id}`)}" autocomplete="off"></label>
       <div class="field"><span class="sg-row">Chữ ký tay <button class="link danger" id="sgClear" type="button">Xóa nét vẽ</button></span>
         <div class="sg-pad"><canvas id="sgCanvas"></canvas><div class="sg-hint" id="sgHint">Ký vào đây</div></div>
-        <small class="muted">${submit ? 'Sau khi nộp không sửa được, trừ khi P2/P3 mở lại. ' : ''}${ph.mau ? 'Bản mẫu: chữ ký không được lưu.' : 'Chữ ký lưu trên máy này và hiện ở chân phiếu khi In / PDF.'}</small></div>`,
+        <small class="muted">${submit ? 'Sau khi nộp không sửa được, trừ khi P1/P2/P3 mở lại. ' : ''}${ph.mau ? 'Bản mẫu: chữ ký không được lưu.' : 'Chữ ký lưu trên máy này và hiện ở chân phiếu khi In / PDF.'}</small></div>`,
     foot: `<button class="btn ghost" id="sgCancel" type="button">${submit ? 'Để sau' : 'Hủy'}</button><button class="btn ${submit ? 'ok-solid' : 'primary'}" id="sgSave" type="button">${submit ? 'Ký & nộp phiếu' : 'Áp dụng chữ ký'}</button>`,
   });
   $('#sgCancel').addEventListener('click', closeSheet, { once: true });

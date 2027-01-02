@@ -88,7 +88,7 @@ function factsThang_(ym) {
       to: b.to, zone: b.zone, ma_cong: a ? a.work_code : '', con_phan_cong: a ? (truthy_(a.active) ? 'Có' : 'Đã bỏ') : 'Không thấy',
       trang_thai: !p ? 'Chưa làm' : x.status === 'submitted' ? 'Đã nộp' : 'Đang làm', tong: tong, da_lam: done, nil: so_(x.nil), finding: so_(x.finding),
       finding_mo: so_(x.open_findings), ty_le_xong: tong ? Math.round(done / tong * 1000) / 1000 : '', bat_dau: x.started_at || '', nop_luc: x.submitted_at || '',
-      phut_lam: x.submitted_at ? soPhut_(x.started_at, x.first_submitted_at || x.submitted_at) : '', nop_dung_ngay: x.submitted_at ? (dayOf_(x.first_submitted_at || x.submitted_at) === ngay ? 'Có' : 'Không') : '',
+      phut_lam: x.submitted_at && !x.lam_bu_at ? soPhut_(x.started_at, x.first_submitted_at || x.submitted_at) : '', nop_dung_ngay: x.submitted_at ? (dayOf_(x.first_submitted_at || x.submitted_at) === ngay ? 'Có' : 'Không') : '',
       phieu_id: b.asg_id || x.phieu_id };
   };
   asg.forEach((a) => { if (!truthy_(a.active) && !pm[a.asg_id]) return; seen[a.asg_id] = 1; out.F_PHIEU.push(dong(a, pm[a.asg_id])); });
@@ -194,4 +194,4 @@ function caiKhoPhanTich() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_70_phan_tich_() { return '4.21.0'; }
+function ver_70_phan_tich_() { return '4.22.0'; }

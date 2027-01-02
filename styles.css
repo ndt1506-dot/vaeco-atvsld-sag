@@ -1133,6 +1133,7 @@ textarea, select, input { font-family: inherit; }
 .psn-b em.src { flex: 0 0 100%; font-weight: 600; text-align: right; white-space: normal; } /* v4.16.2: finding từ phiếu (vấn đề) hay báo nhanh; v4.17.3: đang mở chữ đỏ, đã khắc phục chữ xanh */
 .psn-b em.src .mo { color: #A3201B; }
 .psn-b em.src .xong { color: #176A26; }
+.psn-b em.src .bu { color: #8A5300; } /* v4.22: phiếu làm bù */
 .psn-b + .psn-b { margin-top: 4px; padding-top: 3px; border-top: 1px solid rgba(15, 33, 82, .18); } /* đường mảnh ngăn hai nhánh (v4.17.5) */
 .psn-b em.src span span { white-space: nowrap; }
 .psn.st-finding { background: linear-gradient(180deg, #FFE0DE, #FFD2CF); border-color: #F39A95; }

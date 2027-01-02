@@ -173,6 +173,8 @@ const MO_TAM_PHIEU = { tu: '2026-12-01', den: '2026-12-31', mo: Date.parse('2026
 const moTamPhieu = (date, now = Date.now()) => date >= MO_TAM_PHIEU.tu && date <= MO_TAM_PHIEU.den && now >= MO_TAM_PHIEU.mo && now < MO_TAM_PHIEU.dong;
 /** Phiếu được P1/P2/P3 mở lại và còn hạn điền lại (khớp dangMoLai_ ở máy chủ) */
 const dangMoLai = (asg, now = Date.now()) => !!asg.reopen_until && now < Date.parse(asg.reopen_until);
+/** Phiếu quên nộp, được mở sau ngày được giao để làm bù (máy chủ 4.22). Dấu này ở lại mãi, kể cả khi đã nộp. */
+const lamBuText = (asg) => (asg.lam_bu_at ? `Làm bù – ${userName(asg.lam_bu_by)} mở lúc ${fmtTime(asg.lam_bu_at)}` : '');
 /** Phiếu của ngày đã qua, chỉ điền được vì đang được mở lại: không tự nhận ảnh chụp nhanh, không tự mở thay phiếu hôm nay */
 const moLaiQuaNgay = (asg, now = Date.now()) => dangMoLai(asg, now) && now >= phaseWindow(asg).close;
 /** '' = đang trong khung điền · 'future' = chưa đến ngày · 'past' = đã khóa */

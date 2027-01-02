@@ -92,10 +92,10 @@ function renderMyWork(list) {
 function phieuPill(p) {
   const st = dayState(p.asg);
   if (p.status !== 'submitted' && st === 'future') return '<span class="pill gray">Chưa đến ngày</span>';
-  if (p.status !== 'submitted' && !st && dangMoLai(p.asg)) return `<span class="pill warn">Mở lại · nộp trước ${fmtTime(p.asg.reopen_until)}</span>`;
-  if (p.status !== 'submitted' && st === 'past' && p.asg.reopened_at) return '<span class="pill bad">Hết hạn mở lại – chưa nộp lại</span>';
+  if (p.status !== 'submitted' && !st && dangMoLai(p.asg)) return `<span class="pill warn">${p.asg.lam_bu_at ? 'Làm bù' : 'Mở lại'} · nộp trước ${fmtTime(p.asg.reopen_until)}</span>`;
+  if (p.status !== 'submitted' && st === 'past' && p.asg.reopened_at) return `<span class="pill bad">${p.asg.lam_bu_at ? 'Hết hạn làm bù – chưa nộp' : 'Hết hạn mở lại – chưa nộp lại'}</span>`;
   if (p.status !== 'submitted' && st === 'past') return `<span class="pill bad">Quá ngày${Number(p.done) ? ` · ${p.done}/${p.total}` : ''} – không nộp</span>`;
-  if (p.status === 'submitted') return `<span class="pill ${p.asg.finding || p.finding ? 'bad' : 'ok'}">Đã nộp${p.submitted_at ? ' ' + fmtHM(p.submitted_at) : ''}</span>`;
+  if (p.status === 'submitted') return `<span class="pill ${p.asg.finding || p.finding ? 'bad' : 'ok'}">Đã nộp${p.submitted_at ? ' ' + fmtHM(p.submitted_at) : ''}${p.asg.lam_bu_at ? ' · làm bù' : ''}</span>`;
   if (Number(p.done) > 0) return `<span class="pill warn">Đang làm ${p.done}/${p.total}</span>`;
   return '<span class="pill gray">Chưa làm</span>';
 }

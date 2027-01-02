@@ -72,7 +72,7 @@ function saveBatch_(b, me) {
       const a = asg[pid];
       if (!a || !truthy_(a.active)) return 'Phiếu không còn trong phân công';
       if (normId_(a.vaeco_id) !== normId_(me.vaeco_id)) return 'Chỉ người được phân công mới điền được phiếu này';
-      if (before[pid] === 'submitted') return 'Phiếu đã nộp – nhờ P2/P3 mở lại nếu cần sửa';
+      if (before[pid] === 'submitted') return 'Phiếu đã nộp – nhờ P1/P2/P3 mở lại nếu cần sửa';
       return '';
     };
     // v4.20: phiếu đang được mở lại thì điền, nộp được đến reopen_until dù đã qua ngày
@@ -147,6 +147,7 @@ function saveBatch_(b, me) {
       let r = pmap[h.phieu_id];
       if (!r) { r = { phieu_id: h.phieu_id, status: 'draft', started_at: h.started_at || now_() }; P_[ymOf_(a.shift_date)].rows.push(r); pmap[h.phieu_id] = r; }
       Object.assign(r, { shift_date: a.shift_date, team: a.team, branch: a.branch, vaeco_id: a.vaeco_id, full_name: a.full_name, to: a.to, zone: a.zone });
+      if (!r.started_at) r.started_at = h.started_at || now_(); // dòng phiếu do reopenPhieu_ tạo sẵn để làm bù
       if (h.total !== undefined) r.total = Number(h.total) || 0;
       if (h.done !== undefined) r.done = Number(h.done) || 0;
       if (h.status === 'submitted' && r.status !== 'submitted') { r.status = 'submitted'; r.submitted_at = h.submitted_at || now_(); }
@@ -196,40 +197,48 @@ function dangMoLai_(r, when) {
   return (isNaN(t) ? Date.now() : t) < new Date(r.reopen_until).getTime();
 }
 /** Mở lại phiếu đã nộp để người được phân công hôm đó kiểm tra lại và ghi thêm finding (P1, P2, P3 của đội; v4.20: cả khi đã qua ngày).
+ *  v4.22: phiếu của ngày đã qua mà chưa nộp lần nào (chưa làm hoặc làm dở) cũng mở được để làm bù; phiếu mang dấu lam_bu_at, lam_bu_by mãi về sau.
  *  Phiếu mở lại mà hết hạn chưa nộp lại thì mở lại được lần nữa. Sổ tháng đã đóng thì không, trừ phiếu của hôm qua (như uploadPhoto_). */
 function reopenPhieu_(b, me) {
   const d = phieuDate_(b.phieu_id);
   if (!d) throw new Error('Mã phiếu không hợp lệ');
   const ym = ymOf_(d);
-  let r = null;
+  let r = null, bu = false;
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const t = mtab_(ym, 'PHIEU', false);
-    r = t && t.rows.find((x) => x.phieu_id === b.phieu_id);
-    if (!r) throw new Error('Không tìm thấy phiếu');
-    assertTeam_(me, r.team);
     const a = mrows_(ym, 'PHAN_CONG').find((x) => x.asg_id === b.phieu_id);
+    const t = mtab_(ym, 'PHIEU', !!a); // chưa ai chấm thì phiếu chưa có dòng trong PHIEU
+    r = (t && t.rows.find((x) => x.phieu_id === b.phieu_id)) || null;
+    if (!a && !r) throw new Error('Không tìm thấy phiếu');
+    assertTeam_(me, (r || a).team);
     if (!a || !truthy_(a.active)) throw new Error('Phiếu không còn trong phân công');
-    if (r.status !== 'submitted' && !r.reopened_at) throw new Error('Phiếu chưa nộp nên không cần mở lại');
+    bu = (!r || r.status !== 'submitted') && !(r && r.first_submitted_at); // chưa nộp lần nào
+    if (bu && Date.now() < fillClose_(d, a.work_code)) throw new Error('Phiếu chưa nộp và còn trong giờ điền nên không cần mở');
     if (dangMoLai_(r)) throw new Error('Phiếu này đang được mở lại rồi');
     if (props_().getProperty(P + 'CLOSED_' + ym) && d < addDays_(ymd_(), -1)) throw new Error('Sổ tháng ' + ymLabel_(ym) + ' đã đóng – ghi finding mới bằng Báo nhanh');
-    if (!r.first_submitted_at) r.first_submitted_at = r.submitted_at;
+    if (!r) {
+      r = { phieu_id: a.asg_id, shift_date: a.shift_date, team: a.team, branch: a.branch, vaeco_id: a.vaeco_id, full_name: a.full_name, to: a.to, zone: a.zone };
+      t.rows.push(r);
+    }
+    if (bu) { r.lam_bu_at = now_(); r.lam_bu_by = me.vaeco_id; }
+    else if (!r.first_submitted_at) r.first_submitted_at = r.submitted_at;
     r.status = 'draft'; r.submitted_at = '';
     r.reopened_at = now_(); r.reopened_by = me.vaeco_id;
     r.reopen_until = Utilities.formatDate(new Date(Date.now() + REOPEN_HOURS * 36e5), TZ, "yyyy-MM-dd'T'HH:mm:ssXXX");
     r.updated_by = me.vaeco_id; r.updated_at = now_(); r._dirty = true;
     save_(t);
   } finally { lock.releaseLock(); }
-  audit_(me, 'reopenPhieu', b.phieu_id, r.reopen_until);
+  audit_(me, bu ? 'moLamBu' : 'reopenPhieu', b.phieu_id, r.reopen_until);
   if (normId_(r.vaeco_id) !== normId_(me.vaeco_id)) {
     try {
-      pushSend_([{ to: r.vaeco_id, tag: 'reopen-' + r.phieu_id, url: './#deploy', title: 'Kiểm tra lại checklist ' + BRANCH_LABEL[r.branch] + ' ngày ' + fmtVn_(d),
-        body: me.full_name + ' đã mở lại phiếu của bạn. Kiểm tra lại, ghi thêm finding rồi ký nộp lại trước ' + Utilities.formatDate(new Date(r.reopen_until), TZ, 'HH:mm dd/MM') + '.' }]);
+      const han = Utilities.formatDate(new Date(r.reopen_until), TZ, 'HH:mm dd/MM');
+      pushSend_([{ to: r.vaeco_id, tag: 'reopen-' + r.phieu_id, url: './#deploy', title: (bu ? 'Làm bù checklist ' : 'Kiểm tra lại checklist ') + BRANCH_LABEL[r.branch] + ' ngày ' + fmtVn_(d),
+        body: me.full_name + (bu ? ' đã mở phiếu bạn chưa nộp để làm bù. Chấm đủ rồi ký nộp trước ' : ' đã mở lại phiếu của bạn. Kiểm tra lại, ghi thêm finding rồi ký nộp lại trước ') + han + '.' }]);
     } catch (e) { Logger.log('Lỗi gửi thông báo mở lại phiếu: ' + e); }
   }
   return { ok: true, phieu: pub_(r) };
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_32_phieu_() { return '4.20.0'; }
+function ver_32_phieu_() { return '4.22.0'; }

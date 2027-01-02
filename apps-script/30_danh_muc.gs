@@ -30,7 +30,8 @@ function asgOut_(a, ph, co) {
     to: a.to, zone: a.zone, work_code: a.work_code || '', state: st, status: p.status || '', done: Number(p.done) || 0, total: Number(p.total) || 0,
     nil: Number(p.nil) || 0, finding: Number(p.finding) || 0, open_findings: Number(p.open_findings) || 0,
     first_finding_at: p.first_finding_at || '', submitted_at: p.submitted_at || '', started_at: p.started_at || '',
-    reopened_at: p.reopened_at || '', reopened_by: p.reopened_by || '', reopen_until: p.reopen_until || '', co: co || [] };
+    reopened_at: p.reopened_at || '', reopened_by: p.reopened_by || '', reopen_until: p.reopen_until || '',
+    lam_bu_at: p.lam_bu_at || '', lam_bu_by: p.lam_bu_by || '', first_submitted_at: p.first_submitted_at || '', co: co || [] };
 }
 
 function master_(b, me) {
@@ -127,4 +128,4 @@ function setNA_(b, me) {
 function uniqDates_(a) { const o = []; (Array.isArray(a) ? a : []).forEach((d) => { d = String(d || ''); if (isYmd_(d) && o.indexOf(d) < 0) o.push(d); }); return o.sort(); }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_30_danh_muc_() { return '4.20.0'; }
+function ver_30_danh_muc_() { return '4.22.0'; }

@@ -240,7 +240,7 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - `sw.js` chỉ xóa bộ đệm có tên `vaeco-sag-atvsld-…`: web đội dùng chung bộ đệm cùng tên miền. Giữ tiền tố này khi đổi `VERSION`.
 - Mọi đường dẫn file trong app phải là tương đối (`js/…`, `./…`), không bắt đầu bằng `/`, để chạy được ở `/atvsld/`.
 - Thêm file/thư mục mới ở gốc repo mà app cần: thêm vào `FILES` trong `deploy/update-atvsld.sh` của web đội.
-- Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` mỗi 5 phút (`squad5-atvsld.timer`).
+- Phát hành: máy chủ trước, web sau. App ở web đội tự lấy `main` 5 tiếng một lần (0h05, 5h05, 10h05, 15h05, 20h05, `squad5-atvsld.timer`).
 
 ## Checklist theo đầu / giữa / cuối ca (web 4.9.0 – 4.17.11, từ 4.18.0 chỉ còn để mở phiếu cũ)
 - Phiếu mới chấm theo mục "Quay lại checklist trước 4.9" ở cuối file. Phần dưới đây mô tả phiếu đã chấm bằng bản 4.9 – 4.17 mà app vẫn mở, xem và làm nốt được.
@@ -486,3 +486,15 @@ Thêm một action API: viết hàm `xxx_(b, me)` trong file nghiệp vụ phù 
 - Dữ liệu cũ (`Thang`, `Anh_Finding`, `Luu_tru`): chạy tay `gomDriveTheoThang()` một lần sau khi triển khai; chỉ chuyển chỗ, mã tệp giữ nguyên; `con_nua: true` thì chạy lại. Không chạy trong khoảng 0:00–1:30 (lượt quét, đóng sổ, sổ phân tích).
 - Test: `node tests/drive_theo_thang.test.js`.
 - Máy chủ thật chạy 4.21.0 từ 02/01/2027 (phiên bản triển khai 45, cùng địa chỉ; quay lại: 44). Đã chạy `gomDriveTheoThang()` cùng ngày: 5 sổ về đúng thư mục, 69 ảnh còn đủ, 11 ảnh khắc phục đã tách riêng. Còn thư mục cũ `Thang`, `Anh_Finding`, `Luu_tru` vì chỉ tài khoản chủ hệ thống xóa được; hai sổ trống 12/2027, 01/2030 vẫn nằm trong `Thang`.
+
+## Mở phiếu quên nộp để làm bù (web 4.22.0 / máy chủ 4.22.0, 1/2027)
+- Chủ app chọn (02/01/2027): P1, P2, P3 của đội mở được phiếu chưa nộp của ngày đã qua (chưa làm hoặc làm dở), hạn 24 giờ, phiếu ghi rõ "Làm bù" và tên người mở. Trước đó `reopenPhieu_` chỉ nhận phiếu đã từng nộp.
+- Vẫn là lệnh `reopenPhieu`. Chưa nộp lần nào (`first_submitted_at` trống) và đã qua giờ điền (`fillClose_`) thì là làm bù; chưa có dòng trong PHIEU thì tạo. AUDIT_LOG ghi `moLamBu`. Chỉ người được phân công điền và ký; họ nhận thông báo đẩy. Quá hạn thì khóa, mở được lần nữa.
+- Cột mới ở cuối tab PHIEU (tự thêm): `lam_bu_at`, `lam_bu_by`. Dấu ở lại mãi, kể cả khi phiếu nộp rồi được mở lại.
+- Nơi hiện dấu (`lamBuText` trong hang_muc.js): thẻ người (dòng "Làm bù"), bảng xem phiếu, Việc của tôi, màn chấm, chân bản in, báo cáo Zalo, file CSV phiếu.
+- Thống kê và báo cáo tháng vẫn đếm phiếu làm bù là đã nộp; sổ phân tích ghi `nop_dung_ngay` = Không và để trống `phut_lam`.
+- Sổ tháng đã đóng: chỉ mở được phiếu của hôm qua, như mở lại phiếu.
+- Web mới với máy chủ cũ: không có nút. Web cũ với máy chủ mới: người được mở vẫn chấm được, chỉ thiếu chữ "Làm bù".
+- Phát hành: dán `00`, `30`, `32`, `70` → triển khai phiên bản mới → gộp web. Không phải chạy hàm nào.
+- Test: `node tests/mo_lai_phieu.test.js`.
+- Máy chủ thật chạy 4.22.0 từ 02/01/2027 (phiên bản triển khai 46, cùng địa chỉ; quay lại: 45); web 4.22.0 lên Netlify cùng ngày.

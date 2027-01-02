@@ -327,10 +327,10 @@ function dayPeople(ps) {
     const brs = BR_ORDER.map((b) => ({ b, x: branchSum(p, b) })).filter(({ x }) => x.a || x.qn).map((o) => Object.assign(o, { s: brState(o.x), run: !!o.x.a && o.x.a.status !== 'submitted' && o.x.a.done > 0 }));
     const rows = brs.map(({ b, x, s, run }) => {
       const pct = run ? donePct([x.a]) + '%' : '';
-      say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : ''].filter(Boolean).join(', '));
+      say.push(BR[b] + (x.a ? '' : ' (báo nhanh)') + ': ' + [x.open ? openSrc(x).join(' + ') + ' đang mở' : '', fixSrc(x).length ? fixSrc(x).join(' + ') + ' đã khắc phục' : '', run ? `đang làm ${x.a.done}/${x.a.total || '?'} (${pct})` : s === 'st-todo' ? 'chưa làm' : x.a && x.a.status === 'submitted' ? 'đã nộp' : '', x.a ? lamBuText(x.a) : ''].filter(Boolean).join(', '));
       const mo = openSrc(x), xong = fixSrc(x), nhom = (c, l) => `<span class="${c}">${l.map((t) => `<span>${t}</span>`).join(' + ')}</span>`;
       const right = x.a ? pctOf(x.a) + '%' : '<i>Không phân công</i>'; // cùng dòng với tên nhánh luôn có tiến trình: chưa làm 0%, đã nộp 100%; không được phân mà có báo nhanh thì ghi rõ (v4.17.9, ý chủ app)
-      const nguon = [mo.length ? nhom('mo', mo) : '', xong.length ? nhom('xong', xong) : ''].filter(Boolean); // dưới dòng tiến trình, bên phải, mỗi màu một dòng: đang mở rồi đã khắc phục
+      const nguon = [mo.length ? nhom('mo', mo) : '', xong.length ? nhom('xong', xong) : '', x.a && x.a.lam_bu_at ? '<span class="bu">Làm bù</span>' : ''].filter(Boolean); // dưới dòng tiến trình, bên phải, mỗi màu một dòng: đang mở rồi đã khắc phục
       return `<span class="psn-b"><span class="${b === 'SAG' ? 'sag' : 'atv'}">${BR[b]}</span><em>${right}</em>${nguon.map((h) => `<em class="src">${h}</em>`).join('')}</span>`;
     }).join('');
     const late = isLate(p), line = lineOf(p); // góc thẻ: LUF đen, VNA vàng, cùng màu với dải tàu
@@ -444,7 +444,8 @@ function drawPhieuSheet(pid, j) {
   const isMine = S.user.vaeco_id === a.vaeco_id;
   // Mở lại phiếu: đang trong ngày thì như cũ; qua ngày thì cần máy chủ 4.20 và sổ tháng chưa đóng (phiếu hôm qua luôn được)
   const nop = a.status === 'submitted', qua = dayState(a) === 'past', mayMoi = verGte(S.master.version, '4.20.0');
-  const coMoLai = canReopen(a.team) && (nop || (qua && !!a.reopened_at)) && (!qua || mayMoi);
+  const lamBu = !nop && qua && !a.first_submitted_at && (!a.reopened_at || !!a.lam_bu_at) && verGte(S.master.version, '4.22.0'); // quên nộp: mở để làm bù
+  const coMoLai = canReopen(a.team) && (nop || lamBu || (qua && !!a.reopened_at)) && (!qua || mayMoi);
   const soDong = qua && a.shift_date.slice(0, 7) < ymd().slice(0, 7) && a.shift_date < addDays(ymd(), -1);
   const cell = (r) => { const st = r ? r.status : ''; return `<td class="${st === 'FINDING' ? 'c-f' : st === 'NIL' ? 'c-n' : 'c-e'}">${st === 'FINDING' ? 'Không đạt' : st === 'NIL' ? 'Đạt' : '–'}</td>`; };
   const ses = mainPhases(model), ex = model.phases.filter((p) => p.extra).flatMap((p) => p.groups).filter((g) => g.lines.some((l) => recOf(l, R).status));
@@ -474,7 +475,8 @@ function drawPhieuSheet(pid, j) {
       <div><span>Ca làm</span><b>${esc(a.work_code || '—')}</b></div>
     </div>
     ${a.co && a.co.length ? `<p class="small">Cùng kiểm tra: ${a.co.map((x) => esc(x.full_name)).join(', ')}</p>` : ''}
-    ${!nop && dangMoLai(a) ? `<p class="small"><b>Đang mở lại:</b> ${esc(userName(a.reopened_by))} mở lúc ${fmtTime(a.reopened_at)}, ${esc(a.full_name)} nộp lại trước ${fmtTime(a.reopen_until)}.</p>` : ''}
+    ${!nop && dangMoLai(a) ? `<p class="small"><b>${a.lam_bu_at ? 'Đang mở để làm bù' : 'Đang mở lại'}:</b> ${esc(userName(a.reopened_by))} mở lúc ${fmtTime(a.reopened_at)}, ${esc(a.full_name)} ${a.lam_bu_at ? 'nộp' : 'nộp lại'} trước ${fmtTime(a.reopen_until)}.</p>` : ''}
+    ${a.lam_bu_at && (nop || !dangMoLai(a)) ? `<p class="small"><span class="pill warn">Làm bù</span> Phiếu không nộp đúng ngày. ${esc(userName(a.lam_bu_by))} mở cho làm bù lúc ${fmtTime(a.lam_bu_at)}${nop ? '' : ', đã hết hạn mà chưa nộp'}.</p>` : ''}
     ${coMoLai && soDong ? '<p class="small muted">Sổ tháng này đã đóng nên không mở lại phiếu được. Finding mới thì ghi bằng Báo nhanh.</p>' : ''}
     ${finHtml ? `<h3>Finding</h3>${finHtml}` : ''}
     <h3>Kết quả từng mục</h3>
@@ -486,7 +488,7 @@ function drawPhieuSheet(pid, j) {
       ${gone.length ? `<tbody><tr class="res-ph"><th colspan="${model.one ? ses.length + 1 : 2}">Mục khác</th></tr>${gone.map((r) => `<tr><td>${esc(r.item_group || r.item_id)}${buoiLabel(r.buoi) ? ' · ' + esc(buoiLabel(r.buoi)) : ''}</td>${cell(r)}${model.one && ses.length > 1 ? '<td></td>' : ''}</tr>`).join('')}</tbody>` : ''}</table></div>`;
   $('#sheetFoot').innerHTML = [
     isMine ? '<button class="btn primary" id="psOpen" type="button">Mở checklist</button>' : '',
-    coMoLai && !soDong ? '<button class="btn outline" id="psReopen" type="button">Mở lại phiếu</button>' : '',
+    coMoLai && !soDong ? `<button class="btn outline" id="psReopen" type="button">${lamBu ? 'Mở để làm bù' : 'Mở lại phiếu'}</button>` : '',
     '<button class="btn ghost" data-close-s="1" type="button">Đóng</button>',
   ].join('');
   $('#sheetFoot').classList.remove('hidden');
@@ -497,9 +499,10 @@ function drawPhieuSheet(pid, j) {
   if (op) op.addEventListener('click', () => { closeSheet(); openDeployDate(a.shift_date, a.branch); });
   const ro = $('#psReopen');
   if (ro) ro.addEventListener('click', async () => {
-    if (mayMoi && !(await confirmBox(`Mở lại phiếu để ${a.full_name} kiểm tra lại và ghi thêm finding? Phiếu phải được ký nộp lại trong 24 giờ.`, 'Mở lại phiếu'))) { openPhieuSheet(pid); return; }
+    if (mayMoi && !(await confirmBox(lamBu ? `Mở phiếu ngày ${fmtDate(a.shift_date)} để ${a.full_name} làm bù? Phiếu phải được ký nộp trong 24 giờ và sẽ ghi là làm bù, kèm tên bạn là người mở.`
+      : `Mở lại phiếu để ${a.full_name} kiểm tra lại và ghi thêm finding? Phiếu phải được ký nộp lại trong 24 giờ.`, lamBu ? 'Mở để làm bù' : 'Mở lại phiếu'))) { openPhieuSheet(pid); return; }
     ro.disabled = true;
-    try { await api('reopenPhieu', { phieu_id: pid }); toast(`Đã mở lại – ${a.full_name} ghi thêm finding được`, 'ok'); openPhieuSheet(pid, true); refreshAfterChange(); } catch (e) { ro.disabled = false; toast(e.message, 'err'); }
+    try { await api('reopenPhieu', { phieu_id: pid }); toast(lamBu ? `Đã mở – ${a.full_name} làm bù được trong 24 giờ` : `Đã mở lại – ${a.full_name} ghi thêm finding được`, 'ok'); openPhieuSheet(pid, true); refreshAfterChange(); } catch (e) { ro.disabled = false; toast(e.message, 'err'); }
   });
   $$('#sheetBody [data-fx]').forEach((b) => b.addEventListener('click', async () => {
     const fid = b.closest('[data-fid]').dataset.fid;

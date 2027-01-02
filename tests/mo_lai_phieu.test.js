@@ -77,5 +77,37 @@ eq('ảnh của phiếu đang mở lại qua được bước kiểm tra sổ đ
 eq('ghi finding sau khi sổ đóng', cham(d2, '2027-03-02T07:05:00+07:00', [rec(d2, 'SAG01', 'FINDING', '2027-03-02T07:00:00+07:00', ['Thiếu ảnh'])]), []);
 eq('khắc phục finding tháng đã đóng', goi('updateFinding_', { finding_id: `FD_${pid(d2)}_SAG01_S`, fix_status: 'CLOSED' }, ai(2, 'P4_SAG')).ok, true);
 
+/* 6. Phiếu quên nộp: mở để làm bù (4.22) */
+const phanCong = (d, ma = 'HC', active = 'TRUE') => { const o = { asg_id: pid(d), shift_date: d, team: 'Đội 5', branch: 'SAG', vaeco_id: A.vaeco_id, full_name: A.full_name, work_code: ma, active }; s.ss.thang.sh.PHAN_CONG.v.push(cot.map((k) => o[k] || '')); };
+delete s.props['V3_CLOSED_2027-02'];
+['2027-02-15', '2027-02-16', '2027-02-18'].forEach((d) => phanCong(d)); phanCong('2027-02-17', 'HC', 'FALSE');
+const b1 = '2027-02-15', b2 = '2027-02-16', mo = (d, me) => goi('reopenPhieu_', { phieu_id: pid(d) }, me);
+s.at('2027-02-16T10:00:00+07:00');
+cham(b2, '2027-02-16T10:00:00+07:00', [rec(b2, 'SAG01', 'NIL', '2027-02-16T09:00:00+07:00')], 'draft');
+eq('còn trong ngày: không cần mở', /còn trong giờ điền/.test(mo(b2, ai(5, 'P2')).loi), true);
+eq('chưa đến ngày: không mở', /còn trong giờ điền/.test(mo('2027-02-18', ai(5, 'P2')).loi), true);
+eq('qua ngày chưa mở: không điền được', cham(b1, '2027-02-16T10:00:00+07:00', [rec(b1, 'SAG01', 'NIL', '2027-02-16T10:00:00+07:00')]).length, 2);
+eq('không có phân công: báo không thấy', /Không tìm thấy/.test(mo('2027-02-14', ai(5, 'P1')).loi), true);
+s.at('2027-02-18T09:00:00+07:00');
+eq('P3 đội khác: không', /FORBIDDEN/.test(mo(b1, ai(6, 'P3', 'Đội 6')).loi), true);
+eq('đã bỏ phân công: không', /không còn trong phân công/.test(mo('2027-02-17', ai(1, 'P1', 'PKT')).loi), true);
+eq('bị từ chối thì không để lại dòng thừa', [P(b1), P('2027-02-17')].filter(Boolean).length, 0);
+s.run('DA_GUI = []');
+eq('P1 mở phiếu chưa làm mục nào', mo(b1, ai(7, 'P1', 'PKT')).ok, true);
+eq('ghi dấu làm bù, người mở, hạn 24 giờ', ['status', 'lam_bu_at', 'lam_bu_by', 'reopen_until', 'first_submitted_at'].map((k) => P(b1)[k]), ['draft', '2027-02-18T09:00:00+07:00', 'VAE00007', '2027-02-19T09:00:00+07:00', '']);
+eq('báo người được phân công', s.run('DA_GUI.map((m) => m.to + " " + m.title)'), ['VAE00001 Làm bù checklist SAG ngày 15/02/27']);
+eq('P3 mở phiếu làm dở, giữ kết quả cũ', [mo(b2, ai(4, 'P3')).ok, P(b2).nil, P(b2).lam_bu_by], [true, '1', 'VAE00004']);
+eq('làm bù và nộp', cham(b1, '2027-02-18T11:00:00+07:00', [rec(b1, 'SAG01', 'NIL', '2027-02-18T10:30:00+07:00')]), []);
+eq('nộp xong vẫn mang dấu làm bù', [P(b1).status, P(b1).lam_bu_by, P(b1).submitted_at, !!P(b1).started_at], ['submitted', 'VAE00007', '2027-02-18T11:00:00+07:00', true]);
+eq('máy nhận được dấu', goi('phieuDetail_', { phieu_id: pid(b1) }, A).assignment.lam_bu_by, 'VAE00007');
+s.at('2027-02-18T12:00:00+07:00'); mo(b1, ai(4, 'P3'));
+eq('mở lại sau khi đã nộp bù: dấu cũ giữ nguyên', [P(b1).lam_bu_by, P(b1).reopened_by, P(b1).first_submitted_at], ['VAE00007', 'VAE00004', '2027-02-18T11:00:00+07:00']);
+s.at('2027-02-19T12:00:00+07:00');
+eq('quá 24 giờ chưa nộp: khóa', cham(b2, '2027-02-19T12:00:00+07:00', []), ['Đã qua ngày ']);
+eq('mở làm bù lần nữa', [mo(b2, ai(5, 'P2')).ok, P(b2).lam_bu_by], [true, 'VAE00005']);
+s.props['V3_CLOSED_2027-02'] = 'x';
+s.at('2027-03-02T08:00:00+07:00');
+eq('sổ tháng đã đóng: không', /đã đóng/.test(mo(b2, ai(5, 'P2')).loi), true);
+
 console.log(`${dung} đúng, ${sai} sai`);
 process.exit(sai ? 1 : 0);

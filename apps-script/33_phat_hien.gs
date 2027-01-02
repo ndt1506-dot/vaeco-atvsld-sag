@@ -75,7 +75,7 @@ function findingDate_(fid) {
   if (qa) return { pid: '', date: qa[1] + '-' + qa[2] + '-' + qa[3] };
   return null;
 }
-/* Ảnh khắc phục: tải lên cùng thư mục ảnh finding (Anh_Finding/<tháng>/<đội>/<nhánh>), tên <finding_id>_KP_<n>.
+/* Ảnh khắc phục: để riêng trong thư mục tháng (Ảnh khắc phục/<đội>/<nhánh>, v4.21), tên <finding_id>_KP_<n>.
    b.fix_photos = [{ data (base64), mime, info }] thêm mới; b.fix_photo_remove = [file_id] bỏ khỏi danh sách (tệp vẫn giữ trên Drive). */
 const FIX_PHOTO_MAX = 10;
 function fixPhotos_(f, fid, ym, b, me) {
@@ -89,7 +89,7 @@ function fixPhotos_(f, fid, ym, b, me) {
   const add = Array.isArray(b.fix_photos) ? b.fix_photos.slice(0, Math.max(0, FIX_PHOTO_MAX - list.length)) : [];
   if (add.length) {
     const team = String(f.team || '').replace(/[\\/:*?"<>|]/g, '') || 'Khac';
-    const folder = child_(child_(child_(child_(rootFolder_(), 'Anh_Finding'), ym), team), f.branch || 'Khac');
+    const folder = photoFolder_(ym, ANH_KHAC_PHUC, team, f.branch || 'Khac');
     let slot = list.reduce((m, p) => Math.max(m, Number(p.slot) || 0), 0);
     add.forEach((x) => {
       const bytes = Utilities.base64Decode(String(x.data || '').replace(/^data:[^,]*,/, ''));
@@ -139,4 +139,4 @@ function updateFinding_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_33_phat_hien_() { return '4.20.0'; }
+function ver_33_phat_hien_() { return '4.21.0'; }

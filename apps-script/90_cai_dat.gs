@@ -280,5 +280,73 @@ function xoaTaiKhoanP0() {
   return { da_go: true };
 }
 
+/* ---------- XẾP LẠI DRIVE THEO THÁNG (v4.19) ----------
+ * Chạy tay gomDriveTheoThang() sau khi dán máy chủ 4.19: chuyển sổ và ảnh đã có sang <năm>/<tháng>/<năm>.
+ * Chỉ CHUYỂN chỗ, mã tệp giữ nguyên nên link trong sổ và ảnh trong app vẫn mở được. Chỉ bỏ vào thùng rác thư mục cũ đã trống.
+ * Chạy lại bao nhiêu lần cũng được; kết quả có con_nua = true (sắp hết 6 phút) thì chạy thêm lần nữa. */
+function gomDriveTheoThang() {
+  const het = Date.now() + 27e4, kq = { so: 0, anh: 0, bo_qua: [], loi: [], con_nua: false };
+  const thu = (ten, fn) => { try { return fn(); } catch (e) { if (kq.loi.length < 20) kq.loi.push(ten + ': ' + String(e.message || e).slice(0, 150)); return null; } };
+  const dau = (it) => (it.hasNext() ? it.next() : null);
+  const con = (p, ten) => (p ? dau(p.getFoldersByName(ten)) : null);
+  const hetGio = () => { if (Date.now() > het) kq.con_nua = true; return kq.con_nua; };
+  const ds = (it) => { const a = []; while (it.hasNext()) a.push(it.next()); return a; };
+  const donTrong = (f) => { if (f && !f.getFiles().hasNext() && !f.getFolders().hasNext()) thu('Bỏ thư mục trống ' + f.getName(), () => f.setTrashed(true)); };
+  const root = rootFolder_();
+  // chuyển ảnh trong `tu` (đội/nhánh) về đúng loại; `chiKP` = tu đang là Ảnh finding của tháng, chỉ tách ảnh khắc phục ra
+  const xepAnh = (tu, ym, chiKP) => ds(tu.getFolders()).forEach((doi) => {
+    ds(doi.getFolders()).forEach((nhanh) => {
+      const dich = {};
+      ds(nhanh.getFiles()).forEach((f) => {
+        const kp = /_KP_\d+\.\w+$/.test(f.getName());
+        if ((chiKP && !kp) || hetGio()) return;
+        const loai = kp ? ANH_KHAC_PHUC : ANH_FINDING;
+        thu('Ảnh ' + f.getName(), () => { f.moveTo(dich[loai] = dich[loai] || photoFolder_(ym, loai, doi.getName(), nhanh.getName())); kq.anh++; });
+      });
+      if (!chiKP) donTrong(nhanh);
+    });
+    if (!chiKP) donTrong(doi);
+  });
+
+  const cu = con(root, 'Thang'), anhCu = con(root, 'Anh_Finding'), luu = con(root, 'Luu_tru');
+  const sau = addMonths_(ymOf_(ymd_()), 1), thang = {};
+  Object.keys(props_().getProperties()).forEach((k) => { const m = k.match(/MONTH_(\d{4}-\d{2})$/); if (m && k === P + 'MONTH_' + m[1]) thang[m[1]] = 1; });
+  Object.keys(thang).sort().forEach((ym) => {
+    if (hetGio()) return;
+    if (ym > sau) { kq.bo_qua.push(ym + ' (tháng xa, sổ trống)'); return; }
+    const so = thu('Sổ ' + ym, () => DriveApp.getFileById(props_().getProperty(P + 'MONTH_' + ym)));
+    if (!so || so.isTrashed()) { kq.bo_qua.push(ym + ' (không còn sổ)'); return; }
+    const dich = thu('Thư mục ' + ym, () => monthFolder_(ym));
+    if (!dich) return;
+    const cha = dau(so.getParents());
+    if (!cha || cha.getId() !== dich.getId()) thu('Sổ ' + ym, () => { so.moveTo(dich); kq.so++; });
+    // ảnh cũ: Anh_Finding/<YYYY-MM>, hoặc Luu_tru/<năm>/Anh_<YYYY-MM> nếu tháng đã đóng (có thể có cả hai)
+    [con(con(luu, ym.slice(0, 4)), 'Anh_' + ym), con(anhCu, ym)].forEach((tu) => {
+      if (!tu || hetGio()) return;
+      // tháng chưa có thư mục ảnh: chuyển nguyên thư mục một lần cho nhanh
+      if (!con(dich, ANH_FINDING)) { if (thu('Ảnh ' + ym, () => { tu.moveTo(dich); tu.setName(ANH_FINDING); return true; })) return; }
+      xepAnh(tu, ym, false);
+      donTrong(tu);
+    });
+    const af = con(dich, ANH_FINDING);
+    if (af) xepAnh(af, ym, true);
+    thu('Thư mục ảnh ' + ym, () => monthTree_(ym));
+  });
+  // sổ phân tích của từng năm
+  Object.keys(props_().getProperties()).forEach((k) => {
+    const m = k.indexOf(P + 'PT_') === 0 && k.slice((P + 'PT_').length).match(/^\d{4}$/);
+    if (!m) return;
+    thu('Sổ phân tích ' + m[0], () => {
+      const f = DriveApp.getFileById(props_().getProperty(k)), dich = yearFolder_(m[0]), cha = dau(f.getParents());
+      if (!f.isTrashed() && (!cha || cha.getId() !== dich.getId())) { f.moveTo(dich); kq.so++; }
+    });
+  });
+  // bỏ các thư mục cũ đã trống; thư mục nào còn tệp thì để nguyên
+  [cu, luu, anhCu].forEach((g) => { if (!g) return; ds(g.getFolders()).forEach((n) => { ds(n.getFolders()).forEach(donTrong); donTrong(n); }); donTrong(g); });
+  audit_(SYS, 'gomDriveTheoThang', '', JSON.stringify(kq));
+  Logger.log(JSON.stringify(kq));
+  return kq;
+}
+
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_90_cai_dat_() { return '4.16.0'; }
+function ver_90_cai_dat_() { return '4.21.0'; }

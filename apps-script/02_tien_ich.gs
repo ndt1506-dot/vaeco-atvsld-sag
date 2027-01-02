@@ -122,8 +122,18 @@ function rootFolder_() {
   props_().setProperty(P + 'ROOT_ID', f.getId());
   return f;
 }
-/** Thư mục Drive riêng của tháng: VAECO_SAG_ATVSLD/Thang/<năm>/Thang_<MM-YYYY> */
-function monthFolder_(ym) { return child_(child_(child_(rootFolder_(), 'Thang'), ym.slice(0, 4)), 'Thang_' + ym.slice(5, 7) + '-' + ym.slice(0, 4)); }
+/* v4.19: mọi thứ của một tháng nằm gọn trong một thư mục, tháng nào cũng cùng cấu trúc:
+ *   VAECO_SAG_ATVSLD/<năm>/<tháng>/<năm>, ví dụ 2027 → 1/2027
+ *     Sổ tháng · Ảnh finding/<đội>/<nhánh> · Ảnh khắc phục/<đội>/<nhánh>
+ *   Sổ phân tích của năm nằm ngay trong thư mục năm; sổ hệ thống dùng chung nằm ở thư mục gốc. */
+const ANH_FINDING = 'Ảnh finding', ANH_KHAC_PHUC = 'Ảnh khắc phục';
+function yearFolder_(year) { return child_(rootFolder_(), String(year)); }
+function monthName_(ym) { return Number(ym.slice(5, 7)) + '/' + ym.slice(0, 4); }
+function monthFolder_(ym) { return child_(yearFolder_(ym.slice(0, 4)), monthName_(ym)); }
+/** Tạo sẵn hai thư mục ảnh của tháng để tháng mới mở ra đã đủ cấu trúc. */
+function monthTree_(ym) { const f = monthFolder_(ym); child_(f, ANH_FINDING); child_(f, ANH_KHAC_PHUC); return f; }
+/** Nơi cất ảnh: loai = ANH_FINDING | ANH_KHAC_PHUC. Tên đội phải nằm ngay trên thư mục nhánh (getPhoto_ dựa vào đó để xét quyền). */
+function photoFolder_(ym, loai, team, branch) { return child_(child_(child_(monthFolder_(ym), loai), team), branch); }
 function child_(parent, name) { const it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
 function styleHead_(sh, n) {
   sh.getRange(1, 1, 1, n).setFontWeight('bold').setBackground('#1B6A87').setFontColor('#ffffff');
@@ -170,7 +180,7 @@ function monthBook_(ym, create) {
   if (id) { try { return (MEMO.books[ym] = SpreadsheetApp.openById(id)); } catch (e) { /* bị xóa → tạo lại */ } }
   if (!create) return null;
   const ss = SpreadsheetApp.create('VAECO_SAG_ATVSLD_' + ym.slice(5, 7) + '-' + ym.slice(0, 4));
-  DriveApp.getFileById(ss.getId()).moveTo(monthFolder_(ym)); // mỗi tháng một thư mục Drive riêng
+  DriveApp.getFileById(ss.getId()).moveTo(monthTree_(ym)); // mỗi tháng một thư mục Drive riêng, có sẵn chỗ để ảnh
   props_().setProperty(key, ss.getId());
   const first = ss.getSheets()[0].setName('NHAN_VIEN');
   first.getRange(1, 1, 1, NV_FIXED.length).setValues([NV_FIXED]); styleHead_(first, NV_FIXED.length);
@@ -203,4 +213,4 @@ function audit_(me, action, target, detail) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_02_tien_ich_() { return '4.7.0'; }
+function ver_02_tien_ich_() { return '4.21.0'; }

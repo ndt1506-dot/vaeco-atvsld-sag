@@ -8,8 +8,8 @@ function grid_(b, me) {
   const t = teamInfo_(team);
   if (!t) throw new Error('Không có đội ' + team);
   const ym = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : ymOf_(b.date || ymd_());
-  // v4.17: chỉ tạo sổ cho tháng này và tháng kế tiếp; xem tháng xa hơn thì lưới trống, không tạo gì
-  if (!monthBook_(ym, false) && ym >= ymOf_(ymd_()) && ym <= addMonths_(ymOf_(ymd_()), 1)) { monthBook_(ym, true); try { buildMonth_(ym); } catch (e) { /* chưa có bảng */ } }
+  // v4.17: chỉ tạo sổ cho tháng này và tháng kế tiếp (v4.19: tháng kế tiếp chỉ từ ngày 28); xem tháng khác thì lưới trống, không tạo gì
+  if (!monthBook_(ym, false) && ym >= ymOf_(ymd_()) && ym <= addMonths_(ymOf_(ymd_()), nextOpen_() ? 1 : 0)) { monthBook_(ym, true); try { buildMonth_(ym); } catch (e) { /* chưa có bảng */ } }
   const st = staff_(ym);
   const users = {};
   cfg_('USERS').rows.forEach((u) => { if (u.vaeco_id) users[normId_(u.vaeco_id)] = u; });
@@ -186,4 +186,4 @@ function refreshRoster_(b, me) {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_31_phan_cong_() { return '4.17.0'; }
+function ver_31_phan_cong_() { return '4.21.0'; }

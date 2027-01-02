@@ -1,6 +1,6 @@
 /* 70_phan_tich.gs – Sổ PHÂN TÍCH (v4.2.2): gom dữ liệu các sổ tháng thành bảng phẳng, mỗi dòng 1 sự việc, để lọc / pivot / Looker Studio.
  *
- * Sổ riêng mỗi năm: VAECO_SAG_ATVSLD_PHAN_TICH_<năm> trong thư mục gốc (KHÔNG đụng sổ tháng, chỉ đọc).
+ * Sổ riêng mỗi năm: VAECO_SAG_ATVSLD_PHAN_TICH_<năm> trong thư mục của năm (KHÔNG đụng sổ tháng, chỉ đọc).
  * Bảng sự việc (F_…) – cột "thang" để lọc; mỗi lần chạy viết lại các tháng được dựng, giữ nguyên tháng khác:
  *   F_PHIEU          1 dòng / 1 lượt phân công (phieu_id = asg_id): ai, ngày, đội, nhánh, đã làm chưa, nộp lúc nào, bao nhiêu NIL/finding.
  *   F_HANG_MUC_NGAY  1 dòng / hạng mục / đội / nhánh / ngày: số lần kiểm, NIL, finding → hạng mục nào hay có lỗi.
@@ -36,7 +36,7 @@ function khoPT_(year) {
   const id = props_().getProperty(key);
   if (id) { try { return SpreadsheetApp.openById(id); } catch (e) { /* bị xóa → tạo lại */ } }
   const ss = SpreadsheetApp.create('VAECO_SAG_ATVSLD_PHAN_TICH_' + year);
-  DriveApp.getFileById(ss.getId()).moveTo(rootFolder_());
+  DriveApp.getFileById(ss.getId()).moveTo(yearFolder_(year));
   props_().setProperty(key, ss.getId());
   const names = Object.keys(PT_SHEETS);
   names.forEach((n, i) => { const sh = i === 0 ? ss.getSheets()[0].setName(n) : ss.insertSheet(n); ghiTieuDe_(sh, PT_SHEETS[n]); });
@@ -194,4 +194,4 @@ function caiKhoPhanTich() {
 }
 
 /** Phiên bản của file này – lệnh ping liệt kê để biết đã dán đủ, đúng file chưa. Sửa file thì tăng số này. */
-function ver_70_phan_tich_() { return '4.20.0'; }
+function ver_70_phan_tich_() { return '4.21.0'; }
